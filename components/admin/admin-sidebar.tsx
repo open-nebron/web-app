@@ -4,17 +4,40 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Activity,
+  BarChart3,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  Layers,
   LayoutDashboard,
+  MessageSquare,
   ShieldAlert,
+  TrendingUp,
+  UserCheck,
   Users,
-  ArrowLeft,
-  ShieldCheck,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+
+const ANALYTICS_SUB_ITEMS = [
+  { title: 'Overview', href: '/admin/analytics', icon: BarChart3, exact: true },
+  { title: 'Users & Retention', href: '/admin/analytics/users', icon: UserCheck },
+  { title: 'Content & Engagements', href: '/admin/analytics/content', icon: FileText },
+  { title: 'Chat & Voice', href: '/admin/analytics/chat', icon: MessageSquare },
+  { title: 'Moderation', href: '/admin/analytics/moderation', icon: ShieldAlert },
+  { title: 'Features', href: '/admin/analytics/features', icon: Layers },
+  { title: 'Growth & Cohorts', href: '/admin/analytics/growth', icon: TrendingUp },
+];
 
 export function AdminSidebar() {
   const pathname = usePathname();
+  const inAnalytics = pathname.startsWith('/admin/analytics');
+  const [analyticsExpanded, setAnalyticsExpanded] = React.useState(true);
+
+  React.useEffect(() => {
+    if (inAnalytics) setAnalyticsExpanded(true);
+  }, [inAnalytics]);
 
   const navItems = [
     {
@@ -38,63 +61,106 @@ export function AdminSidebar() {
   ];
 
   return (
-    <aside className="w-64 border-r bg-card flex flex-col h-screen select-none shrink-0">
-      <div className="h-16 border-b flex items-center px-6 gap-2.5">
-        <div className="h-8 w-8 rounded-lg bg-destructive flex items-center justify-center text-destructive-foreground font-bold shadow">
-          <ShieldCheck className="h-5 w-5" />
-        </div>
-        <div className="flex flex-col">
-          <div className="flex items-center gap-1.5">
-            <span className="font-bold text-base leading-tight tracking-tight">Nebron</span>
-            <Badge variant="destructive" className="text-[10px] px-1 py-0 h-4">
-              Admin
-            </Badge>
+    <aside className="w-64 shrink-0 border-r bg-muted/20 flex flex-col min-h-screen">
+      <div className="p-6 border-b">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-lg bg-primary text-primary-foreground">
+            <ShieldAlert className="h-5 w-5" />
           </div>
-          <span className="text-[10px] text-muted-foreground uppercase tracking-widest">
-            Moderation Portal
-          </span>
+          <div>
+            <h1 className="font-bold text-lg tracking-tight leading-none">Nebron</h1>
+            <p className="text-xs text-muted-foreground font-medium mt-1">Admin Control</p>
+          </div>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col justify-between">
-        <div className="space-y-4">
-          <div className="px-2">
-            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-              Console
-            </h4>
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
+      <nav className="flex-1 p-4 space-y-1.5" aria-label="Admin navigation">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                item.active
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {item.title}
+            </Link>
+          );
+        })}
+
+        <div className="pt-2">
+          <div
+            className={cn(
+              'flex items-center justify-between rounded-lg text-sm font-medium transition-colors',
+              inAnalytics
+                ? 'bg-primary/10 text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            )}
+          >
+            <Link
+              href="/admin/analytics"
+              data-testid="admin-nav-analytics"
+              className="flex-1 flex items-center gap-3 px-3 py-2.5"
+            >
+              <Activity className="h-4 w-4" />
+              <span>Analytics</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setAnalyticsExpanded((prev) => !prev)}
+              aria-label="Toggle analytics submenu"
+              className="p-2 mr-1 rounded-md hover:bg-muted/60"
+            >
+              {analyticsExpanded ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+
+          {analyticsExpanded && (
+            <div className="mt-1 ml-3 pl-3 border-l space-y-1">
+              {ANALYTICS_SUB_ITEMS.map((sub) => {
+                const SubIcon = sub.icon;
+                const active = sub.exact
+                  ? pathname === sub.href
+                  : pathname.startsWith(sub.href);
                 return (
                   <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center space-x-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                      item.active
-                        ? 'bg-destructive/15 text-destructive font-semibold shadow-sm'
+                    key={sub.href}
+                    href={sub.href}
+                    className={cn(
+                      'flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-primary text-primary-foreground shadow-sm'
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    }`}
+                    )}
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.title}</span>
+                    <SubIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{sub.title}</span>
                   </Link>
                 );
               })}
-            </nav>
-          </div>
+            </div>
+          )}
         </div>
+      </nav>
 
-        <div className="pt-4 border-t space-y-2">
-          <Button asChild variant="outline" size="sm" className="w-full justify-start gap-2 text-xs">
-            <Link href="/">
-              <ArrowLeft className="h-4 w-4" />
-              Return to App
-            </Link>
-          </Button>
-          <p className="text-[10px] text-muted-foreground/60 px-2 text-center">
-            Nebron Moderation Console v3
-          </p>
-        </div>
+      <div className="p-4 border-t space-y-2">
+        <Link
+          href="/feed"
+          className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+        >
+          <span>Back to App</span>
+          <ExternalLink className="h-4 w-4" />
+        </Link>
       </div>
     </aside>
   );

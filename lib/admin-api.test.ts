@@ -121,4 +121,62 @@ describe('Admin API Client', () => {
       method: 'DELETE',
     });
   });
+
+  it('getAnalyticsOverview calls GET /api/core/admin/analytics/overview with period', async () => {
+    const mock = { period: '7d', users: { total: 10 } };
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce(mock);
+
+    const res = await adminApi.getAnalyticsOverview('7d');
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/overview?period=7d');
+    expect(res).toEqual(mock);
+  });
+
+  it('getAnalyticsUsers calls GET /api/core/admin/analytics/users', async () => {
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ total: 5 });
+
+    await adminApi.getAnalyticsUsers('30d');
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/users?period=30d');
+  });
+
+  it('getAnalyticsContent calls GET /api/core/admin/analytics/content', async () => {
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ posts: { created: 1 } });
+
+    await adminApi.getAnalyticsContent('90d');
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/content?period=90d');
+  });
+
+  it('getAnalyticsChat calls GET /api/core/admin/analytics/chat', async () => {
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ totalMessages: 42 });
+
+    await adminApi.getAnalyticsChat('30d');
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/chat?period=30d');
+  });
+
+  it('getAnalyticsModeration calls GET /api/core/admin/analytics/moderation', async () => {
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ reports: { pending: 2 } });
+
+    await adminApi.getAnalyticsModeration('7d');
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/moderation?period=7d');
+  });
+
+  it('getAnalyticsFeatures calls GET /api/core/admin/analytics/features', async () => {
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ totalUsers: 10 });
+
+    await adminApi.getAnalyticsFeatures('30d');
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/features?period=30d');
+  });
+
+  it('getAnalyticsGrowth calls GET /api/core/admin/analytics/growth', async () => {
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ viralCoefficient: 0.5 });
+
+    await adminApi.getAnalyticsGrowth('90d');
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/growth?period=90d');
+  });
+
+  it('getAnalyticsLive calls GET /api/core/admin/analytics/live', async () => {
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ onlineUsers: 3 });
+
+    await adminApi.getAnalyticsLive();
+    expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/live');
+  });
 });

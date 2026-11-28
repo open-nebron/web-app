@@ -137,6 +137,205 @@ export interface AdminUserDetailResponse {
   }>;
 }
 
+export type AdminAnalyticsPeriod = '7d' | '30d' | '90d';
+
+export interface AdminAnalyticsOverviewResponse {
+  period: AdminAnalyticsPeriod;
+  users: {
+    total: number;
+    new: number;
+    active24h: number;
+    active7d: number;
+    active30d: number;
+    banned: number;
+    verified: number;
+    growthRate: number;
+  };
+  content: {
+    postsCreated: number;
+    reelsCreated: number;
+    storiesCreated: number;
+    totalLikes: number;
+    totalComments: number;
+    totalShares: number;
+    totalSaves: number;
+    growthRate: { posts: number; reels: number; stories: number };
+  };
+  chat: {
+    messagesSent: number;
+    conversationsActive: number;
+    callsMade: number;
+    callMinutes: number;
+    growthRate: { messages: number; calls: number };
+  };
+  moderation: {
+    reportsCreated: number;
+    reportsResolved: number;
+    usersBanned: number;
+    avgResolutionTimeHours: number;
+    pendingBacklog: number;
+  };
+  timeline: Array<{
+    date: string;
+    users: { active: number; new: number };
+    content: { posts: number; reels: number; stories: number };
+    chat: { messages: number };
+  }>;
+  trend: { users: number; content: number; chat: number };
+}
+
+export interface AdminAnalyticsUsersResponse {
+  period: AdminAnalyticsPeriod;
+  total: number;
+  new: number;
+  active: { d1: number; d7: number; d30: number };
+  retention: { d1: number; d7: number; d30: number };
+  cohorts: Array<{ signupWeek: string; totalUsers: number; retainedAfter30d: number }>;
+  demographics: {
+    ageDistribution: Array<{ bucket: string; count: number }>;
+    verifiedCount: number;
+    privateCount: number;
+  };
+  growth: Array<{ date: string; total: number; new: number }>;
+}
+
+export interface AdminAnalyticsContentResponse {
+  period: AdminAnalyticsPeriod;
+  posts: {
+    created: number;
+    impressions: number;
+    reach: number;
+    likes: number;
+    comments: number;
+    shares: number;
+    avgEngagementRate: number;
+  };
+  reels: {
+    created: number;
+    views: number;
+    uniqueViews: number;
+    avgWatchSeconds: number;
+    completionRate: number;
+    likes: number;
+    comments: number;
+    shares: number;
+  };
+  stories: {
+    created: number;
+    views: number;
+    uniqueViewers: number;
+    completionRate: number;
+    replies: number;
+  };
+  topContent: Array<{
+    contentType: 'post' | 'reel' | 'story';
+    contentId: string;
+    authorId: string;
+    preview: string;
+    metrics: {
+      impressions: number;
+      reach: number;
+      views: number;
+      likes: number;
+      comments: number;
+      shares: number;
+      saves: number;
+      engagementScore: number;
+    };
+  }>;
+  engagement: {
+    totalEngagements: number;
+    byType: {
+      like: number;
+      comment: number;
+      reaction: number;
+      share: number;
+      save: number;
+      viewLong: number;
+    };
+  };
+}
+
+export interface AdminAnalyticsChatResponse {
+  period: AdminAnalyticsPeriod;
+  totalMessages: number;
+  totalConversations: number;
+  avgMessagesPerConversation: number;
+  daily: Array<{ date: string; messages: number; activeConversations: number }>;
+  groups: { totalGroups: number; activeGroups: number };
+  calls: {
+    total: number;
+    avgDurationSeconds: number;
+    totalMinutes: number;
+    byType: { audio: number; video: number };
+    durationHistogram: Array<{ bucket: string; count: number }>;
+  };
+}
+
+export interface AdminAnalyticsModerationResponse {
+  period: AdminAnalyticsPeriod;
+  reports: {
+    created: number;
+    resolved: number;
+    dismissed: number;
+    pending: number;
+    avgResolutionTimeHours: number;
+  };
+  byType: Record<'user' | 'post' | 'comment' | 'message', number>;
+  byReason: Record<string, number>;
+  actions: {
+    deleted_posts: number;
+    deleted_comments: number;
+    deleted_messages: number;
+    users_banned: number;
+    users_warned: number;
+  };
+  topAdmins: Array<{ adminId: string; username: string; actionsTaken: number }>;
+  resolutionTimeHistogram: Array<{ bucket: string; count: number }>;
+}
+
+export interface AdminAnalyticsFeaturesResponse {
+  period: AdminAnalyticsPeriod;
+  totalUsers: number;
+  stories: { users: number; adoptionRate: number; totalCreated: number };
+  reels: { users: number; adoptionRate: number; totalCreated: number };
+  spaces: { spaces: number; activeSpaces: number; members: number; adoptionRate: number };
+  calls: { users: number; adoptionRate: number };
+  comments: { users: number; adoptionRate: number };
+  reactions: { users: number; adoptionRate: number };
+  adoptionSeries: Array<{
+    date: string;
+    stories: number;
+    reels: number;
+    comments: number;
+    reactions: number;
+  }>;
+}
+
+export interface AdminAnalyticsGrowthResponse {
+  period: AdminAnalyticsPeriod;
+  daily: Array<{ date: string; new: number; total: number; churn: number }>;
+  signupSources: Array<{ source: string; count: number }>;
+  retentionCohorts: Array<{
+    week: string;
+    cohortSize: number;
+    d1: number;
+    d7: number;
+    d30: number;
+  }>;
+  viralCoefficient: number;
+  projectedGrowth: { '30d': number; '60d': number; '90d': number };
+}
+
+export interface AdminAnalyticsLiveResponse {
+  onlineUsers: number;
+  activeConversations: number;
+  activeCalls: number;
+  messagesLastMinute: number;
+  signupsLastHour: number;
+  timestamp: string;
+}
+
 export const adminApi = {
   async createReport(data: CreateReportRequest): Promise<{ reportId: string; status: string }> {
     return apiFetch<{ reportId: string; status: string }>('/api/core/reports', {
@@ -236,5 +435,65 @@ export const adminApi = {
         method: 'DELETE',
       }
     );
+  },
+
+  async getAnalyticsOverview(
+    period: AdminAnalyticsPeriod = '30d'
+  ): Promise<AdminAnalyticsOverviewResponse> {
+    return apiFetch<AdminAnalyticsOverviewResponse>(
+      `/api/core/admin/analytics/overview?period=${period}`
+    );
+  },
+
+  async getAnalyticsUsers(
+    period: AdminAnalyticsPeriod = '30d'
+  ): Promise<AdminAnalyticsUsersResponse> {
+    return apiFetch<AdminAnalyticsUsersResponse>(
+      `/api/core/admin/analytics/users?period=${period}`
+    );
+  },
+
+  async getAnalyticsContent(
+    period: AdminAnalyticsPeriod = '30d'
+  ): Promise<AdminAnalyticsContentResponse> {
+    return apiFetch<AdminAnalyticsContentResponse>(
+      `/api/core/admin/analytics/content?period=${period}`
+    );
+  },
+
+  async getAnalyticsChat(
+    period: AdminAnalyticsPeriod = '30d'
+  ): Promise<AdminAnalyticsChatResponse> {
+    return apiFetch<AdminAnalyticsChatResponse>(
+      `/api/core/admin/analytics/chat?period=${period}`
+    );
+  },
+
+  async getAnalyticsModeration(
+    period: AdminAnalyticsPeriod = '30d'
+  ): Promise<AdminAnalyticsModerationResponse> {
+    return apiFetch<AdminAnalyticsModerationResponse>(
+      `/api/core/admin/analytics/moderation?period=${period}`
+    );
+  },
+
+  async getAnalyticsFeatures(
+    period: AdminAnalyticsPeriod = '30d'
+  ): Promise<AdminAnalyticsFeaturesResponse> {
+    return apiFetch<AdminAnalyticsFeaturesResponse>(
+      `/api/core/admin/analytics/features?period=${period}`
+    );
+  },
+
+  async getAnalyticsGrowth(
+    period: AdminAnalyticsPeriod = '90d'
+  ): Promise<AdminAnalyticsGrowthResponse> {
+    return apiFetch<AdminAnalyticsGrowthResponse>(
+      `/api/core/admin/analytics/growth?period=${period}`
+    );
+  },
+
+  async getAnalyticsLive(): Promise<AdminAnalyticsLiveResponse> {
+    return apiFetch<AdminAnalyticsLiveResponse>('/api/core/admin/analytics/live');
   },
 };
