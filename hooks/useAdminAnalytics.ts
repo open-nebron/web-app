@@ -1,60 +1,71 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { adminApi, type AdminAnalyticsPeriod } from '@/lib/admin-api';
+import {
+  adminApi,
+  type AdminAnalyticsRangeOrPeriod,
+} from '@/lib/admin-api';
 
-export function useAdminAnalyticsOverview(period: AdminAnalyticsPeriod = '30d') {
+function adminRangeKey(range: AdminAnalyticsRangeOrPeriod): string {
+  if (typeof range === 'string') return range;
+  return range.from && range.to ? `${range.from}:${range.to}` : range.period;
+}
+
+export function useAdminAnalyticsOverview(
+  range: AdminAnalyticsRangeOrPeriod = '30d',
+  compare: boolean = false
+) {
   return useQuery({
-    queryKey: ['admin-analytics', 'overview', period],
-    queryFn: () => adminApi.getAnalyticsOverview(period),
+    queryKey: ['admin-analytics', 'overview', adminRangeKey(range), compare],
+    queryFn: () => adminApi.getAnalyticsOverview(range, { compare }),
     staleTime: 30_000,
   });
 }
 
-export function useAdminAnalyticsUsers(period: AdminAnalyticsPeriod = '30d') {
+export function useAdminAnalyticsUsers(range: AdminAnalyticsRangeOrPeriod = '30d') {
   return useQuery({
-    queryKey: ['admin-analytics', 'users', period],
-    queryFn: () => adminApi.getAnalyticsUsers(period),
+    queryKey: ['admin-analytics', 'users', adminRangeKey(range)],
+    queryFn: () => adminApi.getAnalyticsUsers(range),
     staleTime: 30_000,
   });
 }
 
-export function useAdminAnalyticsContent(period: AdminAnalyticsPeriod = '30d') {
+export function useAdminAnalyticsContent(range: AdminAnalyticsRangeOrPeriod = '30d') {
   return useQuery({
-    queryKey: ['admin-analytics', 'content', period],
-    queryFn: () => adminApi.getAnalyticsContent(period),
+    queryKey: ['admin-analytics', 'content', adminRangeKey(range)],
+    queryFn: () => adminApi.getAnalyticsContent(range),
     staleTime: 30_000,
   });
 }
 
-export function useAdminAnalyticsChat(period: AdminAnalyticsPeriod = '30d') {
+export function useAdminAnalyticsChat(range: AdminAnalyticsRangeOrPeriod = '30d') {
   return useQuery({
-    queryKey: ['admin-analytics', 'chat', period],
-    queryFn: () => adminApi.getAnalyticsChat(period),
+    queryKey: ['admin-analytics', 'chat', adminRangeKey(range)],
+    queryFn: () => adminApi.getAnalyticsChat(range),
     staleTime: 30_000,
   });
 }
 
-export function useAdminAnalyticsModeration(period: AdminAnalyticsPeriod = '30d') {
+export function useAdminAnalyticsModeration(range: AdminAnalyticsRangeOrPeriod = '30d') {
   return useQuery({
-    queryKey: ['admin-analytics', 'moderation', period],
-    queryFn: () => adminApi.getAnalyticsModeration(period),
+    queryKey: ['admin-analytics', 'moderation', adminRangeKey(range)],
+    queryFn: () => adminApi.getAnalyticsModeration(range),
     staleTime: 30_000,
   });
 }
 
-export function useAdminAnalyticsFeatures(period: AdminAnalyticsPeriod = '30d') {
+export function useAdminAnalyticsFeatures(range: AdminAnalyticsRangeOrPeriod = '30d') {
   return useQuery({
-    queryKey: ['admin-analytics', 'features', period],
-    queryFn: () => adminApi.getAnalyticsFeatures(period),
+    queryKey: ['admin-analytics', 'features', adminRangeKey(range)],
+    queryFn: () => adminApi.getAnalyticsFeatures(range),
     staleTime: 30_000,
   });
 }
 
-export function useAdminAnalyticsGrowth(period: AdminAnalyticsPeriod = '90d') {
+export function useAdminAnalyticsGrowth(range: AdminAnalyticsRangeOrPeriod = '90d') {
   return useQuery({
-    queryKey: ['admin-analytics', 'growth', period],
-    queryFn: () => adminApi.getAnalyticsGrowth(period),
+    queryKey: ['admin-analytics', 'growth', adminRangeKey(range)],
+    queryFn: () => adminApi.getAnalyticsGrowth(range),
     staleTime: 30_000,
   });
 }

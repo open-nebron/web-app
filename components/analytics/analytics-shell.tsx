@@ -3,17 +3,29 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, BarChart3, Film, FileText, Hash, Radio, Users } from 'lucide-react';
+import {
+  ArrowDownRight,
+  ArrowLeft,
+  ArrowUpRight,
+  BarChart3,
+  Film,
+  FileText,
+  Hash,
+  Radio,
+  Users,
+} from 'lucide-react';
 import { AppHeader } from '@/components/layout/app-header';
 import { Button } from '@/components/ui/button';
+import { analyticsApi } from '@/lib/analytics-api';
+import {
+  ANALYTICS_PERIOD_OPTIONS,
+  AnalyticsDateRangeControl,
+  AnalyticsExportDropdown,
+} from './analytics-controls';
 import { cn } from '@/lib/utils';
-import type { AnalyticsPeriod } from '@/lib/types';
+import type { AnalyticsDateRange, AnalyticsPeriod } from '@/lib/types';
 
-export const ANALYTICS_PERIOD_OPTIONS: Array<{ value: AnalyticsPeriod; label: string }> = [
-  { value: '7d', label: '7d' },
-  { value: '30d', label: '30d' },
-  { value: '90d', label: '90d' },
-];
+export { ANALYTICS_PERIOD_OPTIONS };
 
 const NAV_ITEMS = [
   { href: '/analytics', label: 'Overview', icon: BarChart3, exact: true },
@@ -27,38 +39,21 @@ const NAV_ITEMS = [
 export function AnalyticsPeriodSelector({
   period,
   onChange,
+  range,
+  onRangeChange,
 }: {
   period: AnalyticsPeriod;
   onChange: (p: AnalyticsPeriod) => void;
+  range?: AnalyticsDateRange;
+  onRangeChange?: (r: AnalyticsDateRange) => void;
 }) {
   return (
-    <div
-      className="inline-flex items-center rounded-lg border bg-card p-1 shadow-sm"
-      role="group"
-      aria-label="Analytics period selector"
-      data-testid="analytics-period-selector"
-    >
-      {ANALYTICS_PERIOD_OPTIONS.map((opt) => {
-        const active = period === opt.value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => onChange(opt.value)}
-            data-testid={`period-btn-${opt.value}`}
-            aria-pressed={active}
-            className={cn(
-              'px-3 py-1 rounded-md text-xs font-medium transition-colors',
-              active
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-            )}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
+    <AnalyticsDateRangeControl
+      period={period}
+      onChange={onChange}
+      range={range}
+      onRangeChange={onRangeChange}
+    />
   );
 }
 
@@ -67,17 +62,24 @@ export function AnalyticsHeader({
   subtitle,
   period,
   onPeriodChange,
+  range,
+  onRangeChange,
   backHref,
   backLabel,
+  extraControls,
 }: {
   title: string;
   subtitle?: string;
   period: AnalyticsPeriod;
   onPeriodChange: (p: AnalyticsPeriod) => void;
+  range?: AnalyticsDateRange;
+  onRangeChange?: (r: AnalyticsDateRange) => void;
   backHref?: string;
   backLabel?: string;
+  extraControls?: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const effectiveRange: AnalyticsDateRange = range ?? { period };
 
   return (
     <div className="space-y-4">
@@ -102,14 +104,26 @@ export function AnalyticsHeader({
             )}
           </div>
 
-          <div className="shrink-0">
-            <AnalyticsPeriodSelector period={period} onChange={onPeriodChange} />
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {extraControls}
+            <AnalyticsDateRangeControl
+              period={period}
+              onChange={onPeriodChange}
+              range={range}
+              onRangeChange={onRangeChange}
+            />
+            <AnalyticsExportDropdown
+              onExportCsv={() => analyticsApi.downloadCsv(effectiveRange)}
+              onExportPdf={() => analyticsApi.downloadPdf(effectiveRange)}
+              defaultCsvName={`nebron-analytics-${effectiveRange.period}.csv`}
+              defaultPdfName={`nebron-analytics-${effectiveRange.period}.pdf`}
+            />
           </div>
         </div>
 
         <nav
           aria-label="Creator Studio sections"
-          className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b"
+          className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b print:hidden"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -145,15 +159,20 @@ export function AnalyticsStatCard({
   label,
   value,
   sublabel,
+  deltaPct,
   icon: Icon,
   testId,
 }: {
   label: string;
   value: string | number;
   sublabel?: string;
+  deltaPct?: number;
   icon: React.ComponentType<{ className?: string }>;
   testId?: string;
 }) {
+  const hasDelta = typeof deltaPct === 'number' && !Number.isNaN(deltaPct);
+  const positive = (deltaPct ?? 0) >= 0;
+
   return (
     <div
       data-testid={testId}
@@ -163,7 +182,27 @@ export function AnalyticsStatCard({
         <span>{label}</span>
         <Icon className="w-4 h-4 text-primary/80" />
       </div>
-      <div className="text-2xl font-bold tracking-tight text-foreground">{value}</div>
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="text-2xl font-bold tracking-tight text-foreground">{value}</div>
+        {hasDelta && (
+          <span
+            data-testid={testId ? `${testId}-delta` : undefined}
+            className={cn(
+              'inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums',
+              positive
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+            )}
+          >
+            {positive ? (
+              <ArrowUpRight className="w-3 h-3" />
+            ) : (
+              <ArrowDownRight className="w-3 h-3" />
+            )}
+            {Math.abs(deltaPct).toFixed(1)}%
+          </span>
+        )}
+      </div>
       {sublabel && <p className="text-xs text-muted-foreground">{sublabel}</p>}
     </div>
   );

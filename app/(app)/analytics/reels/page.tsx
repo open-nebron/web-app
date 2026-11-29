@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { Film, Scale } from 'lucide-react';
 import { useReelAnalyticsList } from '@/hooks/useAnalytics';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 import { AnalyticsHeader, formatDuration } from '@/components/analytics/analytics-shell';
 import {
   SortableColumnHeader,
@@ -31,7 +32,7 @@ type ReelSortKey =
 
 export default function ReelsAnalyticsPage() {
   const router = useRouter();
-  const [period, setPeriod] = React.useState<AnalyticsPeriod>('30d');
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('30d');
   const [sortKey, setSortKey] = React.useState<ReelSortKey>('views');
   const [sortDir, setSortDir] = React.useState<SortDirection>('desc');
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
@@ -47,7 +48,7 @@ export default function ReelsAnalyticsPage() {
     });
   };
 
-  const { data: rows, isLoading, isError } = useReelAnalyticsList(period, 50);
+  const { data: rows, isLoading, isError } = useReelAnalyticsList(range, 50);
 
   const handleSort = (key: ReelSortKey) => {
     if (sortKey === key) {
@@ -68,8 +69,10 @@ export default function ReelsAnalyticsPage() {
       <AnalyticsHeader
         title="Reel Analytics"
         subtitle="Inspect views, watch time, completion rates, replays, and follows per reel."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">

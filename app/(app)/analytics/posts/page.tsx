@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { FileText, Scale } from 'lucide-react';
 import { usePostAnalyticsList } from '@/hooks/useAnalytics';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 import { AnalyticsHeader, formatShortDate } from '@/components/analytics/analytics-shell';
 import {
   SortableColumnHeader,
@@ -30,7 +31,7 @@ type PostSortKey =
 
 export default function PostsAnalyticsPage() {
   const router = useRouter();
-  const [period, setPeriod] = React.useState<AnalyticsPeriod>('30d');
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('30d');
   const [sortKey, setSortKey] = React.useState<PostSortKey>('impressions');
   const [sortDir, setSortDir] = React.useState<SortDirection>('desc');
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
@@ -46,7 +47,7 @@ export default function PostsAnalyticsPage() {
     });
   };
 
-  const { data: rows, isLoading, isError } = usePostAnalyticsList(period, 50);
+  const { data: rows, isLoading, isError } = usePostAnalyticsList(range, 50);
 
   const handleSort = (key: PostSortKey) => {
     if (sortKey === key) {
@@ -67,8 +68,10 @@ export default function PostsAnalyticsPage() {
       <AnalyticsHeader
         title="Post Analytics"
         subtitle="Compare impressions, reach, saves, and engagement rate across all posts."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">

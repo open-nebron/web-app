@@ -11,7 +11,7 @@ import {
 import { AnalyticsLineChart } from '@/components/analytics/analytics-charts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAdminAnalyticsFeatures } from '@/hooks/useAdminAnalytics';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 
 interface FeatureMetricRow {
   key: string;
@@ -28,8 +28,8 @@ function barColorClass(rate: number): string {
 }
 
 export default function AdminFeaturesAnalyticsPage() {
-  const [period, setPeriod] = React.useState<AdminAnalyticsPeriod>('30d');
-  const query = useAdminAnalyticsFeatures(period);
+  const { range, setPeriod, setRange, rangeLabel } = useAnalyticsDateRange('30d');
+  const query = useAdminAnalyticsFeatures(range);
   const data = query.data;
 
   const featuresList = React.useMemo<FeatureMetricRow[]>(() => {
@@ -97,8 +97,10 @@ export default function AdminFeaturesAnalyticsPage() {
       <AdminAnalyticsHeader
         title="Feature Adoption"
         subtitle="Platform feature penetration rates, active adoption curves, and bottom-3 underused product surfaces."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       {query.isLoading ? (
@@ -193,7 +195,7 @@ export default function AdminFeaturesAnalyticsPage() {
                   <p className="text-sm font-semibold">{f.label}</p>
                   <p className="text-xl font-bold tabular-nums">{formatPct(f.adoptionRate)}</p>
                   <p className="text-xs text-muted-foreground">
-                    {f.users} active users in {period}
+                    {f.users} active users in {rangeLabel}
                   </p>
                 </div>
               ))}

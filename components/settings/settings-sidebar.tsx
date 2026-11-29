@@ -12,6 +12,7 @@ import {
   Laptop,
   UserX,
   KeyRound,
+  CalendarClock,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -82,6 +83,11 @@ export function SettingsSidebar() {
       href: '/settings/account',
       label: 'Account',
       icon: KeyRound,
+    },
+    {
+      href: '/settings/reports',
+      label: 'Scheduled Reports',
+      icon: CalendarClock,
     },
   ];
 

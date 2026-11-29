@@ -12,11 +12,11 @@ import {
 } from '@/components/analytics/analytics-charts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAdminAnalyticsModeration } from '@/hooks/useAdminAnalytics';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 
 export default function AdminModerationAnalyticsPage() {
-  const [period, setPeriod] = React.useState<AdminAnalyticsPeriod>('30d');
-  const query = useAdminAnalyticsModeration(period);
+  const { range, setPeriod, setRange, rangeLabel } = useAnalyticsDateRange('30d');
+  const query = useAdminAnalyticsModeration(range);
   const data = query.data;
 
   const byTypePie = React.useMemo(() => {
@@ -42,8 +42,10 @@ export default function AdminModerationAnalyticsPage() {
       <AdminAnalyticsHeader
         title="Moderation Analytics"
         subtitle="Report queue throughput, resolution latency distribution, enforcement actions, and moderator activity."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       {query.isLoading ? (
@@ -68,7 +70,7 @@ export default function AdminModerationAnalyticsPage() {
             <AdminStatCard
               label="Resolved / Dismissed"
               value={`${data.reports.resolved} / ${data.reports.dismissed}`}
-              subvalue={`${handledTotal} total handled in ${period}`}
+              subvalue={`${handledTotal} total handled in ${rangeLabel}`}
               icon={CheckCircle2}
             />
             <AdminStatCard
@@ -156,7 +158,7 @@ export default function AdminModerationAnalyticsPage() {
             <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b">
                 <h2 className="text-sm font-semibold">Enforcement Actions Breakdown</h2>
-                <p className="text-xs text-muted-foreground">Moderator actions executed in {period}</p>
+                <p className="text-xs text-muted-foreground">Moderator actions executed in {rangeLabel}</p>
               </div>
               <div className="divide-y text-sm">
                 {[

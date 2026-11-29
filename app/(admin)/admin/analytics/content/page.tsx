@@ -13,11 +13,11 @@ import { TrafficSourcesPieChart } from '@/components/analytics/analytics-charts'
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAdminAnalyticsContent } from '@/hooks/useAdminAnalytics';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 
 export default function AdminContentAnalyticsPage() {
-  const [period, setPeriod] = React.useState<AdminAnalyticsPeriod>('30d');
-  const query = useAdminAnalyticsContent(period);
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('30d');
+  const query = useAdminAnalyticsContent(range);
   const data = query.data;
 
   const engagementPie = React.useMemo(() => {
@@ -38,8 +38,10 @@ export default function AdminContentAnalyticsPage() {
       <AdminAnalyticsHeader
         title="Content & Engagement"
         subtitle="Platform-wide performance across posts, reels, stories, engagement types, and top content."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       {query.isLoading ? (

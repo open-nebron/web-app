@@ -119,10 +119,10 @@ async function handleRefreshFailure(refreshErr: unknown): Promise<never> {
   throw new ApiError(401, 'Session expired. Please log in again.');
 }
 
-export async function apiFetch<T = unknown>(
+async function performAuthedFetch(
   path: string,
   options: FetchOptions = {}
-): Promise<T> {
+): Promise<Response> {
   const { headers: customHeaders, _retry, ...restOptions } = options;
   let token = useAuthStore.getState().accessToken;
 
@@ -154,13 +154,16 @@ export async function apiFetch<T = unknown>(
     throw new ApiError(0, 'Cannot reach server. Please check your connection.');
   }
 
-  // Handle 401 Unauthorized with token refresh
-  if (response.status === 401 && !_retry && !path.includes('/refresh/cookie') && !path.includes('/login/cookie')) {
+  if (
+    response.status === 401 &&
+    !_retry &&
+    !path.includes('/refresh/cookie') &&
+    !path.includes('/login/cookie') &&
+    !path.includes('/analytics/verify-token')
+  ) {
     try {
       await authApi.refresh();
-
-      // Retry original request with new access token
-      return await apiFetch<T>(path, {
+      return await performAuthedFetch(path, {
         ...options,
         _retry: true,
       });
@@ -197,11 +200,46 @@ export async function apiFetch<T = unknown>(
     throw new ApiError(response.status, errorMessage, errorData);
   }
 
+  return response;
+}
+
+export async function apiFetch<T = unknown>(
+  path: string,
+  options: FetchOptions = {}
+): Promise<T> {
+  const response = await performAuthedFetch(path, options);
   if (response.status === 204) {
     return null as T;
   }
-
   return (await response.json()) as T;
+}
+
+function extractFilenameFromHeader(disposition: string | null): string | null {
+  if (!disposition) return null;
+  const match = /filename="?([^";\n]+)"?/i.exec(disposition);
+  return match?.[1] ?? null;
+}
+
+export async function apiFetchBlob(
+  path: string,
+  options: FetchOptions = {}
+): Promise<{ blob: Blob; filename: string | null }> {
+  const response = await performAuthedFetch(path, options);
+  const blob = await response.blob();
+  const filename = extractFilenameFromHeader(response.headers.get('Content-Disposition'));
+  return { blob, filename };
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const authApi = {

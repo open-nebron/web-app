@@ -179,4 +179,42 @@ describe('Admin API Client', () => {
     await adminApi.getAnalyticsLive();
     expect(spy).toHaveBeenCalledWith('/api/core/admin/analytics/live');
   });
+
+  it('supports custom date ranges, compare toggle, platform CSV export, and bulk export', async () => {
+    const fetchSpy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({ period: '7d' });
+    const blobSpy = vi
+      .spyOn(apiModule, 'apiFetchBlob')
+      .mockResolvedValue({ blob: new Blob(['csv']), filename: 'admin.csv' });
+
+    await adminApi.getAnalyticsOverview(
+      { period: '7d', from: '2026-11-01', to: '2026-11-07' },
+      { compare: true }
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/core/admin/analytics/overview?period=7d&from=2026-11-01&to=2026-11-07&compare=true'
+    );
+
+    await adminApi.downloadPlatformCsv({ period: '30d', from: '2026-11-01', to: '2026-11-28' });
+    expect(blobSpy).toHaveBeenCalledWith(
+      '/api/core/admin/analytics/export/csv?period=30d&from=2026-11-01&to=2026-11-28'
+    );
+
+    await adminApi.downloadBulkExport({
+      type: 'moderation',
+      period: '30d',
+      from: '2026-11-01',
+      to: '2026-11-28',
+      format: 'csv',
+    });
+    expect(blobSpy).toHaveBeenCalledWith('/api/core/admin/analytics/export/bulk', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'moderation',
+        period: '30d',
+        from: '2026-11-01',
+        to: '2026-11-28',
+        format: 'csv',
+      }),
+    });
+  });
 });

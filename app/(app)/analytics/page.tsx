@@ -27,6 +27,10 @@ import {
   formatShortDate,
 } from '@/components/analytics/analytics-shell';
 import {
+  ComparisonToggleSwitch,
+  useAnalyticsDateRange,
+} from '@/components/analytics/analytics-controls';
+import {
   AnalyticsBarChart,
   AnalyticsLineChart,
 } from '@/components/analytics/analytics-charts';
@@ -34,7 +38,7 @@ import { ActivityHeatmap } from '@/components/analytics/activity-heatmap';
 import { Skeleton } from '@/components/ui/skeleton';
 import { buildStackedFollowSourceSeries, FOLLOW_SOURCE_SERIES } from '@/lib/analytics-utils';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
-import type { AnalyticsContentType, AnalyticsPeriod, OverviewTopContentItem } from '@/lib/types';
+import type { AnalyticsContentType, OverviewTopContentItem } from '@/lib/types';
 
 function contentRoute(type: AnalyticsContentType, id: string): string {
   if (type === 'post') return `/analytics/posts/${id}`;
@@ -124,23 +128,25 @@ function SpotlightCard({
 }
 
 export default function AnalyticsOverviewPage() {
-  const [period, setPeriod] = React.useState<AnalyticsPeriod>('30d');
+  const { range, setPeriod, setRange, rangeLabel } = useAnalyticsDateRange('30d');
+  const [compare, setCompare] = React.useState(false);
   const [bestTimeFilter, setBestTimeFilter] = React.useState<'all' | AnalyticsContentType>('all');
-  const { data, isLoading, isError } = useAnalyticsOverview(period);
-  const { data: sourcesData } = useAnalyticsAudienceSources(period);
+  const { data, isLoading, isError } = useAnalyticsOverview(range, compare);
+  const { data: sourcesData } = useAnalyticsAudienceSources(range);
   const { data: bestTimeData } = useAnalyticsBestTime(
     bestTimeFilter === 'all' ? undefined : bestTimeFilter,
-    period
+    range
   );
 
-  const chartData = React.useMemo(
-    () =>
-      (data?.dailyActivity ?? []).map((d) => ({
-        ...d,
-        label: formatShortDate(d.date),
-      })),
-    [data]
-  );
+  const chartData = React.useMemo(() => {
+    const prevDaily = data?.comparison?.dailyActivity ?? [];
+    return (data?.dailyActivity ?? []).map((d, idx) => ({
+      ...d,
+      label: formatShortDate(d.date),
+      prevFollowersGained: prevDaily[idx]?.followersGained ?? 0,
+      prevEngagement: prevDaily[idx]?.engagement ?? 0,
+    }));
+  }, [data]);
 
   const stackedFollowerData = React.useMemo(() => {
     const dates = (data?.dailyActivity ?? []).map((d) => d.date);
@@ -156,13 +162,34 @@ export default function AnalyticsOverviewPage() {
       data.engagement.saves
     : 0;
 
+  const prevTotalEngagement = data?.comparison
+    ? data.comparison.engagement.likes +
+      data.comparison.engagement.comments +
+      data.comparison.engagement.shares +
+      data.comparison.engagement.saves
+    : 0;
+
+  const engagementDeltaPct =
+    compare && data?.comparison
+      ? prevTotalEngagement === 0
+        ? totalEngagement > 0
+          ? 100
+          : 0
+        : Number((((totalEngagement - prevTotalEngagement) / prevTotalEngagement) * 100).toFixed(1))
+      : undefined;
+
   return (
     <div className="pb-12">
       <AnalyticsHeader
         title="Creator Studio"
         subtitle="Track reach, engagement, follower growth, and top performing content."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
+        extraControls={
+          <ComparisonToggleSwitch checked={compare} onCheckedChange={setCompare} />
+        }
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
@@ -189,7 +216,8 @@ export default function AnalyticsOverviewPage() {
               <AnalyticsStatCard
                 label="Followers"
                 value={data.followers.total}
-                sublabel={`+${data.followers.gained} in last ${period}`}
+                sublabel={`+${data.followers.gained} in ${rangeLabel}`}
+                deltaPct={compare ? data.deltas?.followersGained : undefined}
                 icon={Users}
                 testId="stat-card-followers"
               />
@@ -197,6 +225,7 @@ export default function AnalyticsOverviewPage() {
                 label="Total Reach"
                 value={data.engagement.reach}
                 sublabel={`${data.engagement.impressions} impressions`}
+                deltaPct={compare ? data.deltas?.reach : undefined}
                 icon={Eye}
                 testId="stat-card-reach"
               />
@@ -204,6 +233,7 @@ export default function AnalyticsOverviewPage() {
                 label="Total Engagement"
                 value={totalEngagement}
                 sublabel={`${data.engagement.likes} likes · ${data.engagement.saves} saves`}
+                deltaPct={engagementDeltaPct}
                 icon={Flame}
                 testId="stat-card-engagement"
               />
@@ -211,6 +241,7 @@ export default function AnalyticsOverviewPage() {
                 label="Profile Visits"
                 value={data.profileVisits}
                 sublabel={`${data.engagement.views} total views`}
+                deltaPct={compare ? data.deltas?.profileVisits : undefined}
                 icon={UserCheck}
                 testId="stat-card-profile-visits"
               />
@@ -259,9 +290,9 @@ export default function AnalyticsOverviewPage() {
                   <div>
                     <h2 className="text-base font-semibold">Follower Growth</h2>
                     <p className="text-xs text-muted-foreground">
-                      {hasAttributedFollows
-                        ? `New followers by source breakdown (${period})`
-                        : `New followers gained per day (${period})`}
+                      {hasAttributedFollows && !compare
+                        ? `New followers by source breakdown (${rangeLabel})`
+                        : `New followers gained per day (${rangeLabel})`}
                     </p>
                   </div>
                   {sourcesData?.topSource && (
@@ -270,7 +301,7 @@ export default function AnalyticsOverviewPage() {
                     </span>
                   )}
                 </div>
-                {hasAttributedFollows ? (
+                {hasAttributedFollows && !compare ? (
                   <AnalyticsBarChart
                     data={stackedFollowerData}
                     xKey="label"
@@ -281,7 +312,19 @@ export default function AnalyticsOverviewPage() {
                   <AnalyticsLineChart
                     data={chartData}
                     xKey="label"
-                    series={[{ dataKey: 'followersGained', name: 'New Followers', color: '#6366f1' }]}
+                    series={[
+                      { dataKey: 'followersGained', name: 'New Followers', color: '#6366f1' },
+                      ...(compare
+                        ? [
+                            {
+                              dataKey: 'prevFollowersGained',
+                              name: 'Previous Period',
+                              color: '#94a3b8',
+                              dashed: true,
+                            },
+                          ]
+                        : []),
+                    ]}
                     testId="chart-follower-growth"
                   />
                 )}
@@ -295,15 +338,32 @@ export default function AnalyticsOverviewPage() {
                     {data.bestPerformingDay ? ` · Best day: ${data.bestPerformingDay}` : ''}
                   </p>
                 </div>
-                <AnalyticsBarChart
-                  data={chartData}
-                  xKey="label"
-                  bars={[
-                    { dataKey: 'engagement', name: 'Interactions', color: '#14b8a6' },
-                    { dataKey: 'views', name: 'Views', color: '#8b5cf6' },
-                  ]}
-                  testId="chart-engagement-by-day"
-                />
+                {compare ? (
+                  <AnalyticsLineChart
+                    data={chartData}
+                    xKey="label"
+                    series={[
+                      { dataKey: 'engagement', name: 'Interactions (Current)', color: '#14b8a6' },
+                      {
+                        dataKey: 'prevEngagement',
+                        name: 'Interactions (Previous)',
+                        color: '#94a3b8',
+                        dashed: true,
+                      },
+                    ]}
+                    testId="chart-engagement-by-day"
+                  />
+                ) : (
+                  <AnalyticsBarChart
+                    data={chartData}
+                    xKey="label"
+                    bars={[
+                      { dataKey: 'engagement', name: 'Interactions', color: '#14b8a6' },
+                      { dataKey: 'views', name: 'Views', color: '#8b5cf6' },
+                    ]}
+                    testId="chart-engagement-by-day"
+                  />
+                )}
               </div>
             </div>
 

@@ -13,6 +13,7 @@ import {
   AnalyticsStatCard,
   formatShortDate,
 } from '@/components/analytics/analytics-shell';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 import {
   AnalyticsBarChart,
   AnalyticsLineChart,
@@ -29,18 +30,18 @@ type AudienceTab = 'growth' | 'activity' | 'sources';
 type GrowthGranularity = 'daily' | 'weekly' | 'monthly';
 
 export default function AudienceAnalyticsPage() {
-  const [period, setPeriod] = React.useState<AnalyticsPeriod>('30d');
+  const { range, setPeriod, setRange, rangeLabel } = useAnalyticsDateRange('30d');
   const [activeTab, setActiveTab] = React.useState<AudienceTab>('growth');
   const [granularity, setGranularity] = React.useState<GrowthGranularity>('daily');
 
-  const { data: legacyData, isLoading: legacyLoading, isError: legacyError } = useAudienceAnalytics(period);
-  const { data: growthData, isLoading: growthLoading } = useAnalyticsAudienceGrowth(period);
+  const { data: legacyData, isLoading: legacyLoading, isError: legacyError } = useAudienceAnalytics(range);
+  const { data: growthData, isLoading: growthLoading } = useAnalyticsAudienceGrowth(range);
   const { data: activityData, isLoading: activityLoading } = useAnalyticsAudienceActivity(
-    period,
+    range,
     activeTab === 'activity'
   );
   const { data: sourcesData, isLoading: sourcesLoading } = useAnalyticsAudienceSources(
-    period,
+    range,
     activeTab === 'sources'
   );
 
@@ -125,8 +126,10 @@ export default function AudienceAnalyticsPage() {
       <AnalyticsHeader
         title="Audience Insights"
         subtitle="Track follower growth rollups, active follower windows, and follow source attribution."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
@@ -165,7 +168,7 @@ export default function AudienceAnalyticsPage() {
             <TabsContent value="growth" className="space-y-6 mt-0">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <AnalyticsStatCard
-                  label={`Followers Gained (${period})`}
+                  label={`Followers Gained (${rangeLabel})`}
                   value={`+${totalGained}`}
                   icon={Users}
                   testId="audience-gained-card"

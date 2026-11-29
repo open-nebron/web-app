@@ -1,6 +1,7 @@
-import { apiFetch } from './api';
+import { apiFetch, apiFetchBlob } from './api';
 import type {
   AnalyticsContentType,
+  AnalyticsDateRange,
   AnalyticsOverviewResponse,
   AnalyticsPeriod,
   AnalyticsSource,
@@ -21,6 +22,8 @@ import type {
   HashtagPerformanceItem,
   PostAnalyticsRow,
   ReelAnalyticsRow,
+  ReportScheduleDayOfWeek,
+  ReportScheduleItem,
   StoryAnalyticsRow,
 } from './types';
 
@@ -57,10 +60,66 @@ export interface ViewEndPayload {
   replayed?: boolean;
 }
 
+export type AnalyticsRangeOrPeriod = AnalyticsPeriod | AnalyticsDateRange;
+
 export interface AnalyticsListParams {
   period?: AnalyticsPeriod;
+  from?: string;
+  to?: string;
   limit?: number;
   before?: string;
+}
+
+export interface CreateReportSchedulePayload {
+  scheduleType: 'weekly' | 'monthly';
+  dayOfWeek?: ReportScheduleDayOfWeek;
+  dayOfMonth?: number;
+  timeOfDay: string;
+  timezone: string;
+  email: string;
+  active?: boolean;
+}
+
+export interface UpdateReportSchedulePayload {
+  scheduleType?: 'weekly' | 'monthly';
+  dayOfWeek?: ReportScheduleDayOfWeek;
+  dayOfMonth?: number;
+  timeOfDay?: string;
+  timezone?: string;
+  email?: string;
+  active?: boolean;
+}
+
+export interface VerifyPrintTokenResponse {
+  valid: boolean;
+  user: { userId: string; username: string; name: string | null };
+  range: { period: AnalyticsPeriod; from: string | null; to: string | null };
+  overview: AnalyticsOverviewResponse;
+  posts: PostAnalyticsRow[];
+  reels: ReelAnalyticsRow[];
+  stories: StoryAnalyticsRow[];
+  hashtags: HashtagPerformanceItem[];
+}
+
+function buildRangeQuery(
+  rangeOrPeriod: AnalyticsRangeOrPeriod = '30d',
+  extras: Record<string, string | number | boolean | undefined> = {}
+): string {
+  const sp = new URLSearchParams();
+  const r: AnalyticsDateRange =
+    typeof rangeOrPeriod === 'string' ? { period: rangeOrPeriod } : rangeOrPeriod;
+
+  sp.set('period', r.period ?? '30d');
+  if (r.from && r.to) {
+    sp.set('from', r.from);
+    sp.set('to', r.to);
+  }
+  for (const [k, v] of Object.entries(extras)) {
+    if (v !== undefined && v !== '' && v !== false) {
+      sp.set(k, String(v));
+    }
+  }
+  return sp.toString();
 }
 
 export const analyticsApi = {
@@ -100,44 +159,46 @@ export const analyticsApi = {
     });
   },
 
-  async getOverview(period: AnalyticsPeriod = '30d'): Promise<AnalyticsOverviewResponse> {
-    return apiFetch<AnalyticsOverviewResponse>(`/api/core/analytics/me/overview?period=${period}`);
+  async getOverview(
+    range: AnalyticsRangeOrPeriod = '30d',
+    options: { compare?: boolean } = {}
+  ): Promise<AnalyticsOverviewResponse> {
+    const q = buildRangeQuery(range, { compare: options.compare ? 'true' : undefined });
+    return apiFetch<AnalyticsOverviewResponse>(`/api/core/analytics/me/overview?${q}`);
   },
 
   async getPostsAnalytics(params: AnalyticsListParams = {}): Promise<PostAnalyticsRow[]> {
-    const sp = new URLSearchParams();
-    if (params.period) sp.set('period', params.period);
-    if (params.limit) sp.set('limit', String(params.limit));
-    if (params.before) sp.set('before', params.before);
-    const q = sp.toString() ? `?${sp.toString()}` : '';
-    return apiFetch<PostAnalyticsRow[]>(`/api/core/analytics/me/posts${q}`);
+    const q = buildRangeQuery(
+      { period: params.period ?? '30d', from: params.from, to: params.to },
+      { limit: params.limit, before: params.before }
+    );
+    return apiFetch<PostAnalyticsRow[]>(`/api/core/analytics/me/posts?${q}`);
   },
 
   async getReelsAnalytics(params: AnalyticsListParams = {}): Promise<ReelAnalyticsRow[]> {
-    const sp = new URLSearchParams();
-    if (params.period) sp.set('period', params.period);
-    if (params.limit) sp.set('limit', String(params.limit));
-    if (params.before) sp.set('before', params.before);
-    const q = sp.toString() ? `?${sp.toString()}` : '';
-    return apiFetch<ReelAnalyticsRow[]>(`/api/core/analytics/me/reels${q}`);
+    const q = buildRangeQuery(
+      { period: params.period ?? '30d', from: params.from, to: params.to },
+      { limit: params.limit, before: params.before }
+    );
+    return apiFetch<ReelAnalyticsRow[]>(`/api/core/analytics/me/reels?${q}`);
   },
 
   async getStoriesAnalytics(params: AnalyticsListParams = {}): Promise<StoryAnalyticsRow[]> {
-    const sp = new URLSearchParams();
-    if (params.period) sp.set('period', params.period);
-    if (params.limit) sp.set('limit', String(params.limit));
-    if (params.before) sp.set('before', params.before);
-    const q = sp.toString() ? `?${sp.toString()}` : '';
-    return apiFetch<StoryAnalyticsRow[]>(`/api/core/analytics/me/stories${q}`);
+    const q = buildRangeQuery(
+      { period: params.period ?? '30d', from: params.from, to: params.to },
+      { limit: params.limit, before: params.before }
+    );
+    return apiFetch<StoryAnalyticsRow[]>(`/api/core/analytics/me/stories?${q}`);
   },
 
   async getContentDeepDive(
     contentType: AnalyticsContentType,
     contentId: string,
-    period: AnalyticsPeriod = '30d'
+    range: AnalyticsRangeOrPeriod = '30d'
   ): Promise<ContentAnalyticsDeepDiveResponse> {
+    const q = buildRangeQuery(range);
     return apiFetch<ContentAnalyticsDeepDiveResponse>(
-      `/api/core/analytics/me/content/${contentType}/${contentId}?period=${period}`
+      `/api/core/analytics/me/content/${contentType}/${contentId}?${q}`
     );
   },
 
@@ -150,8 +211,9 @@ export const analyticsApi = {
     );
   },
 
-  async getAudienceAnalytics(period: AnalyticsPeriod = '30d'): Promise<AudienceAnalyticsResponse> {
-    return apiFetch<AudienceAnalyticsResponse>(`/api/core/analytics/me/audience?period=${period}`);
+  async getAudienceAnalytics(range: AnalyticsRangeOrPeriod = '30d'): Promise<AudienceAnalyticsResponse> {
+    const q = buildRangeQuery(range);
+    return apiFetch<AudienceAnalyticsResponse>(`/api/core/analytics/me/audience?${q}`);
   },
 
   async getContentCurve(
@@ -201,39 +263,36 @@ export const analyticsApi = {
   },
 
   async getHashtagsAnalytics(
-    period: AnalyticsPeriod = '30d',
+    range: AnalyticsRangeOrPeriod = '30d',
     limit: number = 20
   ): Promise<{ hashtags: HashtagPerformanceItem[] }> {
+    const q = buildRangeQuery(range, { limit });
     return apiFetch<{ hashtags: HashtagPerformanceItem[] }>(
-      `/api/core/analytics/me/hashtags?period=${period}&limit=${limit}`
+      `/api/core/analytics/me/hashtags?${q}`
     );
   },
 
   async getBestTime(
     contentType?: AnalyticsContentType,
-    period: AnalyticsPeriod = '30d'
+    range: AnalyticsRangeOrPeriod = '30d'
   ): Promise<BestTimeResponse> {
-    const sp = new URLSearchParams({ period });
-    if (contentType) sp.set('contentType', contentType);
-    return apiFetch<BestTimeResponse>(`/api/core/analytics/me/best-time?${sp.toString()}`);
+    const q = buildRangeQuery(range, { contentType });
+    return apiFetch<BestTimeResponse>(`/api/core/analytics/me/best-time?${q}`);
   },
 
-  async getAudienceActivity(period: AnalyticsPeriod = '30d'): Promise<AudienceActivityResponse> {
-    return apiFetch<AudienceActivityResponse>(
-      `/api/core/analytics/me/audience/activity?period=${period}`
-    );
+  async getAudienceActivity(range: AnalyticsRangeOrPeriod = '30d'): Promise<AudienceActivityResponse> {
+    const q = buildRangeQuery(range);
+    return apiFetch<AudienceActivityResponse>(`/api/core/analytics/me/audience/activity?${q}`);
   },
 
-  async getAudienceGrowth(period: AnalyticsPeriod = '30d'): Promise<AudienceGrowthResponse> {
-    return apiFetch<AudienceGrowthResponse>(
-      `/api/core/analytics/me/audience/growth?period=${period}`
-    );
+  async getAudienceGrowth(range: AnalyticsRangeOrPeriod = '30d'): Promise<AudienceGrowthResponse> {
+    const q = buildRangeQuery(range);
+    return apiFetch<AudienceGrowthResponse>(`/api/core/analytics/me/audience/growth?${q}`);
   },
 
-  async getAudienceSources(period: AnalyticsPeriod = '30d'): Promise<AudienceSourcesResponse> {
-    return apiFetch<AudienceSourcesResponse>(
-      `/api/core/analytics/me/audience/sources?period=${period}`
-    );
+  async getAudienceSources(range: AnalyticsRangeOrPeriod = '30d'): Promise<AudienceSourcesResponse> {
+    const q = buildRangeQuery(range);
+    return apiFetch<AudienceSourcesResponse>(`/api/core/analytics/me/audience/sources?${q}`);
   },
 
   async getCrossContentCompare(
@@ -245,5 +304,90 @@ export const analyticsApi = {
       contentIds: contentIds.join(','),
     });
     return apiFetch<CrossContentCompareResponse>(`/api/core/analytics/me/compare?${sp.toString()}`);
+  },
+
+  async downloadCsv(
+    range: AnalyticsRangeOrPeriod = '30d',
+    types?: Array<'posts' | 'reels' | 'stories'>
+  ): Promise<{ blob: Blob; filename: string | null }> {
+    const q = buildRangeQuery(range, {
+      types: types && types.length > 0 ? types.join(',') : undefined,
+    });
+    return apiFetchBlob(`/api/core/analytics/me/export/csv?${q}`);
+  },
+
+  async downloadPdf(
+    range: AnalyticsRangeOrPeriod = '30d'
+  ): Promise<{ blob: Blob; filename: string | null }> {
+    const q = buildRangeQuery(range);
+    return apiFetchBlob(`/api/core/analytics/me/export/pdf?${q}`);
+  },
+
+  async createPrintToken(
+    range: AnalyticsRangeOrPeriod = '30d'
+  ): Promise<{ token: string; expiresInSeconds: number; printPath: string }> {
+    const r: AnalyticsDateRange = typeof range === 'string' ? { period: range } : range;
+    return apiFetch<{ token: string; expiresInSeconds: number; printPath: string }>(
+      '/api/core/analytics/me/export/print-token',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          period: r.period ?? '30d',
+          ...(r.from && r.to ? { from: r.from, to: r.to } : {}),
+        }),
+      }
+    );
+  },
+
+  async verifyPrintToken(token: string): Promise<VerifyPrintTokenResponse> {
+    return apiFetch<VerifyPrintTokenResponse>(
+      `/api/core/analytics/verify-token?token=${encodeURIComponent(token)}`
+    );
+  },
+
+  async getReportSchedules(): Promise<{ schedules: ReportScheduleItem[] }> {
+    return apiFetch<{ schedules: ReportScheduleItem[] }>(
+      '/api/core/analytics/me/reports/schedules'
+    );
+  },
+
+  async createReportSchedule(
+    payload: CreateReportSchedulePayload
+  ): Promise<{ schedule: ReportScheduleItem }> {
+    return apiFetch<{ schedule: ReportScheduleItem }>(
+      '/api/core/analytics/me/reports/schedules',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  async updateReportSchedule(
+    id: string,
+    payload: UpdateReportSchedulePayload
+  ): Promise<{ schedule: ReportScheduleItem }> {
+    return apiFetch<{ schedule: ReportScheduleItem }>(
+      `/api/core/analytics/me/reports/schedules/${id}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  async deleteReportSchedule(id: string): Promise<{ deleted: boolean }> {
+    return apiFetch<{ deleted: boolean }>(
+      `/api/core/analytics/me/reports/schedules/${id}`,
+      {
+        method: 'DELETE',
+      }
+    );
+  },
+
+  async downloadSchedulePreview(
+    id: string
+  ): Promise<{ blob: Blob; filename: string | null }> {
+    return apiFetchBlob(`/api/core/analytics/me/reports/schedules/${id}/preview`);
   },
 };

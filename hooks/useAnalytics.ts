@@ -1,38 +1,67 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { analyticsApi } from '@/lib/analytics-api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  analyticsApi,
+  type AnalyticsRangeOrPeriod,
+  type CreateReportSchedulePayload,
+  type UpdateReportSchedulePayload,
+} from '@/lib/analytics-api';
 import { storiesApi } from '@/lib/stories-api';
-import type { AnalyticsContentType, AnalyticsPeriod, CompareAgainst } from '@/lib/types';
+import type { AnalyticsContentType, AnalyticsDateRange, CompareAgainst } from '@/lib/types';
 
-export function useAnalyticsOverview(period: AnalyticsPeriod = '30d') {
+function rangeKey(range: AnalyticsRangeOrPeriod): string {
+  if (typeof range === 'string') return range;
+  return range.from && range.to ? `${range.from}:${range.to}` : range.period;
+}
+
+function unwrapRange(range: AnalyticsRangeOrPeriod): AnalyticsDateRange {
+  return typeof range === 'string' ? { period: range } : range;
+}
+
+export function useAnalyticsOverview(
+  range: AnalyticsRangeOrPeriod = '30d',
+  compare: boolean = false
+) {
   return useQuery({
-    queryKey: ['analytics', 'overview', period],
-    queryFn: () => analyticsApi.getOverview(period),
+    queryKey: ['analytics', 'overview', rangeKey(range), compare],
+    queryFn: () => analyticsApi.getOverview(range, { compare }),
     staleTime: 30_000,
   });
 }
 
-export function usePostAnalyticsList(period: AnalyticsPeriod = '30d', limit: number = 50) {
+export function usePostAnalyticsList(
+  range: AnalyticsRangeOrPeriod = '30d',
+  limit: number = 50
+) {
+  const r = unwrapRange(range);
   return useQuery({
-    queryKey: ['analytics', 'posts', period, limit],
-    queryFn: () => analyticsApi.getPostsAnalytics({ period, limit }),
+    queryKey: ['analytics', 'posts', rangeKey(range), limit],
+    queryFn: () => analyticsApi.getPostsAnalytics({ ...r, limit }),
     staleTime: 30_000,
   });
 }
 
-export function useReelAnalyticsList(period: AnalyticsPeriod = '30d', limit: number = 50) {
+export function useReelAnalyticsList(
+  range: AnalyticsRangeOrPeriod = '30d',
+  limit: number = 50
+) {
+  const r = unwrapRange(range);
   return useQuery({
-    queryKey: ['analytics', 'reels', period, limit],
-    queryFn: () => analyticsApi.getReelsAnalytics({ period, limit }),
+    queryKey: ['analytics', 'reels', rangeKey(range), limit],
+    queryFn: () => analyticsApi.getReelsAnalytics({ ...r, limit }),
     staleTime: 30_000,
   });
 }
 
-export function useStoryAnalyticsList(period: AnalyticsPeriod = '30d', limit: number = 50) {
+export function useStoryAnalyticsList(
+  range: AnalyticsRangeOrPeriod = '30d',
+  limit: number = 50
+) {
+  const r = unwrapRange(range);
   return useQuery({
-    queryKey: ['analytics', 'stories', period, limit],
-    queryFn: () => analyticsApi.getStoriesAnalytics({ period, limit }),
+    queryKey: ['analytics', 'stories', rangeKey(range), limit],
+    queryFn: () => analyticsApi.getStoriesAnalytics({ ...r, limit }),
     staleTime: 30_000,
   });
 }
@@ -40,11 +69,11 @@ export function useStoryAnalyticsList(period: AnalyticsPeriod = '30d', limit: nu
 export function useContentDeepDive(
   contentType: AnalyticsContentType,
   contentId: string,
-  period: AnalyticsPeriod = '30d'
+  range: AnalyticsRangeOrPeriod = '30d'
 ) {
   return useQuery({
-    queryKey: ['analytics', 'content', contentType, contentId, period],
-    queryFn: () => analyticsApi.getContentDeepDive(contentType, contentId, period),
+    queryKey: ['analytics', 'content', contentType, contentId, rangeKey(range)],
+    queryFn: () => analyticsApi.getContentDeepDive(contentType, contentId, range),
     enabled: Boolean(contentId),
     staleTime: 30_000,
   });
@@ -63,10 +92,10 @@ export function useContentDepth(
   });
 }
 
-export function useAudienceAnalytics(period: AnalyticsPeriod = '30d') {
+export function useAudienceAnalytics(range: AnalyticsRangeOrPeriod = '30d') {
   return useQuery({
-    queryKey: ['analytics', 'audience', period],
-    queryFn: () => analyticsApi.getAudienceAnalytics(period),
+    queryKey: ['analytics', 'audience', rangeKey(range)],
+    queryFn: () => analyticsApi.getAudienceAnalytics(range),
     staleTime: 30_000,
   });
 }
@@ -146,47 +175,59 @@ export function useAnalyticsDecay(
   });
 }
 
-export function useAnalyticsHashtags(period: AnalyticsPeriod = '30d', limit: number = 20) {
+export function useAnalyticsHashtags(
+  range: AnalyticsRangeOrPeriod = '30d',
+  limit: number = 20
+) {
   return useQuery({
-    queryKey: ['analytics', 'hashtags', period, limit],
-    queryFn: () => analyticsApi.getHashtagsAnalytics(period, limit),
+    queryKey: ['analytics', 'hashtags', rangeKey(range), limit],
+    queryFn: () => analyticsApi.getHashtagsAnalytics(range, limit),
     staleTime: 30_000,
   });
 }
 
 export function useAnalyticsBestTime(
   contentType?: AnalyticsContentType,
-  period: AnalyticsPeriod = '30d'
+  range: AnalyticsRangeOrPeriod = '30d'
 ) {
   return useQuery({
-    queryKey: ['analytics', 'best-time', contentType ?? 'all', period],
-    queryFn: () => analyticsApi.getBestTime(contentType, period),
+    queryKey: ['analytics', 'best-time', contentType ?? 'all', rangeKey(range)],
+    queryFn: () => analyticsApi.getBestTime(contentType, range),
     staleTime: 30_000,
   });
 }
 
-export function useAnalyticsAudienceGrowth(period: AnalyticsPeriod = '30d', enabled: boolean = true) {
+export function useAnalyticsAudienceGrowth(
+  range: AnalyticsRangeOrPeriod = '30d',
+  enabled: boolean = true
+) {
   return useQuery({
-    queryKey: ['analytics', 'audience-growth', period],
-    queryFn: () => analyticsApi.getAudienceGrowth(period),
+    queryKey: ['analytics', 'audience-growth', rangeKey(range)],
+    queryFn: () => analyticsApi.getAudienceGrowth(range),
     enabled,
     staleTime: 30_000,
   });
 }
 
-export function useAnalyticsAudienceActivity(period: AnalyticsPeriod = '30d', enabled: boolean = true) {
+export function useAnalyticsAudienceActivity(
+  range: AnalyticsRangeOrPeriod = '30d',
+  enabled: boolean = true
+) {
   return useQuery({
-    queryKey: ['analytics', 'audience-activity', period],
-    queryFn: () => analyticsApi.getAudienceActivity(period),
+    queryKey: ['analytics', 'audience-activity', rangeKey(range)],
+    queryFn: () => analyticsApi.getAudienceActivity(range),
     enabled,
     staleTime: 30_000,
   });
 }
 
-export function useAnalyticsAudienceSources(period: AnalyticsPeriod = '30d', enabled: boolean = true) {
+export function useAnalyticsAudienceSources(
+  range: AnalyticsRangeOrPeriod = '30d',
+  enabled: boolean = true
+) {
   return useQuery({
-    queryKey: ['analytics', 'audience-sources', period],
-    queryFn: () => analyticsApi.getAudienceSources(period),
+    queryKey: ['analytics', 'audience-sources', rangeKey(range)],
+    queryFn: () => analyticsApi.getAudienceSources(range),
     enabled,
     staleTime: 30_000,
   });
@@ -203,5 +244,44 @@ export function useCrossContentCompare(
     queryFn: () => analyticsApi.getCrossContentCompare(contentType, contentIds),
     enabled: enabled && contentIds.length >= 1,
     staleTime: 30_000,
+  });
+}
+
+export function useReportSchedules() {
+  return useQuery({
+    queryKey: ['analytics', 'report-schedules'],
+    queryFn: () => analyticsApi.getReportSchedules(),
+    staleTime: 30_000,
+  });
+}
+
+export function useCreateReportSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateReportSchedulePayload) => analyticsApi.createReportSchedule(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['analytics', 'report-schedules'] });
+    },
+  });
+}
+
+export function useUpdateReportSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateReportSchedulePayload }) =>
+      analyticsApi.updateReportSchedule(id, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['analytics', 'report-schedules'] });
+    },
+  });
+}
+
+export function useDeleteReportSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => analyticsApi.deleteReportSchedule(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['analytics', 'report-schedules'] });
+    },
   });
 }

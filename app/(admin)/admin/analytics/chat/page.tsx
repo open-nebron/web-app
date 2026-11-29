@@ -15,11 +15,11 @@ import {
 } from '@/components/analytics/analytics-charts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAdminAnalyticsChat } from '@/hooks/useAdminAnalytics';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 
 export default function AdminChatAnalyticsPage() {
-  const [period, setPeriod] = React.useState<AdminAnalyticsPeriod>('30d');
-  const query = useAdminAnalyticsChat(period);
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('30d');
+  const query = useAdminAnalyticsChat(range);
   const data = query.data;
 
   const dailyRows = React.useMemo(() => {
@@ -53,8 +53,10 @@ export default function AdminChatAnalyticsPage() {
       <AdminAnalyticsHeader
         title="Chat & Voice Calls"
         subtitle="Messaging volume, group vs direct conversation breakdown, call duration histograms, and audio/video usage."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       {query.isLoading ? (

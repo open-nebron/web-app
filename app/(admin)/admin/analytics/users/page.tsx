@@ -15,11 +15,11 @@ import {
 } from '@/components/analytics/analytics-charts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAdminAnalyticsUsers } from '@/hooks/useAdminAnalytics';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 
 export default function AdminUsersAnalyticsPage() {
-  const [period, setPeriod] = React.useState<AdminAnalyticsPeriod>('30d');
-  const query = useAdminAnalyticsUsers(period);
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('30d');
+  const query = useAdminAnalyticsUsers(range);
   const data = query.data;
 
   const growthRows = React.useMemo(() => {
@@ -43,8 +43,10 @@ export default function AdminUsersAnalyticsPage() {
       <AdminAnalyticsHeader
         title="Users & Retention"
         subtitle="Account growth, D1/D7/D30 activity and retention ratios, age demographics, and weekly cohorts."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       {query.isLoading ? (
@@ -63,7 +65,7 @@ export default function AdminUsersAnalyticsPage() {
             <AdminStatCard
               label="Total Registered"
               value={formatCompactNumber(data.total)}
-              subvalue={`+${data.new} joined in ${period}`}
+              subvalue={`+${data.new} joined in ${range.from && range.to ? `${range.from}..${range.to}` : range.period}`}
               icon={Users}
             />
             <AdminStatCard

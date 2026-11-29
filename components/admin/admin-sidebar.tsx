@@ -8,6 +8,7 @@ import {
   BarChart3,
   ChevronDown,
   ChevronRight,
+  Download,
   ExternalLink,
   FileText,
   Layers,
@@ -28,6 +29,7 @@ const ANALYTICS_SUB_ITEMS = [
   { title: 'Moderation', href: '/admin/analytics/moderation', icon: ShieldAlert },
   { title: 'Features', href: '/admin/analytics/features', icon: Layers },
   { title: 'Growth & Cohorts', href: '/admin/analytics/growth', icon: TrendingUp },
+  { title: 'Bulk Export', href: '/admin/analytics/export', icon: Download },
 ];
 
 export function AdminSidebar() {
@@ -61,7 +63,7 @@ export function AdminSidebar() {
   ];
 
   return (
-    <aside className="w-64 shrink-0 border-r bg-muted/20 flex flex-col min-h-screen">
+    <aside className="w-64 shrink-0 border-r bg-muted/20 flex flex-col min-h-screen print:hidden">
       <div className="p-6 border-b">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-lg bg-primary text-primary-foreground">

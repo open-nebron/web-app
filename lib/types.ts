@@ -405,8 +405,31 @@ export interface OverviewDailyActivityPoint {
   engagement: number;
 }
 
+export interface AnalyticsDateRange {
+  period: AnalyticsPeriod;
+  from?: string;
+  to?: string;
+}
+
+export interface AnalyticsOverviewDeltas {
+  followersGained: number;
+  profileVisits: number;
+  posts: number;
+  reels: number;
+  stories: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+  views: number;
+  impressions: number;
+  reach: number;
+}
+
 export interface AnalyticsOverviewResponse {
   period: AnalyticsPeriod;
+  from?: string;
+  to?: string;
   followers: { total: number; gained: number };
   profileVisits: number;
   content: { posts: number; reels: number; stories: number };
@@ -429,6 +452,26 @@ export interface AnalyticsOverviewResponse {
   activityHeatmap: number[][];
   bestPerformingDay: string | null;
   bestTimeToPost: number[];
+  comparison?: AnalyticsOverviewResponse;
+  deltas?: AnalyticsOverviewDeltas;
+}
+
+export type ReportScheduleDayOfWeek = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface ReportScheduleItem {
+  id: string;
+  userId: string;
+  scheduleType: 'weekly' | 'monthly';
+  dayOfWeek: ReportScheduleDayOfWeek | null;
+  dayOfMonth: number | null;
+  timeOfDay: string;
+  timezone: string;
+  email: string;
+  active: boolean;
+  lastSentAt: string | null;
+  lastReportSummary: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PostAnalyticsRow {

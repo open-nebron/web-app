@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { Hash } from 'lucide-react';
 import { useAnalyticsHashtags } from '@/hooks/useAnalytics';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 import { AnalyticsHeader } from '@/components/analytics/analytics-shell';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,8 +13,8 @@ import type { AnalyticsPeriod } from '@/lib/types';
 
 export default function HashtagsAnalyticsPage() {
   const router = useRouter();
-  const [period, setPeriod] = React.useState<AnalyticsPeriod>('30d');
-  const { data, isLoading, isError } = useAnalyticsHashtags(period, 50);
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('30d');
+  const { data, isLoading, isError } = useAnalyticsHashtags(range, 50);
 
   const rows = data?.hashtags ?? [];
 
@@ -22,8 +23,10 @@ export default function HashtagsAnalyticsPage() {
       <AnalyticsHeader
         title="Hashtag Performance"
         subtitle="See which hashtags drive higher impressions, reach, and engagement vs your baseline."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">

@@ -19,6 +19,10 @@ import {
   formatCompactNumber,
   formatShortDate,
 } from '@/components/admin/admin-analytics-shell';
+import {
+  ComparisonToggleSwitch,
+  useAnalyticsDateRange,
+} from '@/components/analytics/analytics-controls';
 import { AnalyticsLineChart } from '@/components/analytics/analytics-charts';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,11 +30,11 @@ import {
   useAdminAnalyticsLive,
   useAdminAnalyticsOverview,
 } from '@/hooks/useAdminAnalytics';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
 
 export default function AdminAnalyticsOverviewPage() {
-  const [period, setPeriod] = React.useState<AdminAnalyticsPeriod>('30d');
-  const overviewQuery = useAdminAnalyticsOverview(period);
+  const { range, setPeriod, setRange, rangeLabel } = useAnalyticsDateRange('30d');
+  const [compare, setCompare] = React.useState(false);
+  const overviewQuery = useAdminAnalyticsOverview(range, compare);
   const liveQuery = useAdminAnalyticsLive();
 
   const data = overviewQuery.data;
@@ -39,12 +43,41 @@ export default function AdminAnalyticsOverviewPage() {
   const totalContentCreated = data
     ? data.content.postsCreated + data.content.reelsCreated + data.content.storiesCreated
     : 0;
+  const prevContentCreated = data?.comparison
+    ? data.comparison.content.postsCreated +
+      data.comparison.content.reelsCreated +
+      data.comparison.content.storiesCreated
+    : 0;
+  const contentDeltaPct =
+    compare && data?.comparison
+      ? prevContentCreated === 0
+        ? totalContentCreated > 0
+          ? 100
+          : 0
+        : Number((((totalContentCreated - prevContentCreated) / prevContentCreated) * 100).toFixed(1))
+      : undefined;
+
   const totalInteractions = data
     ? data.content.totalLikes +
       data.content.totalComments +
       data.content.totalShares +
       data.content.totalSaves
     : 0;
+  const prevInteractions = data?.comparison
+    ? data.comparison.content.totalLikes +
+      data.comparison.content.totalComments +
+      data.comparison.content.totalShares +
+      data.comparison.content.totalSaves
+    : 0;
+  const engDeltaPct =
+    compare && data?.comparison
+      ? prevInteractions === 0
+        ? totalInteractions > 0
+          ? 100
+          : 0
+        : Number((((totalInteractions - prevInteractions) / prevInteractions) * 100).toFixed(1))
+      : undefined;
+
   const engagementPerUser =
     data && data.users.active30d > 0
       ? (totalInteractions / Math.max(1, data.users.active30d)).toFixed(1)
@@ -52,15 +85,24 @@ export default function AdminAnalyticsOverviewPage() {
 
   const timelineRows = React.useMemo(() => {
     if (!data?.timeline) return [];
-    return data.timeline.map((pt) => ({
-      dateLabel: formatShortDate(pt.date),
-      usersActive: pt.users.active,
-      usersNew: pt.users.new,
-      posts: pt.content.posts,
-      reels: pt.content.reels,
-      stories: pt.content.stories,
-      messages: pt.chat.messages,
-    }));
+    const prevTimeline = data.comparison?.timeline ?? [];
+    return data.timeline.map((pt, idx) => {
+      const prevPt = prevTimeline[idx];
+      return {
+        dateLabel: formatShortDate(pt.date),
+        usersActive: pt.users.active,
+        usersNew: pt.users.new,
+        prevUsersNew: prevPt?.users?.new ?? 0,
+        posts: pt.content.posts,
+        reels: pt.content.reels,
+        stories: pt.content.stories,
+        prevTotalContent: prevPt
+          ? prevPt.content.posts + prevPt.content.reels + prevPt.content.stories
+          : 0,
+        messages: pt.chat.messages,
+        prevMessages: prevPt?.chat?.messages ?? 0,
+      };
+    });
   }, [data]);
 
   return (
@@ -68,8 +110,13 @@ export default function AdminAnalyticsOverviewPage() {
       <AdminAnalyticsHeader
         title="Platform Analytics"
         subtitle="Real-time health, growth, engagement, chat activity, and moderation across Nebron."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
+        extraControls={
+          <ComparisonToggleSwitch checked={compare} onCheckedChange={setCompare} />
+        }
       />
 
       {/* Live counters strip (30s polling) */}
@@ -144,7 +191,7 @@ export default function AdminAnalyticsOverviewPage() {
               label="Total Users"
               value={formatCompactNumber(data.users.total)}
               subvalue={`+${data.users.new} new • ${data.users.active24h} DAU / ${data.users.active7d} WAU / ${data.users.active30d} MAU`}
-              trendPct={data.trend.users}
+              trendPct={compare ? data.deltas?.usersNew : data.trend.users}
               icon={Users}
               testId="kpi-total-users"
             />
@@ -152,7 +199,7 @@ export default function AdminAnalyticsOverviewPage() {
               label="Content Created"
               value={formatCompactNumber(totalContentCreated)}
               subvalue={`${data.content.postsCreated} posts • ${data.content.reelsCreated} reels • ${data.content.storiesCreated} stories`}
-              trendPct={data.trend.content}
+              trendPct={compare ? contentDeltaPct : data.trend.content}
               icon={FileText}
               testId="kpi-content-created"
             />
@@ -160,6 +207,7 @@ export default function AdminAnalyticsOverviewPage() {
               label="Engagement Rate"
               value={`${engagementPerUser} / MAU`}
               subvalue={`${formatCompactNumber(totalInteractions)} actions (${data.content.totalLikes} likes, ${data.content.totalComments} comments)`}
+              trendPct={engDeltaPct}
               icon={Heart}
               testId="kpi-engagement-rate"
             />
@@ -167,7 +215,7 @@ export default function AdminAnalyticsOverviewPage() {
               label="Messages & Calls"
               value={formatCompactNumber(data.chat.messagesSent)}
               subvalue={`${data.chat.conversationsActive} active convs • ${data.chat.callsMade} calls (${data.chat.callMinutes}m)`}
-              trendPct={data.trend.chat}
+              trendPct={compare ? data.deltas?.messagesSent : data.trend.chat}
               icon={MessageSquare}
               testId="kpi-messages-calls"
             />
@@ -182,7 +230,7 @@ export default function AdminAnalyticsOverviewPage() {
                 <span className="font-semibold">{data.moderation.pendingBacklog}</span>
               </div>
               <div>
-                <span className="text-muted-foreground">Created ({period}):</span>{' '}
+                <span className="text-muted-foreground">Created ({rangeLabel}):</span>{' '}
                 <span className="font-semibold">{data.moderation.reportsCreated}</span>
               </div>
               <div>
@@ -226,6 +274,16 @@ export default function AdminAnalyticsOverviewPage() {
                 series={[
                   { dataKey: 'usersActive', name: 'Active Users', color: '#6366f1' },
                   { dataKey: 'usersNew', name: 'New Users', color: '#14b8a6' },
+                  ...(compare
+                    ? [
+                        {
+                          dataKey: 'prevUsersNew',
+                          name: 'Prev New Users',
+                          color: '#94a3b8',
+                          dashed: true,
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
@@ -247,6 +305,16 @@ export default function AdminAnalyticsOverviewPage() {
                   { dataKey: 'posts', name: 'Posts', color: '#3b82f6' },
                   { dataKey: 'reels', name: 'Reels', color: '#ec4899' },
                   { dataKey: 'stories', name: 'Stories', color: '#f59e0b' },
+                  ...(compare
+                    ? [
+                        {
+                          dataKey: 'prevTotalContent',
+                          name: 'Prev Total Content',
+                          color: '#94a3b8',
+                          dashed: true,
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
@@ -264,7 +332,19 @@ export default function AdminAnalyticsOverviewPage() {
                 xKey="dateLabel"
                 height={230}
                 testId="chart-messages-timeline"
-                series={[{ dataKey: 'messages', name: 'Messages', color: '#8b5cf6' }]}
+                series={[
+                  { dataKey: 'messages', name: 'Messages', color: '#8b5cf6' },
+                  ...(compare
+                    ? [
+                        {
+                          dataKey: 'prevMessages',
+                          name: 'Previous Period',
+                          color: '#94a3b8',
+                          dashed: true,
+                        },
+                      ]
+                    : []),
+                ]}
               />
             </div>
           </section>

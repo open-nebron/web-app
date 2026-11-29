@@ -7,6 +7,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   BarChart3,
+  Download,
   FileText,
   Layers,
   MessageSquare,
@@ -15,11 +16,12 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
-  AnalyticsPeriodSelector,
-  formatShortDate,
-} from '@/components/analytics/analytics-shell';
+  AnalyticsDateRangeControl,
+  AnalyticsExportDropdown,
+} from '@/components/analytics/analytics-controls';
+import { formatShortDate } from '@/components/analytics/analytics-shell';
+import { adminApi, type AdminAnalyticsPeriod, type AdminAnalyticsRangeInput } from '@/lib/admin-api';
 import { cn } from '@/lib/utils';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
 
 export { formatShortDate };
 
@@ -40,6 +42,7 @@ const ADMIN_ANALYTICS_TABS = [
   { href: '/admin/analytics/moderation', label: 'Moderation', icon: ShieldAlert },
   { href: '/admin/analytics/features', label: 'Features', icon: Layers },
   { href: '/admin/analytics/growth', label: 'Growth', icon: TrendingUp },
+  { href: '/admin/analytics/export', label: 'Bulk export', icon: Download },
 ];
 
 export function formatPct(ratio: number): string {
@@ -51,13 +54,22 @@ export function AdminAnalyticsHeader({
   subtitle,
   period,
   onPeriodChange,
+  range,
+  onRangeChange,
+  extraControls,
+  hidePeriodControls = false,
 }: {
   title: string;
   subtitle: string;
   period: AdminAnalyticsPeriod;
   onPeriodChange: (p: AdminAnalyticsPeriod) => void;
+  range?: AdminAnalyticsRangeInput;
+  onRangeChange?: (r: AdminAnalyticsRangeInput) => void;
+  extraControls?: React.ReactNode;
+  hidePeriodControls?: boolean;
 }) {
   const pathname = usePathname();
+  const effectiveRange: AdminAnalyticsRangeInput = range ?? { period };
 
   return (
     <div className="space-y-4">
@@ -66,11 +78,28 @@ export function AdminAnalyticsHeader({
           <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>
         </div>
-        <AnalyticsPeriodSelector period={period} onChange={onPeriodChange} />
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
+          {extraControls}
+          {!hidePeriodControls && (
+            <>
+              <AnalyticsDateRangeControl
+                period={period}
+                onChange={onPeriodChange}
+                range={range}
+                onRangeChange={onRangeChange}
+              />
+              <AnalyticsExportDropdown
+                onExportCsv={() => adminApi.downloadPlatformCsv(effectiveRange)}
+                defaultCsvName={`nebron-admin-platform-${effectiveRange.period}.csv`}
+              />
+            </>
+          )}
+        </div>
       </div>
 
       <nav
-        className="flex items-center gap-1.5 overflow-x-auto border-b pb-3"
+        className="flex items-center gap-1.5 overflow-x-auto border-b pb-3 print:hidden"
         aria-label="Admin analytics sections"
         data-testid="admin-analytics-tabs"
       >

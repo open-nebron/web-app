@@ -35,6 +35,7 @@ export interface LineSeriesDef {
   name: string;
   color: string;
   stackId?: string;
+  dashed?: boolean;
 }
 
 export function AnalyticsLineChart({
@@ -84,9 +85,10 @@ export function AnalyticsLineChart({
               dataKey={s.dataKey}
               name={s.name}
               stroke={s.color}
-              strokeWidth={2}
-              dot={data.length <= 14}
-              activeDot={{ r: 5 }}
+              strokeWidth={s.dashed ? 1.5 : 2}
+              strokeDasharray={s.dashed ? '5 4' : undefined}
+              dot={data.length <= 14 && !s.dashed}
+              activeDot={{ r: s.dashed ? 4 : 5 }}
             />
           ))}
         </LineChart>

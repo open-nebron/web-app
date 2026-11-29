@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { Radio } from 'lucide-react';
 import { useStoryAnalyticsList } from '@/hooks/useAnalytics';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 import { AnalyticsHeader, formatShortDate } from '@/components/analytics/analytics-shell';
 import {
   SortableColumnHeader,
@@ -26,11 +27,11 @@ type StorySortKey =
 
 export default function StoriesAnalyticsPage() {
   const router = useRouter();
-  const [period, setPeriod] = React.useState<AnalyticsPeriod>('30d');
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('30d');
   const [sortKey, setSortKey] = React.useState<StorySortKey>('createdAt');
   const [sortDir, setSortDir] = React.useState<SortDirection>('desc');
 
-  const { data: rows, isLoading, isError } = useStoryAnalyticsList(period, 50);
+  const { data: rows, isLoading, isError } = useStoryAnalyticsList(range, 50);
 
   const handleSort = (key: StorySortKey) => {
     if (sortKey === key) {
@@ -51,8 +52,10 @@ export default function StoriesAnalyticsPage() {
       <AnalyticsHeader
         title="Story Analytics"
         subtitle="Track viewers, completion rates, taps forward/back, exits, and replies."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">

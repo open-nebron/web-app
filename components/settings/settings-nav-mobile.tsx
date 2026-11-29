@@ -12,6 +12,7 @@ import {
   UserX,
   KeyRound,
   ChevronRight,
+  CalendarClock,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -81,6 +82,12 @@ export function SettingsNavMobile() {
       label: 'Account',
       description: 'Email, password, and session actions',
       icon: KeyRound,
+    },
+    {
+      href: '/settings/reports',
+      label: 'Scheduled Reports',
+      description: 'Weekly and monthly analytics email digests',
+      icon: CalendarClock,
     },
   ];
 

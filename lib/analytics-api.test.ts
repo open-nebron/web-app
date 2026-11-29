@@ -183,4 +183,68 @@ describe('V4-5 Analytics Frontend Client, Beacons & Helpers', () => {
     expect(stacked[0]).toMatchObject({ date: '2026-11-27', reel: 3, profile: 0 });
     expect(stacked[1]).toMatchObject({ date: '2026-11-28', profile: 2, reel: 0 });
   });
+
+  it('supports custom date ranges, comparison mode, exports, print tokens, and report schedules', async () => {
+    const fetchSpy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValue({ ok: true } as any);
+    const blobSpy = vi
+      .spyOn(apiModule, 'apiFetchBlob')
+      .mockResolvedValue({ blob: new Blob(['csv']), filename: 'out.csv' });
+
+    await analyticsApi.getOverview({ period: '30d', from: '2026-11-01', to: '2026-11-28' }, { compare: true });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/core/analytics/me/overview?period=30d&from=2026-11-01&to=2026-11-28&compare=true'
+    );
+
+    await analyticsApi.downloadCsv({ period: '7d', from: '2026-11-20', to: '2026-11-27' }, ['posts', 'reels']);
+    expect(blobSpy).toHaveBeenCalledWith(
+      '/api/core/analytics/me/export/csv?period=7d&from=2026-11-20&to=2026-11-27&types=posts%2Creels'
+    );
+
+    await analyticsApi.downloadPdf('30d');
+    expect(blobSpy).toHaveBeenCalledWith('/api/core/analytics/me/export/pdf?period=30d');
+
+    await analyticsApi.createPrintToken({ period: '30d', from: '2026-11-01', to: '2026-11-15' });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/core/analytics/me/export/print-token', {
+      method: 'POST',
+      body: JSON.stringify({ period: '30d', from: '2026-11-01', to: '2026-11-15' }),
+    });
+
+    await analyticsApi.verifyPrintToken('tok.jwt.abc');
+    expect(fetchSpy).toHaveBeenCalledWith('/api/core/analytics/verify-token?token=tok.jwt.abc');
+
+    await analyticsApi.getReportSchedules();
+    expect(fetchSpy).toHaveBeenCalledWith('/api/core/analytics/me/reports/schedules');
+
+    await analyticsApi.createReportSchedule({
+      scheduleType: 'weekly',
+      dayOfWeek: 'mon',
+      timeOfDay: '09:00',
+      timezone: 'Asia/Kolkata',
+      email: 'me@nebron.io',
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/core/analytics/me/reports/schedules', {
+      method: 'POST',
+      body: JSON.stringify({
+        scheduleType: 'weekly',
+        dayOfWeek: 'mon',
+        timeOfDay: '09:00',
+        timezone: 'Asia/Kolkata',
+        email: 'me@nebron.io',
+      }),
+    });
+
+    await analyticsApi.updateReportSchedule('s1', { active: false });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/core/analytics/me/reports/schedules/s1', {
+      method: 'PUT',
+      body: JSON.stringify({ active: false }),
+    });
+
+    await analyticsApi.deleteReportSchedule('s1');
+    expect(fetchSpy).toHaveBeenCalledWith('/api/core/analytics/me/reports/schedules/s1', {
+      method: 'DELETE',
+    });
+
+    await analyticsApi.downloadSchedulePreview('s1');
+    expect(blobSpy).toHaveBeenCalledWith('/api/core/analytics/me/reports/schedules/s1/preview');
+  });
 });

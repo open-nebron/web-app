@@ -15,7 +15,7 @@ import {
 } from '@/components/analytics/analytics-charts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAdminAnalyticsGrowth } from '@/hooks/useAdminAnalytics';
-import type { AdminAnalyticsPeriod } from '@/lib/admin-api';
+import { useAnalyticsDateRange } from '@/components/analytics/analytics-controls';
 
 function heatCellClass(rate: number): string {
   if (rate >= 0.7) return 'bg-emerald-500/80 text-white';
@@ -26,8 +26,8 @@ function heatCellClass(rate: number): string {
 }
 
 export default function AdminGrowthAnalyticsPage() {
-  const [period, setPeriod] = React.useState<AdminAnalyticsPeriod>('90d');
-  const query = useAdminAnalyticsGrowth(period);
+  const { range, setPeriod, setRange } = useAnalyticsDateRange('90d');
+  const query = useAdminAnalyticsGrowth(range);
   const data = query.data;
 
   const dailyRows = React.useMemo(() => {
@@ -63,8 +63,10 @@ export default function AdminGrowthAnalyticsPage() {
       <AdminAnalyticsHeader
         title="Growth & Retention Cohorts"
         subtitle="Viral K-factor coefficient, signup/referral attribution, 90-day trajectory, cohort retention heatmap, and projections."
-        period={period}
+        period={range.period}
         onPeriodChange={setPeriod}
+        range={range}
+        onRangeChange={setRange}
       />
 
       {query.isLoading ? (

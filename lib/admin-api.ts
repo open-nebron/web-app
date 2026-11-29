@@ -1,4 +1,4 @@
-import { apiFetch } from './api';
+import { apiFetch, apiFetchBlob } from './api';
 
 export interface CreateReportRequest {
   targetType: 'user' | 'post' | 'comment' | 'message';
@@ -139,8 +139,36 @@ export interface AdminUserDetailResponse {
 
 export type AdminAnalyticsPeriod = '7d' | '30d' | '90d';
 
+export interface AdminAnalyticsRangeInput {
+  period: AdminAnalyticsPeriod;
+  from?: string;
+  to?: string;
+}
+
+export type AdminAnalyticsRangeOrPeriod = AdminAnalyticsPeriod | AdminAnalyticsRangeInput;
+
+function buildAdminRangeQuery(
+  range: AdminAnalyticsRangeOrPeriod = '30d',
+  extras: Record<string, string | undefined> = {}
+): string {
+  const sp = new URLSearchParams();
+  const r: AdminAnalyticsRangeInput =
+    typeof range === 'string' ? { period: range } : range;
+  sp.set('period', r.period ?? '30d');
+  if (r.from && r.to) {
+    sp.set('from', r.from);
+    sp.set('to', r.to);
+  }
+  for (const [k, v] of Object.entries(extras)) {
+    if (v) sp.set(k, v);
+  }
+  return sp.toString();
+}
+
 export interface AdminAnalyticsOverviewResponse {
   period: AdminAnalyticsPeriod;
+  from?: string;
+  to?: string;
   users: {
     total: number;
     new: number;
@@ -182,6 +210,8 @@ export interface AdminAnalyticsOverviewResponse {
     chat: { messages: number };
   }>;
   trend: { users: number; content: number; chat: number };
+  comparison?: AdminAnalyticsOverviewResponse;
+  deltas?: Record<string, number>;
 }
 
 export interface AdminAnalyticsUsersResponse {
@@ -438,62 +468,95 @@ export const adminApi = {
   },
 
   async getAnalyticsOverview(
-    period: AdminAnalyticsPeriod = '30d'
+    range: AdminAnalyticsRangeOrPeriod = '30d',
+    options: { compare?: boolean } = {}
   ): Promise<AdminAnalyticsOverviewResponse> {
+    const q = buildAdminRangeQuery(range, { compare: options.compare ? 'true' : undefined });
     return apiFetch<AdminAnalyticsOverviewResponse>(
-      `/api/core/admin/analytics/overview?period=${period}`
+      `/api/core/admin/analytics/overview?${q}`
     );
   },
 
   async getAnalyticsUsers(
-    period: AdminAnalyticsPeriod = '30d'
+    range: AdminAnalyticsRangeOrPeriod = '30d'
   ): Promise<AdminAnalyticsUsersResponse> {
+    const q = buildAdminRangeQuery(range);
     return apiFetch<AdminAnalyticsUsersResponse>(
-      `/api/core/admin/analytics/users?period=${period}`
+      `/api/core/admin/analytics/users?${q}`
     );
   },
 
   async getAnalyticsContent(
-    period: AdminAnalyticsPeriod = '30d'
+    range: AdminAnalyticsRangeOrPeriod = '30d'
   ): Promise<AdminAnalyticsContentResponse> {
+    const q = buildAdminRangeQuery(range);
     return apiFetch<AdminAnalyticsContentResponse>(
-      `/api/core/admin/analytics/content?period=${period}`
+      `/api/core/admin/analytics/content?${q}`
     );
   },
 
   async getAnalyticsChat(
-    period: AdminAnalyticsPeriod = '30d'
+    range: AdminAnalyticsRangeOrPeriod = '30d'
   ): Promise<AdminAnalyticsChatResponse> {
+    const q = buildAdminRangeQuery(range);
     return apiFetch<AdminAnalyticsChatResponse>(
-      `/api/core/admin/analytics/chat?period=${period}`
+      `/api/core/admin/analytics/chat?${q}`
     );
   },
 
   async getAnalyticsModeration(
-    period: AdminAnalyticsPeriod = '30d'
+    range: AdminAnalyticsRangeOrPeriod = '30d'
   ): Promise<AdminAnalyticsModerationResponse> {
+    const q = buildAdminRangeQuery(range);
     return apiFetch<AdminAnalyticsModerationResponse>(
-      `/api/core/admin/analytics/moderation?period=${period}`
+      `/api/core/admin/analytics/moderation?${q}`
     );
   },
 
   async getAnalyticsFeatures(
-    period: AdminAnalyticsPeriod = '30d'
+    range: AdminAnalyticsRangeOrPeriod = '30d'
   ): Promise<AdminAnalyticsFeaturesResponse> {
+    const q = buildAdminRangeQuery(range);
     return apiFetch<AdminAnalyticsFeaturesResponse>(
-      `/api/core/admin/analytics/features?period=${period}`
+      `/api/core/admin/analytics/features?${q}`
     );
   },
 
   async getAnalyticsGrowth(
-    period: AdminAnalyticsPeriod = '90d'
+    range: AdminAnalyticsRangeOrPeriod = '90d'
   ): Promise<AdminAnalyticsGrowthResponse> {
+    const q = buildAdminRangeQuery(range);
     return apiFetch<AdminAnalyticsGrowthResponse>(
-      `/api/core/admin/analytics/growth?period=${period}`
+      `/api/core/admin/analytics/growth?${q}`
     );
   },
 
   async getAnalyticsLive(): Promise<AdminAnalyticsLiveResponse> {
     return apiFetch<AdminAnalyticsLiveResponse>('/api/core/admin/analytics/live');
+  },
+
+  async downloadPlatformCsv(
+    range: AdminAnalyticsRangeOrPeriod = '30d'
+  ): Promise<{ blob: Blob; filename: string | null }> {
+    const q = buildAdminRangeQuery(range);
+    return apiFetchBlob(`/api/core/admin/analytics/export/csv?${q}`);
+  },
+
+  async downloadBulkExport(input: {
+    type: 'users' | 'content' | 'moderation';
+    period?: AdminAnalyticsPeriod;
+    from?: string;
+    to?: string;
+    format?: 'csv';
+  }): Promise<{ blob: Blob; filename: string | null }> {
+    return apiFetchBlob('/api/core/admin/analytics/export/bulk', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: input.type,
+        period: input.period ?? '30d',
+        ...(input.from && input.to ? { from: input.from, to: input.to } : {}),
+        format: input.format ?? 'csv',
+      }),
+    });
   },
 };
