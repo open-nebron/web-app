@@ -102,9 +102,33 @@ function isAuthLifecyclePath(path: string): boolean {
   );
 }
 
+/**
+ * Returns true when an auth refresh error status represents a transient condition
+ * (offline, rate limit 429, or 5xx upstream error) rather than an invalid session.
+ */
+export function isTransientAuthRefreshStatus(status: number | undefined): boolean {
+  return status === 0 || status === 429 || (typeof status === 'number' && status >= 500);
+}
+
+/**
+ * Returns true for public auth pages (/login, /register — already guarded server-side
+ * by Next middleware) and token-verified standalone print routes, so unauthenticated
+ * page loads avoid unnecessary /refresh/cookie 401 console errors.
+ */
+export function shouldSkipInitialRefresh(pathname: string, search: string = ''): boolean {
+  if (pathname.startsWith('/login') || pathname.startsWith('/register')) {
+    return true;
+  }
+  if (pathname.startsWith('/analytics/print')) {
+    const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+    return Boolean(params.get('token'));
+  }
+  return false;
+}
+
 async function handleRefreshFailure(refreshErr: unknown): Promise<never> {
   const errStatus = (refreshErr as { status?: number })?.status;
-  if (errStatus === 0 || errStatus === 429 || (typeof errStatus === 'number' && errStatus >= 500)) {
+  if (isTransientAuthRefreshStatus(errStatus)) {
     throw refreshErr;
   }
 

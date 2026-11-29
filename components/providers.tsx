@@ -6,7 +6,12 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { getQueryClient } from '@/lib/query-client';
 import { ThemeProvider } from '@/components/layout/theme-provider';
 import { Toaster } from '@/components/ui/toaster';
-import { authApi, getProactiveRefreshDelayMs } from '@/lib/api';
+import {
+  authApi,
+  getProactiveRefreshDelayMs,
+  isTransientAuthRefreshStatus,
+  shouldSkipInitialRefresh,
+} from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { toast } from '@/components/ui/use-toast';
 import { BanBanner } from '@/components/auth/ban-banner';
@@ -38,34 +43,59 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (initAuthPromise) return;
 
+    // Skip silent /refresh/cookie on unauthenticated /login, /register, or signed print pages
+    // to prevent expected 401 noise in the browser console.
+    if (
+      typeof window !== 'undefined' &&
+      useAuthStore.getState().status !== 'authenticated' &&
+      shouldSkipInitialRefresh(window.location.pathname, window.location.search)
+    ) {
+      setStatus('unauthenticated');
+      return;
+    }
+
     initAuthPromise = (async () => {
       setStatus('loading');
-      try {
-        await authApi.refresh();
-        const me = await authApi.me();
-        setUser({ userId: me.userId, email: me.email });
-        identifyUser(me.userId, me.email);
-        setStatus('authenticated');
-      } catch (err: unknown) {
-        resetUser();
-        clear();
-        const error = err as { status?: number; message?: string };
-        if (error?.status === 401) {
-          // Expected when no session cookie exists
+      const retryDelaysMs = [1000, 2500];
+      let attempt = 0;
+
+      while (true) {
+        try {
+          await authApi.refresh();
+          const me = await authApi.me();
+          setUser({ userId: me.userId, email: me.email });
+          identifyUser(me.userId, me.email);
+          setStatus('authenticated');
+          break;
+        } catch (err: unknown) {
+          const error = err as { status?: number; message?: string };
+          // Retry transient 429 / 5xx / offline failures instead of clearing a valid cookie session.
+          if (isTransientAuthRefreshStatus(error?.status) && attempt < retryDelaysMs.length) {
+            const delay = retryDelaysMs[attempt++];
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            continue;
+          }
+
+          if (isTransientAuthRefreshStatus(error?.status)) {
+            if (error?.status === 0) {
+              toast({
+                variant: 'destructive',
+                title: 'Connection error',
+                description: 'Cannot reach server. Please check your connection.',
+              });
+            }
+            // Keep transient failure non-destructive if retries exhausted without an explicit 401.
+            setStatus('unauthenticated');
+            break;
+          }
+
+          resetUser();
+          clear();
           setStatus('unauthenticated');
-        } else if (error?.status === 0) {
-          setStatus('unauthenticated');
-          toast({
-            variant: 'destructive',
-            title: 'Connection error',
-            description: 'Cannot reach server. Please check your connection.',
-          });
-        } else {
-          setStatus('unauthenticated');
+          break;
         }
-      } finally {
-        initAuthPromise = null;
       }
+      initAuthPromise = null;
     })();
   }, [setStatus, setUser, clear]);
 

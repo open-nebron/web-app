@@ -156,8 +156,9 @@ export function AdminSidebar() {
       </nav>
 
       <div className="p-4 border-t space-y-2">
+        {/* Link to main home feed '/' rather than non-existent '/feed' */}
         <Link
-          href="/feed"
+          href="/"
           className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <span>Back to App</span>

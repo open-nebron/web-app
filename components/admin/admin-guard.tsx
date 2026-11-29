@@ -19,8 +19,8 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
       .catch(() => {
         if (mounted) {
           setIsAuthorized(false);
-          // 403 or non-admin -> redirect to /feed as specified
-          router.replace('/feed');
+          // 403 or non-admin -> redirect to home '/' (there is no '/feed' page route)
+          router.replace('/');
         }
       });
 

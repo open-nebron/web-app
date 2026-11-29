@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { apiFetch, authApi, ApiError } from './api';
+import {
+  apiFetch,
+  authApi,
+  ApiError,
+  isTransientAuthRefreshStatus,
+  shouldSkipInitialRefresh,
+} from './api';
 import { useAuthStore } from './auth-store';
 
 describe('apiFetch token refresh error handling', () => {
@@ -79,5 +85,20 @@ describe('apiFetch token refresh error handling', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const reqHeaders = fetchMock.mock.calls[0]?.[1]?.headers as Headers;
     expect(reqHeaders.get('Authorization')).toBe(`Bearer ${freshJwt}`);
+  });
+
+  it('skips initial refresh probe only on auth pages and tokenized print views', () => {
+    expect(shouldSkipInitialRefresh('/login')).toBe(true);
+    expect(shouldSkipInitialRefresh('/register')).toBe(true);
+    expect(shouldSkipInitialRefresh('/analytics/print', '?period=30d&token=abc')).toBe(true);
+    expect(shouldSkipInitialRefresh('/analytics/print', '?period=30d')).toBe(false);
+    expect(shouldSkipInitialRefresh('/analytics')).toBe(false);
+    expect(shouldSkipInitialRefresh('/')).toBe(false);
+
+    expect(isTransientAuthRefreshStatus(429)).toBe(true);
+    expect(isTransientAuthRefreshStatus(503)).toBe(true);
+    expect(isTransientAuthRefreshStatus(0)).toBe(true);
+    expect(isTransientAuthRefreshStatus(401)).toBe(false);
+    expect(isTransientAuthRefreshStatus(403)).toBe(false);
   });
 });
