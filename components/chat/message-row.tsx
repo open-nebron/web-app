@@ -26,7 +26,9 @@ import { MessageReactions } from './message-reactions';
 import { EmojiPicker } from './emoji-picker';
 import { ForwardDialog } from './forward-dialog';
 import { CallInviteCard } from './call-invite-card';
+import { MentionText } from './mention-text';
 import { ReportDialog } from '@/components/reports/ReportDialog';
+import { useAuthStore } from '@/lib/auth-store';
 
 interface MessageRowProps {
   message: ChatMessage;
@@ -56,7 +58,9 @@ export function MessageRow({
   const [isDeleting, setIsDeleting] = useState(false);
 
   const { setEditingMessage, setReplyingTo, starredMessageIds, starMessageId, unstarMessageId } = useChatStore();
+  const currentUserId = useAuthStore((s) => s.user?.userId || null);
   const isStarred = Boolean(message.id && starredMessageIds.has(message.id));
+  const mentionsMe = Boolean(currentUserId && message.mentions?.includes(currentUserId));
 
   const { data: replySender } = useUser(message.replyTo?.senderId);
   const { data: forwardSender } = useUser(message.forwardedFrom?.senderId);
@@ -339,10 +343,11 @@ export function MessageRow({
           ) : (
             <div
               className={cn(
-                'relative px-3.5 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap leading-relaxed shadow-sm',
+                'relative px-3.5 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap leading-relaxed shadow-sm transition-colors',
                 isSelf
                   ? 'bg-primary text-primary-foreground rounded-br-xs'
-                  : 'bg-muted text-foreground rounded-bl-xs'
+                  : 'bg-muted text-foreground rounded-bl-xs',
+                mentionsMe && !isSelf && 'ring-1 ring-primary/40 bg-primary/10'
               )}
             >
               {/* Forwarded from indicator */}
@@ -379,9 +384,11 @@ export function MessageRow({
                 </div>
               )}
 
-              {message.body || (message.forwardedFrom ? (
+              {message.body ? (
+                <MentionText body={message.body} mentions={message.mentions} isSelf={isSelf} />
+              ) : message.forwardedFrom ? (
                 <span className="italic text-xs opacity-70">(Forwarded message)</span>
-              ) : null)}
+              ) : null}
 
               {/* Timestamp & Status footer */}
               <div

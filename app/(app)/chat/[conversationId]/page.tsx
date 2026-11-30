@@ -200,14 +200,19 @@ export default function ConversationPage() {
     markAsRead(latestPeerMsg.id);
   }, [conversationId, messages, currentUserId, markAsRead]);
 
-  // Handle jump & flash to target message if messageId query param provided
+  // Handle jump & flash to target message if messageId query param or URL hash provided
   useEffect(() => {
-    if (!messageIdParam || messages.length === 0) return;
-    if (hasScrolledToMessageRef.current === messageIdParam) return;
+    const hashId =
+      typeof window !== 'undefined' && window.location.hash
+        ? window.location.hash.replace(/^#/, '')
+        : null;
+    const targetMessageId = messageIdParam || hashId;
+    if (!targetMessageId || messages.length === 0) return;
+    if (hasScrolledToMessageRef.current === targetMessageId) return;
 
-    const el = document.getElementById(`message-${messageIdParam}`);
+    const el = document.getElementById(`message-${targetMessageId}`);
     if (el) {
-      hasScrolledToMessageRef.current = messageIdParam;
+      hasScrolledToMessageRef.current = targetMessageId;
       setTimeout(() => {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         el.classList.add('bg-amber-400/30', 'ring-2', 'ring-amber-400');

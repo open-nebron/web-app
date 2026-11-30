@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { WsClient, type WsStatus } from '@/lib/ws-client';
 import { useAuthStore } from '@/lib/auth-store';
 import { useChatStore } from '@/lib/chat-store';
+import { toast } from '@/components/ui/use-toast';
 import type { WSTypingPayload, WSPresencePayload, ChatMessage, ReactionSummary } from '@/lib/chat-types';
 import {
   applyCommentDeletedEvent,
@@ -534,6 +535,28 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const unsubMessageMentioned = client.on('chat.message.mentioned', (data: unknown) => {
+      const raw = data as {
+        payload?: {
+          mentionedUserId?: string;
+          conversationName?: string | null;
+          conversationId?: string;
+        };
+        mentionedUserId?: string;
+        conversationName?: string | null;
+      };
+      const payload = raw?.payload ?? raw;
+      const currentUid = useAuthStore.getState().user?.userId;
+      if (payload?.mentionedUserId && currentUid && payload.mentionedUserId === currentUid) {
+        const convName = payload.conversationName || 'a conversation';
+        toast({
+          title: `You were mentioned in ${convName}`,
+        });
+        useChatStore.getState().incrementUnreadMentions();
+        queryClient.invalidateQueries({ queryKey: ['mentions'] });
+      }
+    });
+
     return () => {
       unsubStatus();
       unsubTyping();
@@ -565,6 +588,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubUserVerified();
       unsubUserUnverified();
       unsubHashtagBanned();
+      unsubMessageMentioned();
       unsubCommentUnpinned();
       unsubPostEdited();
       unsubStoryCreated();

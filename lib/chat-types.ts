@@ -65,6 +65,33 @@ export interface ChatMessage {
   replyTo?: MessagePreview | null;
   forwardedFrom?: ForwardedFromInfo | null;
   kind?: string | null;
+  mentions?: string[];
+}
+
+export interface MentionItem {
+  conversationId: string;
+  messageId: string;
+  body: string;
+  senderId: string;
+  sender: {
+    userId: string;
+    username: string;
+    name: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+  };
+  conversationPreview: {
+    kind: string;
+    name: string | null;
+    peerName: string | null;
+    avatarUrl: string | null;
+  };
+  createdAt: string;
+}
+
+export interface MentionsResponse {
+  data: MentionItem[];
+  hasMore: boolean;
 }
 
 export interface ConversationMember {

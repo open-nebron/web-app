@@ -410,4 +410,17 @@ export const chatApi = {
     );
     return res.data || [];
   },
+
+  async listMentions(params?: {
+    limit?: number;
+    before?: string;
+  }): Promise<import('./chat-types').MentionsResponse> {
+    const query = new URLSearchParams();
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.before) query.set('before', params.before);
+    const qs = query.toString();
+    return apiFetch<import('./chat-types').MentionsResponse>(
+      `/api/chat/users/me/mentions${qs ? `?${qs}` : ''}`
+    );
+  },
 };

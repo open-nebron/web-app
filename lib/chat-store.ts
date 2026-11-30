@@ -20,6 +20,7 @@ export interface ChatState {
   editingMessage: import('./chat-types').ChatMessage | null;
   starredMessageIds: Set<string>;
   replyingTo: import('./chat-types').ChatMessage | null;
+  unreadMentionsCount: number;
 
   addTyping: (conversationId: string, userId: string) => void;
   clearTyping: (conversationId: string, userId: string) => void;
@@ -38,6 +39,8 @@ export interface ChatState {
   starMessageId: (id: string) => void;
   unstarMessageId: (id: string) => void;
   setStarredMessageIds: (ids: string[]) => void;
+  setUnreadMentionsCount: (count: number) => void;
+  incrementUnreadMentions: () => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -50,6 +53,7 @@ export const useChatStore = create<ChatState>((set) => ({
   editingMessage: null,
   starredMessageIds: new Set<string>(),
   replyingTo: null,
+  unreadMentionsCount: 0,
 
   addTyping: (conversationId, userId) =>
     set((state) => {
@@ -182,6 +186,11 @@ export const useChatStore = create<ChatState>((set) => ({
     set({
       starredMessageIds: new Set(ids),
     }),
+
+  setUnreadMentionsCount: (count) => set({ unreadMentionsCount: Math.max(0, count) }),
+
+  incrementUnreadMentions: () =>
+    set((state) => ({ unreadMentionsCount: state.unreadMentionsCount + 1 })),
 }));
 
 // Auto-expiry interval for typing status (runs once in browser environment)

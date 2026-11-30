@@ -8,6 +8,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useChatStore } from '@/lib/chat-store';
 import { useStartTyping } from '@/hooks/use-typing';
 import { chatApi } from '@/lib/chat-api';
+import type { PublicUser } from '@/lib/chat-types';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import { toast } from '@/components/ui/use-toast';
 
 interface MessageComposerProps {
@@ -27,6 +30,10 @@ export function MessageComposer({
   const initialDraft = drafts[conversationId] || '';
   const [text, setText] = useState(initialDraft);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const [mentionQuery, setMentionQuery] = useState<{ start: number; end: number; query: string } | null>(null);
+  const [mentionResults, setMentionResults] = useState<PublicUser[]>([]);
+  const [mentionIndex, setMentionIndex] = useState(0);
 
   const { reportTyping, stopTypingImmediately } = useStartTyping(conversationId);
 
@@ -51,9 +58,75 @@ export function MessageComposer({
     }
   }, [replyingTo]);
 
+  const updateMentionTrigger = (val: string, cursorPos: number | null) => {
+    if (cursorPos === null) {
+      setMentionQuery(null);
+      return;
+    }
+    const before = val.slice(0, cursorPos);
+    const match = before.match(/(?:^|\s)@([a-z0-9_]{0,20})$/i);
+    if (!match) {
+      setMentionQuery(null);
+      return;
+    }
+    const fragment = match[1] ?? '';
+    const atIndex = before.lastIndexOf('@');
+    if (atIndex >= 0) {
+      setMentionQuery({ start: atIndex, end: cursorPos, query: fragment });
+      setMentionIndex(0);
+    } else {
+      setMentionQuery(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!mentionQuery || mentionQuery.query.length === 0) {
+      setMentionResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const users = await chatApi.searchUsers(mentionQuery.query, 5);
+        if (!cancelled) {
+          setMentionResults(users.slice(0, 5));
+          setMentionIndex(0);
+        }
+      } catch {
+        if (!cancelled) setMentionResults([]);
+      }
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [mentionQuery]);
+
+  const insertMention = (user: PublicUser) => {
+    if (!mentionQuery) return;
+    const prefix = text.slice(0, mentionQuery.start);
+    const suffix = text.slice(mentionQuery.end);
+    const insertion = `@${user.username} `;
+    const nextText = `${prefix}${insertion}${suffix}`;
+    setText(nextText);
+    if (!isEditing) {
+      setDraft(conversationId, nextText);
+    }
+    setMentionQuery(null);
+    setMentionResults([]);
+    const nextCursor = prefix.length + insertion.length;
+    setTimeout(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(nextCursor, nextCursor);
+      }
+    }, 0);
+  };
+
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setText(val);
+    updateMentionTrigger(val, e.target.selectionStart);
     if (!isEditing) {
       setDraft(conversationId, val);
       reportTyping();
@@ -102,7 +175,38 @@ export function MessageComposer({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionQuery && mentionResults.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMentionIndex((prev) => (prev + 1) % mentionResults.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionIndex((prev) => (prev - 1 + mentionResults.length) % mentionResults.length);
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        const chosen = mentionResults[mentionIndex] || mentionResults[0];
+        if (chosen) insertMention(chosen);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMentionQuery(null);
+        setMentionResults([]);
+        return;
+      }
+    }
+
     if (e.key === 'Escape') {
+      if (mentionQuery) {
+        e.preventDefault();
+        setMentionQuery(null);
+        setMentionResults([]);
+        return;
+      }
       if (isEditing) {
         e.preventDefault();
         handleCancelEdit();
@@ -123,7 +227,42 @@ export function MessageComposer({
   };
 
   return (
-    <div className="p-3 bg-background border-t">
+    <div className="relative p-3 bg-background border-t">
+      {mentionQuery && mentionResults.length > 0 && (
+        <div
+          className="absolute bottom-full left-3 right-3 mb-1.5 z-30 bg-popover border rounded-xl shadow-lg overflow-hidden max-w-sm"
+          role="listbox"
+          aria-label="Mention suggestions"
+        >
+          {mentionResults.map((user, idx) => (
+            <button
+              key={user.userId}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertMention(user);
+              }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${
+                idx === mentionIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'
+              }`}
+            >
+              <Avatar className="h-7 w-7 shrink-0">
+                <AvatarImage src={user.avatarUrl || undefined} alt={user.username} />
+                <AvatarFallback className="text-[10px]">
+                  {(user.name || user.username).slice(0, 2).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1 font-medium truncate">
+                  <span className="truncate">{user.name || user.username}</span>
+                  <VerifiedBadge verified={user.verified} size="sm" />
+                </div>
+                <div className="text-xs text-muted-foreground truncate">@{user.username}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
       {isEditing && (
         <div className="flex items-center justify-between pb-1.5 px-2 text-xs text-muted-foreground mb-1">
           <div className="flex items-center gap-1.5 font-medium text-foreground">
