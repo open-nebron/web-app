@@ -8,6 +8,7 @@ import {
   Palette,
   Globe,
   Shield,
+  BadgeCheck,
   Bell,
   Laptop,
   UserX,
@@ -58,6 +59,11 @@ export function SettingsSidebar() {
       href: '/settings/privacy',
       label: 'Privacy',
       icon: Shield,
+    },
+    {
+      href: '/settings/verification',
+      label: 'Verification',
+      icon: BadgeCheck,
     },
     {
       href: '/settings/notifications',

@@ -47,6 +47,9 @@ export interface UserProfile {
   isFollowedByViewer?: boolean;
   isAdmin?: boolean;
   isBanned?: boolean;
+  verified?: boolean;
+  verifiedAt?: string | null;
+  verificationCategory?: string | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -56,6 +59,7 @@ export interface PostAuthor {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
 }
 
 export interface CommentAuthor {
@@ -63,6 +67,7 @@ export interface CommentAuthor {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
 }
 
 export interface CommentReplyToUser {
@@ -173,6 +178,7 @@ export interface UserFollowItem {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
   followerCount?: number;
   isFollowingViewer: boolean;
   isFollowedByViewer?: boolean;
@@ -183,6 +189,7 @@ export interface UserSuggestionItem {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
   followerCount: number;
 }
 
@@ -275,6 +282,7 @@ export interface StoryGroup {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
   isMine: boolean;
   stories: StoryItem[];
   hasUnviewed: boolean;
@@ -302,6 +310,7 @@ export interface ReelAuthor {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
   isFollowing: boolean;
 }
 
@@ -592,6 +601,7 @@ export interface ExploreSuggestionItem {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
   followerCount: number;
   reason: ExploreSuggestionReason;
   contextLabel?: string;

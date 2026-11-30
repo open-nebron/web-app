@@ -6,6 +6,7 @@ import { format, parseISO } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
 import { Calendar, Globe, Loader2, Pencil, Sparkles, Flag, Plus } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -203,6 +204,11 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
             <h2 className="text-2xl font-bold tracking-tight">
               {profile.name || profile.username}
             </h2>
+            <VerifiedBadge
+              verified={profile.verified}
+              category={profile.verificationCategory}
+              size="lg"
+            />
           </div>
           <p className="text-sm font-medium text-muted-foreground">
             @{profile.username}

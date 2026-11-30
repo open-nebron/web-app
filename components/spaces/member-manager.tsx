@@ -10,6 +10,7 @@ import {
   Search,
   UserMinus,
 } from 'lucide-react';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import {
   getHighestRolePosition,
   getTopRoleColor,
@@ -107,10 +108,11 @@ function MemberRow({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span
-              className="text-sm font-semibold truncate"
+              className="text-sm font-semibold truncate inline-flex items-center gap-1"
               style={topColor ? { color: topColor } : undefined}
             >
               {displayName}
+              <VerifiedBadge verified={(user as any)?.verified} size="sm" />
             </span>
             {member.isOwner && (
               <Badge variant="secondary" className="text-[10px] gap-1 px-1.5 py-0">

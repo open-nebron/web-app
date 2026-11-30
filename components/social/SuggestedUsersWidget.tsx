@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useSuggestions } from '@/hooks/useFeed';
 import { FollowButton } from './FollowButton';
+import { VerifiedBadge } from './verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { normalizeStorageUrl } from '@/lib/utils';
@@ -75,8 +76,9 @@ export function SuggestedUsersWidget() {
                 </Avatar>
 
                 <div className="min-w-0">
-                  <div className="font-medium text-xs truncate group-hover:underline text-foreground">
+                  <div className="font-medium text-xs truncate group-hover:underline text-foreground inline-flex items-center gap-1">
                     {user.name || user.username}
+                    <VerifiedBadge verified={user.verified} size="sm" />
                   </div>
                   <div className="text-[11px] text-muted-foreground truncate">
                     @{user.username}

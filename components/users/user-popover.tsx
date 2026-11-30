@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { PresenceDot } from '@/components/chat/presence-dot';
 import { useUser } from '@/hooks/use-user';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import { usePresence } from '@/hooks/use-presence';
 import { useAuthStore } from '@/lib/auth-store';
 import { chatApi } from '@/lib/chat-api';
@@ -88,10 +89,11 @@ export function UserPopover({ userId, children }: UserPopoverProps) {
             <div>
               <Link
                 href={`/${user?.username || ''}`}
-                className="font-semibold text-base hover:underline line-clamp-1 block"
+                className="font-semibold text-base hover:underline line-clamp-1 inline-flex items-center gap-1"
                 onClick={() => setOpen(false)}
               >
                 {displayName}
+                <VerifiedBadge verified={user?.verified} category={user?.verificationCategory} size="sm" />
               </Link>
               {user?.username && (
                 <p className="text-xs text-muted-foreground">@{user.username}</p>

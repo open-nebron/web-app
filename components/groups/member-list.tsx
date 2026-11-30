@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -77,8 +78,9 @@ export function MemberList({
                 </Avatar>
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <span className="font-medium text-xs">
+                    <span className="font-medium text-xs inline-flex items-center gap-1">
                       {name} {isCurrent && '(You)'}
+                      <VerifiedBadge verified={member.profile?.verified} size="sm" />
                     </span>
                     {isThisMemberOwner && (
                       <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 gap-0.5">

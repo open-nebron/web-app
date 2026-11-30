@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
+  BadgeCheck,
   BarChart3,
   ChevronDown,
   ChevronRight,
@@ -59,6 +60,12 @@ export function AdminSidebar() {
       href: '/admin/users',
       icon: Users,
       active: pathname.startsWith('/admin/users'),
+    },
+    {
+      title: 'Verification',
+      href: '/admin/verification',
+      icon: BadgeCheck,
+      active: pathname.startsWith('/admin/verification'),
     },
   ];
 

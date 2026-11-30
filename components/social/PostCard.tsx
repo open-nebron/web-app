@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatDistanceToNow } from 'date-fns';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { VerifiedBadge } from './verified-badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -252,6 +253,7 @@ export function PostCard({
                 >
                   {post.author.name || post.author.username}
                 </Link>
+                <VerifiedBadge verified={post.author.verified} size="sm" />
                 <span className="text-xs text-muted-foreground truncate">
                   @{post.author.username}
                 </span>

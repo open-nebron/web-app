@@ -500,6 +500,30 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const unsubUserVerified = client.on('core.user.verified', (data: unknown) => {
+      const raw = data as { payload?: { userId?: string; category?: string } };
+      const payload = raw?.payload ?? (data as { userId?: string; category?: string });
+      if (payload?.userId) {
+        queryClient.setQueryData(['user', payload.userId], (old: any) =>
+          old ? { ...old, verified: true, verificationCategory: payload.category ?? old.verificationCategory } : old
+        );
+        queryClient.invalidateQueries({ queryKey: ['profile'] });
+        queryClient.invalidateQueries({ queryKey: ['verification-status'] });
+      }
+    });
+
+    const unsubUserUnverified = client.on('core.user.unverified', (data: unknown) => {
+      const raw = data as { payload?: { userId?: string } };
+      const payload = raw?.payload ?? (data as { userId?: string });
+      if (payload?.userId) {
+        queryClient.setQueryData(['user', payload.userId], (old: any) =>
+          old ? { ...old, verified: false, verificationCategory: null } : old
+        );
+        queryClient.invalidateQueries({ queryKey: ['profile'] });
+        queryClient.invalidateQueries({ queryKey: ['verification-status'] });
+      }
+    });
+
     return () => {
       unsubStatus();
       unsubTyping();
@@ -528,6 +552,8 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubCommentReactionAdded();
       unsubCommentReactionRemoved();
       unsubCommentPinned();
+      unsubUserVerified();
+      unsubUserUnverified();
       unsubCommentUnpinned();
       unsubPostEdited();
       unsubStoryCreated();

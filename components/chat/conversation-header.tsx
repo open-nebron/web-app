@@ -9,6 +9,7 @@ import { PresenceDot } from './presence-dot';
 import { useUser } from '@/hooks/use-user';
 import { usePresence } from '@/hooks/use-presence';
 import { UserPopover } from '@/components/users/user-popover';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import { GroupSettingsDialog } from '@/components/groups/group-settings-dialog';
 import { StartGroupCallDialog } from '@/components/call/start-group-call-dialog';
 import { BlockUserMenu } from '@/components/users/block-user-menu';
@@ -107,8 +108,9 @@ export function ConversationHeader({ conversation }: ConversationHeaderProps) {
                 </div>
 
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-sm truncate leading-tight group-hover:underline">
+                  <h3 className="font-semibold text-sm truncate leading-tight group-hover:underline inline-flex items-center gap-1">
                     {title}
+                    <VerifiedBadge verified={peerUser?.verified} category={peerUser?.verificationCategory} size="sm" />
                   </h3>
                   <p className="text-[11px] text-muted-foreground truncate leading-normal">
                     {presence.status === 'online' ? (

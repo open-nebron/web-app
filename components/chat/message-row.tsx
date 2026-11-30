@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import type { ChatMessage } from '@/lib/chat-types';
 import { MessageStatusIcon } from './message-status';
 import { UserPopover } from '@/components/users/user-popover';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -303,8 +304,9 @@ export function MessageRow({
           {/* Sender name for group chats */}
           {!isSelf && showSenderName && (
             <UserPopover userId={message.senderId}>
-              <span className="text-[11px] font-medium text-muted-foreground mb-1 ml-1 cursor-pointer hover:underline">
+              <span className="text-[11px] font-medium text-muted-foreground mb-1 ml-1 cursor-pointer hover:underline inline-flex items-center gap-1">
                 {senderName}
+                <VerifiedBadge verified={sender?.verified} size="sm" />
               </span>
             </UserPopover>
           )}

@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { VerifiedBadge } from '@/components/social/verified-badge';
 import { normalizeStorageUrl } from '@/lib/utils';
 import { VideoPlayer } from './video-player';
 import { ReelActions } from './reel-actions';
@@ -121,8 +122,9 @@ export function ReelCard({
                     {(reel.author.name || reel.author.username || 'U')[0].toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
-                <span className="text-sm font-semibold truncate drop-shadow">
+                <span className="text-sm font-semibold truncate drop-shadow inline-flex items-center gap-1">
                   @{reel.author.username}
+                  <VerifiedBadge verified={reel.author.verified} size="sm" />
                 </span>
               </Link>
 

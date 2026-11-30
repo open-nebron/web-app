@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { VerifiedBadge } from './verified-badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -343,6 +344,7 @@ export function CommentItem({
                   >
                     {comment.author.name || comment.author.username}
                   </Link>
+                  <VerifiedBadge verified={comment.author.verified} size="sm" />
                   <span className="text-xs text-muted-foreground truncate">
                     @{comment.author.username}
                   </span>

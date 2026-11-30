@@ -89,6 +89,8 @@ export interface PublicUser {
   username: string;
   name: string | null;
   avatarUrl: string | null;
+  verified?: boolean;
+  verificationCategory?: string | null;
   bannerUrl?: string | null;
   bio?: string | null;
   about?: string | null;
