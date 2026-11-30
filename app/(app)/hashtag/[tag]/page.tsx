@@ -3,26 +3,38 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Compass, Hash, Loader2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { AlertTriangle, ArrowLeft, Compass, Loader2 } from 'lucide-react';
 import { AppHeader } from '@/components/layout/app-header';
+import { HashtagHeader } from '@/components/hashtag/hashtag-header';
 import { PostCard } from '@/components/social/PostCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHashtagPosts } from '@/hooks/usePosts';
+import { hashtagsApi } from '@/lib/hashtags-api';
 
 export default function HashtagPage() {
   const params = useParams<{ tag: string }>();
   const rawTag = decodeURIComponent(params?.tag || '');
   const tag = rawTag.replace(/^#/, '').trim().toLowerCase();
 
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ['hashtag-summary', tag],
+    queryFn: () => hashtagsApi.getSummary(tag),
+    enabled: Boolean(tag),
+  });
+
   const {
     posts,
     postCount,
-    isLoading,
+    isLoading: postsLoading,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
   } = useHashtagPosts(tag);
+
+  const isBanned = Boolean(summary?.banned);
+  const isLoading = summaryLoading || (!isBanned && postsLoading);
 
   return (
     <div>
@@ -40,28 +52,23 @@ export default function HashtagPage() {
       />
 
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-        {/* Hashtag summary header */}
-        <div
-          data-testid="hashtag-header"
-          className="p-5 border rounded-2xl bg-card flex items-center gap-4 shadow-sm"
-        >
-          <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-            <Hash className="w-6 h-6" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-xl font-bold tracking-tight truncate">#{tag}</h2>
-            {isLoading ? (
-              <Skeleton className="h-4 w-16 mt-1" />
-            ) : (
-              <p className="text-sm text-muted-foreground" data-testid="hashtag-post-count">
-                {postCount} {postCount === 1 ? 'post' : 'posts'}
-              </p>
-            )}
-          </div>
-        </div>
+        <HashtagHeader
+          tag={tag}
+          postCount={summary?.postCount ?? postCount}
+          followerCount={summary?.followerCount ?? 0}
+          followedByViewer={summary?.followedByViewer ?? false}
+          banned={isBanned}
+          reason={summary?.reason}
+          isLoading={summaryLoading}
+        />
 
-        {/* Feed */}
-        {isLoading ? (
+        {isBanned ? (
+          <div className="text-center py-12 border rounded-xl bg-card text-muted-foreground space-y-2 px-4">
+            <AlertTriangle className="w-8 h-8 mx-auto text-destructive" />
+            <h3 className="text-sm font-semibold text-foreground">This hashtag is not available</h3>
+            {summary?.reason && <p className="text-xs text-muted-foreground">{summary.reason}</p>}
+          </div>
+        ) : isLoading ? (
           <div className="space-y-4">
             {[1, 2, 3].map((i) => (
               <div key={i} className="p-4 border rounded-xl bg-card space-y-3">

@@ -524,6 +524,16 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const unsubHashtagBanned = client.on('core.hashtag.banned', (data: unknown) => {
+      const raw = data as { payload?: { tag?: string } };
+      const payload = raw?.payload ?? (data as { tag?: string });
+      if (payload?.tag) {
+        queryClient.invalidateQueries({ queryKey: ['hashtag-summary', payload.tag] });
+        queryClient.invalidateQueries({ queryKey: ['followed-hashtags'] });
+        queryClient.invalidateQueries({ queryKey: ['feed'] });
+      }
+    });
+
     return () => {
       unsubStatus();
       unsubTyping();
@@ -554,6 +564,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubCommentPinned();
       unsubUserVerified();
       unsubUserUnverified();
+      unsubHashtagBanned();
       unsubCommentUnpinned();
       unsubPostEdited();
       unsubStoryCreated();

@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Hash,
   Layers,
   LayoutDashboard,
   MessageSquare,
@@ -66,6 +67,12 @@ export function AdminSidebar() {
       href: '/admin/verification',
       icon: BadgeCheck,
       active: pathname.startsWith('/admin/verification'),
+    },
+    {
+      title: 'Hashtag Moderation',
+      href: '/admin/hashtags',
+      icon: Hash,
+      active: pathname.startsWith('/admin/hashtags'),
     },
   ];
 

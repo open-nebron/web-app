@@ -312,11 +312,12 @@ export const socialApi = {
   },
 
   async getFeed(
-    params: { limit?: number; before?: string } = {}
+    params: { limit?: number; before?: string; includeFollowedTags?: boolean } = {}
   ): Promise<{ data: Post[]; hasMore: boolean }> {
     const sp = new URLSearchParams();
     if (params.limit) sp.set('limit', String(params.limit));
     if (params.before) sp.set('before', params.before);
+    if (params.includeFollowedTags) sp.set('includeFollowedTags', 'true');
     const query = sp.toString() ? `?${sp.toString()}` : '';
     return apiFetch<{ data: Post[]; hasMore: boolean }>(`/api/core/feed${query}`);
   },

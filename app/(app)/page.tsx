@@ -12,11 +12,13 @@ import { FollowButton } from '@/components/social/FollowButton';
 import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { normalizeStorageUrl } from '@/lib/utils';
 import { Users, Sparkles, MessageSquareOff } from 'lucide-react';
 
 export default function HomePage() {
+  const [feedMode, setFeedMode] = React.useState<'following' | 'following_tags'>('following');
   const { data: profile } = useProfile();
   const {
     posts,
@@ -25,7 +27,7 @@ export default function HomePage() {
     isFetchingNextPage,
     fetchNextPage,
     refetch,
-  } = useFeed();
+  } = useFeed(feedMode === 'following_tags');
 
   const isFollowingZero = (profile?.followingCount ?? 0) === 0;
   const { data: suggestions, isLoading: isSuggestionsLoading } = useSuggestions(6);
@@ -44,6 +46,14 @@ export default function HomePage() {
           placeholder="What's happening?"
           onSuccess={() => refetch()}
         />
+
+        {/* Feed mode tabs */}
+        <Tabs value={feedMode} onValueChange={(v) => setFeedMode(v as 'following' | 'following_tags')}>
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="following">Following</TabsTrigger>
+            <TabsTrigger value="following_tags">Following tags</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {/* Loading state */}
         {isFeedLoading ? (

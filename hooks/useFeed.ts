@@ -5,13 +5,14 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { socialApi } from '@/lib/social-api';
 import type { Post, UserSuggestionItem } from '@/lib/types';
 
-export function useFeed() {
+export function useFeed(includeFollowedTags: boolean = false) {
   const query = useInfiniteQuery<{ data: Post[]; hasMore: boolean }>({
-    queryKey: ['feed'],
+    queryKey: ['feed', includeFollowedTags],
     queryFn: async ({ pageParam }) => {
       return socialApi.getFeed({
         limit: 20,
         before: pageParam as string | undefined,
+        includeFollowedTags,
       });
     },
     initialPageParam: undefined as string | undefined,
