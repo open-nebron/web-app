@@ -4,11 +4,13 @@ import {
   PermissionBits,
   canConnectVoice,
   canCreateInvites,
+  canDeafenMembers,
   canManageChannels,
   canManageMessages,
   canManageNicknames,
   canManageRoles,
   canManageSpace,
+  canMuteMembers,
   canSend,
   canSpeak,
   canVideo,
@@ -34,11 +36,13 @@ export {
   PermissionBits,
   canConnectVoice,
   canCreateInvites,
+  canDeafenMembers,
   canManageChannels,
   canManageMessages,
   canManageNicknames,
   canManageRoles,
   canManageSpace,
+  canMuteMembers,
   canSend,
   canSpeak,
   canVideo,
@@ -67,6 +71,8 @@ export interface Space {
   memberCount: number;
   defaultRoleId: string;
   welcomeScreen?: WelcomeScreenConfig | null;
+  afkChannelId?: string | null;
+  afkTimeoutSeconds?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -223,6 +229,40 @@ export interface VoiceJoinResponse {
   roomName: string;
   livekitUrl: string;
   canPublish: boolean;
+  canPublishVideo?: boolean;
+  videoLimitReached?: boolean;
+  videoLimit?: number;
+  serverMuted?: boolean;
+  serverDeafened?: boolean;
+  isAfkChannel?: boolean;
+}
+
+export interface SpaceVoiceParticipant {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+  muted: boolean;
+  deafened: boolean;
+  serverMuted: boolean;
+  serverDeafened: boolean;
+  video: boolean;
+  speaking: boolean;
+  joinedAt: string;
+}
+
+export interface SpaceVoiceStateResponse {
+  participants: SpaceVoiceParticipant[];
+  count: number;
+  videoLimit: number;
+}
+
+export interface VoicePreferences {
+  userId: string;
+  pushToTalk: boolean;
+  pttKey: string;
+  afkAutoMove: boolean;
 }
 
 export interface PermissionMetaItem {
@@ -852,5 +892,57 @@ export const spacesApi = {
       }
     );
     return res.welcomeScreen;
+  },
+
+  async leaveVoiceChannel(spaceId: string, chId: string): Promise<void> {
+    await apiFetch<void>(`/api/spaces/spaces/${spaceId}/channels/${chId}/voice/leave`, {
+      method: 'POST',
+    });
+  },
+
+  async getVoiceState(spaceId: string, chId: string): Promise<SpaceVoiceStateResponse> {
+    return apiFetch<SpaceVoiceStateResponse>(
+      `/api/spaces/spaces/${spaceId}/channels/${chId}/voice-state`
+    );
+  },
+
+  async moderateVoiceParticipant(
+    spaceId: string,
+    chId: string,
+    userId: string,
+    patch: { serverMuted?: boolean; serverDeafened?: boolean }
+  ): Promise<{ ok: boolean; serverMuted: boolean; serverDeafened: boolean }> {
+    return apiFetch(
+      `/api/spaces/spaces/${spaceId}/channels/${chId}/voice/participants/${encodeURIComponent(
+        userId
+      )}/moderate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(patch),
+      }
+    );
+  },
+
+  async updateAfkConfig(
+    spaceId: string,
+    input: { channelId: string | null; timeoutSeconds: number }
+  ): Promise<{ afkChannelId: string | null; afkTimeoutSeconds: number }> {
+    return apiFetch(`/api/spaces/spaces/${spaceId}/afk`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async getVoicePreferences(): Promise<VoicePreferences> {
+    return apiFetch<VoicePreferences>('/api/spaces/users/me/voice-preferences');
+  },
+
+  async updateVoicePreferences(
+    patch: Partial<Pick<VoicePreferences, 'pushToTalk' | 'pttKey' | 'afkAutoMove'>>
+  ): Promise<VoicePreferences> {
+    return apiFetch<VoicePreferences>('/api/spaces/users/me/voice-preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
   },
 };

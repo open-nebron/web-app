@@ -13,7 +13,12 @@ import {
 } from '@livekit/components-react';
 import { Track, type Room } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX, Video, VideoOff, Radio } from 'lucide-react';
+import { spacesApi } from '@/lib/spaces-api';
 import { useSpacesStore } from '@/lib/spaces-store';
+import { spacesQueryKeys, useVoicePreferences } from '@/hooks/useSpaces';
+import { useWsEvent } from '@/hooks/use-ws';
+import { useProfile } from '@/hooks/use-profile';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/use-toast';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -28,6 +33,14 @@ export function getActiveSpaceVoiceRoom(): Room | null {
 export async function toggleSpaceVoiceMic(): Promise<void> {
   const store = useSpacesStore.getState();
   if (!store.activeVoice) return;
+  if (store.serverMuted) {
+    toast({
+      variant: 'destructive',
+      title: 'Server muted',
+      description: 'A moderator has muted you in this space.',
+    });
+    return;
+  }
   if (!store.activeVoice.canPublish) {
     toast({
       variant: 'destructive',
@@ -52,6 +65,14 @@ export async function toggleSpaceVoiceMic(): Promise<void> {
 export async function toggleSpaceVoiceCamera(): Promise<void> {
   const store = useSpacesStore.getState();
   if (!store.activeVoice) return;
+  if (!store.isCameraEnabled && store.videoLimitReached) {
+    toast({
+      variant: 'destructive',
+      title: 'Video limit reached',
+      description: 'Maximum 25 simultaneous video participants reached (audio-only mode).',
+    });
+    return;
+  }
   const nextCam = !store.isCameraEnabled;
   store.setCameraEnabled(nextCam);
 
@@ -72,6 +93,14 @@ export async function toggleSpaceVoiceCamera(): Promise<void> {
 export async function toggleSpaceVoiceScreenShare(): Promise<void> {
   const store = useSpacesStore.getState();
   if (!store.activeVoice) return;
+  if (!store.isScreenShareEnabled && store.videoLimitReached) {
+    toast({
+      variant: 'destructive',
+      title: 'Video limit reached',
+      description: 'Maximum 25 simultaneous video streams reached.',
+    });
+    return;
+  }
   const nextShare = !store.isScreenShareEnabled;
   store.setScreenShareEnabled(nextShare);
 
@@ -90,6 +119,7 @@ export async function toggleSpaceVoiceScreenShare(): Promise<void> {
 }
 
 export function leaveSpaceVoice(): void {
+  const current = useSpacesStore.getState().activeVoice;
   if (activeRoomInstance) {
     try {
       activeRoomInstance.disconnect();
@@ -98,7 +128,16 @@ export function leaveSpaceVoice(): void {
     }
     activeRoomInstance = null;
   }
+  if (current) {
+    spacesApi.leaveVoiceChannel(current.spaceId, current.channelId).catch(() => undefined);
+  }
   useSpacesStore.getState().clearActiveVoice();
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
 function SpaceVoiceRoomBridge({
@@ -116,20 +155,56 @@ function SpaceVoiceRoomBridge({
   const setMuted = useSpacesStore((s) => s.setMuted);
   const setCameraEnabled = useSpacesStore((s) => s.setCameraEnabled);
   const setScreenShareEnabled = useSpacesStore((s) => s.setScreenShareEnabled);
+  const pushToTalk = useSpacesStore((s) => s.pushToTalk);
+  const pttKey = useSpacesStore((s) => s.pttKey);
+  const serverMuted = useSpacesStore((s) => s.serverMuted);
+  const isAfkChannel = useSpacesStore((s) => Boolean(s.activeVoice?.isAfkChannel));
 
   useEffect(() => {
     activeRoomInstance = room;
-    if (canPublish) {
-      room.localParticipant.setMicrophoneEnabled(true).catch(() => {
-        // Gracefully ignore missing physical audio hardware
-      });
-    }
+    const enableOnJoin = canPublish && !pushToTalk && !serverMuted && !isAfkChannel;
+    room.localParticipant.setMicrophoneEnabled(enableOnJoin).catch(() => {
+      // Gracefully ignore missing physical audio hardware
+    });
     return () => {
       if (activeRoomInstance === room) {
         activeRoomInstance = null;
       }
     };
-  }, [room, canPublish]);
+  }, [room, canPublish, pushToTalk, serverMuted, isAfkChannel]);
+
+  // Push-to-talk keydown/keyup listeners (muted unless held)
+  useEffect(() => {
+    if (!pushToTalk || !canPublish || serverMuted || isAfkChannel) return;
+    const matchesPtt = (e: KeyboardEvent) =>
+      e.key === pttKey || e.code === pttKey || (pttKey === 'Space' && e.code === 'Space');
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || isEditableElement(e.target) || !matchesPtt(e)) return;
+      setMuted(false);
+      room.localParticipant.setMicrophoneEnabled(true).catch(() => undefined);
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!matchesPtt(e)) return;
+      setMuted(true);
+      room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+    };
+
+    const handleBlur = () => {
+      setMuted(true);
+      room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, [room, pushToTalk, pttKey, canPublish, serverMuted, isAfkChannel, setMuted]);
 
   useEffect(() => {
     setMuted(!isMicrophoneEnabled);
@@ -164,10 +239,110 @@ function SpaceVoiceRoomBridge({
 }
 
 export function SpaceVoiceHost() {
+  const queryClient = useQueryClient();
+  const { data: profile } = useProfile();
+  const { data: voicePrefs } = useVoicePreferences();
   const activeVoice = useSpacesStore((s) => s.activeVoice);
   const isDeafened = useSpacesStore((s) => s.isDeafened);
   const setVoiceConnectionState = useSpacesStore((s) => s.setVoiceConnectionState);
   const clearActiveVoice = useSpacesStore((s) => s.clearActiveVoice);
+  const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
+  const setServerModeration = useSpacesStore((s) => s.setServerModeration);
+  const setVoicePrefs = useSpacesStore((s) => s.setVoicePrefs);
+
+  useEffect(() => {
+    if (!voicePrefs) return;
+    setVoicePrefs({
+      pushToTalk: voicePrefs.pushToTalk,
+      pttKey: voicePrefs.pttKey,
+      afkAutoMove: voicePrefs.afkAutoMove,
+    });
+  }, [voicePrefs, setVoicePrefs]);
+
+  useWsEvent(
+    'space.voice_state',
+    async (payload: {
+      spaceId?: string;
+      channelId?: string;
+      action?: string;
+      userId?: string;
+      afkChannelId?: string;
+      serverMuted?: boolean;
+      serverDeafened?: boolean;
+    }) => {
+      if (!payload?.spaceId || !payload.channelId) return;
+      queryClient.invalidateQueries({
+        queryKey: spacesQueryKeys.voiceState(payload.spaceId, payload.channelId),
+      });
+      if (payload.afkChannelId) {
+        queryClient.invalidateQueries({
+          queryKey: spacesQueryKeys.voiceState(payload.spaceId, payload.afkChannelId),
+        });
+      }
+
+      if (!profile?.userId || payload.userId !== profile.userId) return;
+
+      if (
+        payload.action === 'moved_afk' &&
+        payload.afkChannelId &&
+        activeVoice?.spaceId === payload.spaceId
+      ) {
+        try {
+          const res = await spacesApi.joinVoiceChannel(payload.spaceId, payload.afkChannelId);
+          setActiveVoice({
+            spaceId: payload.spaceId,
+            spaceName: activeVoice.spaceName,
+            channelId: payload.afkChannelId,
+            channelName: 'AFK',
+            roomName: res.roomName,
+            livekitUrl: res.livekitUrl,
+            token: res.token,
+            canPublish: false,
+            canPublishVideo: false,
+            videoLimitReached: res.videoLimitReached,
+            serverMuted: res.serverMuted,
+            serverDeafened: res.serverDeafened,
+            isAfkChannel: true,
+            joinedAt: new Date().toISOString(),
+          });
+          toast({
+            title: 'Moved to AFK channel',
+            description: 'You were moved due to inactivity while muted.',
+          });
+        } catch {
+          clearActiveVoice();
+        }
+        return;
+      }
+
+      if (
+        payload.action === 'updated' &&
+        activeVoice?.spaceId === payload.spaceId &&
+        (payload.serverMuted !== undefined || payload.serverDeafened !== undefined)
+      ) {
+        setServerModeration({
+          serverMuted: payload.serverMuted,
+          serverDeafened: payload.serverDeafened,
+        });
+        if (payload.serverMuted && activeRoomInstance) {
+          activeRoomInstance.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+        }
+        if (payload.serverMuted) {
+          toast({
+            variant: 'destructive',
+            title: 'Server muted',
+            description: 'A moderator server-muted your microphone.',
+          });
+        } else if (payload.serverDeafened) {
+          toast({
+            variant: 'destructive',
+            title: 'Server deafened',
+            description: 'A moderator server-deafened your audio.',
+          });
+        }
+      }
+    }
+  );
 
   if (!activeVoice) {
     return null;
@@ -210,6 +385,9 @@ export function VoiceChannelPanel() {
   const voiceConnectionState = useSpacesStore((s) => s.voiceConnectionState);
   const isMuted = useSpacesStore((s) => s.isMuted);
   const isDeafened = useSpacesStore((s) => s.isDeafened);
+  const serverMuted = useSpacesStore((s) => s.serverMuted);
+  const pushToTalk = useSpacesStore((s) => s.pushToTalk);
+  const pttKey = useSpacesStore((s) => s.pttKey);
   const isCameraEnabled = useSpacesStore((s) => s.isCameraEnabled);
   const setDeafened = useSpacesStore((s) => s.setDeafened);
 
@@ -233,6 +411,8 @@ export function VoiceChannelPanel() {
           </div>
           <p className="text-[11px] text-muted-foreground truncate group-hover:underline">
             #{activeVoice.channelName}
+            {pushToTalk ? ` · PTT (${pttKey})` : ''}
+            {serverMuted ? ' · Server Muted' : ''}
           </p>
         </Link>
 

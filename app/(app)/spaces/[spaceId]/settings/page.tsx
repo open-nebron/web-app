@@ -44,6 +44,7 @@ import {
   useSpaceDetail,
   useSpaceInvites,
   useUnbanMember,
+  useUpdateAfkConfig,
   useUpdateWelcomeScreen,
 } from '@/hooks/useSpaces';
 import { Badge } from '@/components/ui/badge';
@@ -94,6 +95,9 @@ export default function SpaceSettingsPage() {
   const [newCategoryName, setNewCategoryName] = useState('');
 
   const updateWelcomeMutation = useUpdateWelcomeScreen(spaceId);
+  const updateAfkMutation = useUpdateAfkConfig(spaceId);
+  const [afkChannelId, setAfkChannelId] = useState<string>('none');
+  const [afkTimeoutSeconds, setAfkTimeoutSeconds] = useState<string>('300');
   const [welcomeEnabled, setWelcomeEnabled] = useState(false);
   const [welcomeTitle, setWelcomeTitle] = useState('');
   const [welcomeDesc, setWelcomeDesc] = useState('');
@@ -106,6 +110,8 @@ export default function SpaceSettingsPage() {
     setDescription(detail.space.description || '');
     setIconKey(detail.space.iconKey || '');
     setBannerKey(detail.space.bannerKey || '');
+    setAfkChannelId(detail.space.afkChannelId || 'none');
+    setAfkTimeoutSeconds(String(detail.space.afkTimeoutSeconds ?? 300));
     const ws = detail.space.welcomeScreen;
     setWelcomeEnabled(Boolean(ws?.enabled));
     setWelcomeTitle(ws?.title || '');
@@ -413,6 +419,93 @@ export default function SpaceSettingsPage() {
                       )}
                       Save Welcome Screen
                     </Button>
+                  )}
+                </form>
+              </CardContent>
+            </Card>
+
+            {/* AFK Channel Configuration */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Volume2 className="w-4 h-4 text-primary" /> Inactive (AFK) Channel
+                </CardTitle>
+                <CardDescription>
+                  Automatically move muted, non-speaking voice participants after an inactivity timeout.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await updateAfkMutation.mutateAsync({
+                        channelId: afkChannelId === 'none' ? null : afkChannelId,
+                        timeoutSeconds: Number(afkTimeoutSeconds) || 300,
+                      });
+                      toast({ title: 'AFK settings updated' });
+                    } catch (err: unknown) {
+                      toast({
+                        variant: 'destructive',
+                        title: 'Could not save AFK settings',
+                        description: err instanceof Error ? err.message : 'Save failed',
+                      });
+                    }
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end"
+                >
+                  <div className="space-y-2">
+                    <Label>AFK Voice Channel</Label>
+                    <Select
+                      value={afkChannelId}
+                      onValueChange={setAfkChannelId}
+                      disabled={!permsCanManageSpace}
+                    >
+                      <SelectTrigger data-testid="afk-channel-select">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No AFK Channel</SelectItem>
+                        {detail.channels
+                          .filter((c) => c.kind === 'voice')
+                          .map((ch) => (
+                            <SelectItem key={ch.id} value={ch.id}>
+                              {ch.name}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Inactivity Timeout</Label>
+                    <Select
+                      value={afkTimeoutSeconds}
+                      onValueChange={setAfkTimeoutSeconds}
+                      disabled={!permsCanManageSpace}
+                    >
+                      <SelectTrigger data-testid="afk-timeout-select">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="60">1 minute</SelectItem>
+                        <SelectItem value="300">5 minutes</SelectItem>
+                        <SelectItem value="900">15 minutes</SelectItem>
+                        <SelectItem value="1800">30 minutes</SelectItem>
+                        <SelectItem value="3600">1 hour</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {permsCanManageSpace && (
+                    <div className="sm:col-span-2">
+                      <Button type="submit" disabled={updateAfkMutation.isPending}>
+                        {updateAfkMutation.isPending && (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        )}
+                        Save AFK Settings
+                      </Button>
+                    </div>
                   )}
                 </form>
               </CardContent>

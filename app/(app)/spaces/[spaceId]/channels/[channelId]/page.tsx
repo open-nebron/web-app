@@ -22,12 +22,14 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   canCreateInvites,
+  canDeafenMembers,
   canKickMembers,
   canManageChannels,
   canManageMessages,
   canManageNicknames,
   canManageRoles,
   canManageSpace,
+  canMuteMembers,
   canSend,
   canConnectVoice,
   canSpeak,
@@ -291,6 +293,8 @@ export default function SpaceChannelPage() {
   const permsCanConnect = isOwner || canConnectVoice(effectivePerms);
   const permsCanSpeak = isOwner || canSpeak(effectivePerms);
   const permsCanVideo = isOwner || canVideo(effectivePerms);
+  const permsCanMuteMembers = isOwner || canMuteMembers(effectivePerms);
+  const permsCanDeafenMembers = isOwner || canDeafenMembers(effectivePerms);
 
   const nicknameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -444,6 +448,8 @@ export default function SpaceChannelPage() {
         canConnect={permsCanConnect}
         canSpeakPerm={permsCanSpeak}
         canVideoPerm={permsCanVideo}
+        canMuteMembersPerm={permsCanMuteMembers}
+        canDeafenMembersPerm={permsCanDeafenMembers}
       />
     );
   }

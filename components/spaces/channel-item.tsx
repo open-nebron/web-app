@@ -1,12 +1,24 @@
 'use client';
 
-import React, { useState } from 'react';
-import { BellOff, GripVertical, Hash, Megaphone, MessageSquareText, Volume2, Settings } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  BellOff,
+  GripVertical,
+  Hash,
+  Megaphone,
+  MessageSquareText,
+  MicOff,
+  Settings,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { MuteDuration, SpaceChannel } from '@/lib/spaces-api';
+import { useVoiceState } from '@/hooks/useSpaces';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
+import { UserPopover } from '@/components/users/user-popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -20,35 +32,58 @@ import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 function VoiceParticipantMiniRow({
   userId,
+  name,
+  username,
+  avatarUrl,
   isSpeaking,
   isMuted,
+  isDeafened,
+  serverMuted,
+  serverDeafened,
 }: {
   userId: string;
+  name?: string | null;
+  username?: string;
+  avatarUrl?: string | null;
   isSpeaking: boolean;
   isMuted: boolean;
+  isDeafened?: boolean;
+  serverMuted?: boolean;
+  serverDeafened?: boolean;
 }) {
-  const { data: user } = useUser(userId);
-  const label = user?.name || user?.username || userId.slice(0, 8);
+  const { data: user } = useUser(name || username ? undefined : userId);
+  const label = name || user?.name || username || user?.username || userId.slice(0, 8);
+  const resolvedAvatar = avatarUrl ?? user?.avatarUrl;
   const initial = (label[0] || 'U').toUpperCase();
 
   return (
-    <div className="flex items-center gap-2 pl-6 pr-2 py-0.5 text-xs text-muted-foreground">
-      <Avatar
-        className={cn(
-          'w-4 h-4 border transition-all',
-          isSpeaking ? 'border-emerald-500 ring-1 ring-emerald-500' : 'border-border/60'
-        )}
+    <UserPopover userId={userId}>
+      <button
+        type="button"
+        className="w-full flex items-center gap-2 pl-6 pr-2 py-0.5 text-xs text-muted-foreground hover:bg-accent/40 rounded text-left"
       >
-        {user?.avatarUrl && (
-          <AvatarImage src={normalizeStorageUrl(user.avatarUrl)} alt={label} />
+        <Avatar
+          className={cn(
+            'w-4 h-4 border transition-all shrink-0',
+            isSpeaking
+              ? 'border-emerald-500 ring-1 ring-emerald-500 animate-pulse'
+              : 'border-border/60'
+          )}
+        >
+          {resolvedAvatar && <AvatarImage src={normalizeStorageUrl(resolvedAvatar)} alt={label} />}
+          <AvatarFallback className="text-[8px]">{initial}</AvatarFallback>
+        </Avatar>
+        <span className={cn('truncate flex-1', isSpeaking && 'text-foreground font-medium')}>
+          {label}
+        </span>
+        {(serverDeafened || isDeafened) && (
+          <VolumeX className="w-3 h-3 text-destructive shrink-0" aria-label="Deafened" />
         )}
-        <AvatarFallback className="text-[8px]">{initial}</AvatarFallback>
-      </Avatar>
-      <span className={cn('truncate flex-1', isSpeaking && 'text-foreground font-medium')}>
-        {label}
-      </span>
-      {isMuted && <span className="text-[10px] text-muted-foreground/70">muted</span>}
-    </div>
+        {(serverMuted || isMuted) && (
+          <MicOff className="w-3 h-3 text-muted-foreground/80 shrink-0" aria-label="Muted" />
+        )}
+      </button>
+    </UserPopover>
   );
 }
 
@@ -78,9 +113,62 @@ export function ChannelItem({
   onMuteChannel,
 }: ChannelItemProps) {
   const activeVoice = useSpacesStore((s) => s.activeVoice);
-  const participants = useSpacesStore((s) => s.participantsByChannel[channel.id] || []);
+  const liveParticipants = useSpacesStore((s) => s.participantsByChannel[channel.id] || []);
+  const { data: remoteVoiceState } = useVoiceState(
+    channel.spaceId,
+    channel.id,
+    channel.kind === 'voice'
+  );
   const isVoiceConnectedHere = activeVoice?.channelId === channel.id;
   const [muteMenuOpen, setMuteMenuOpen] = useState(false);
+
+  const mergedParticipants = useMemo(() => {
+    if (channel.kind !== 'voice') return [];
+    const byId = new Map<
+      string,
+      {
+        userId: string;
+        name?: string | null;
+        username?: string;
+        avatarUrl?: string | null;
+        isSpeaking: boolean;
+        isMuted: boolean;
+        isDeafened?: boolean;
+        serverMuted?: boolean;
+        serverDeafened?: boolean;
+      }
+    >();
+    for (const p of remoteVoiceState?.participants || []) {
+      byId.set(p.userId, {
+        userId: p.userId,
+        name: p.name,
+        username: p.username,
+        avatarUrl: p.avatarUrl,
+        isSpeaking: p.speaking,
+        isMuted: p.muted,
+        isDeafened: p.deafened,
+        serverMuted: p.serverMuted,
+        serverDeafened: p.serverDeafened,
+      });
+    }
+    if (isVoiceConnectedHere) {
+      for (const lp of liveParticipants) {
+        const prev = byId.get(lp.identity);
+        byId.set(lp.identity, {
+          userId: lp.identity,
+          name: prev?.name,
+          username: prev?.username,
+          avatarUrl: prev?.avatarUrl,
+          isSpeaking: lp.isSpeaking,
+          isMuted: lp.isMuted,
+          isDeafened: prev?.isDeafened,
+          serverMuted: prev?.serverMuted,
+          serverDeafened: prev?.serverDeafened,
+        });
+      }
+    }
+    return Array.from(byId.values());
+  }, [channel.kind, remoteVoiceState?.participants, liveParticipants, isVoiceConnectedHere]);
 
   const {
     attributes,
@@ -179,9 +267,9 @@ export function ChannelItem({
                 </span>
               ) : null}
 
-              {channel.kind === 'voice' && participants.length > 0 && (
+              {channel.kind === 'voice' && mergedParticipants.length > 0 && (
                 <span className="text-[10px] text-emerald-600 font-medium px-1">
-                  {participants.length} connected
+                  {mergedParticipants.length}
                 </span>
               )}
 
@@ -227,17 +315,28 @@ export function ChannelItem({
         )}
       </DropdownMenu>
 
-      {/* Show connected voice participants cleanly beneath voice channel */}
-      {channel.kind === 'voice' && participants.length > 0 && (
-        <div className="space-y-0.5 py-0.5">
-          {participants.map((p) => (
+      {/* Show connected voice participants cleanly beneath voice channel (up to 4 + overflow) */}
+      {channel.kind === 'voice' && mergedParticipants.length > 0 && (
+        <div className="space-y-0.5 py-0.5" data-testid={`voice-participants-list-${channel.name}`}>
+          {mergedParticipants.slice(0, 4).map((p) => (
             <VoiceParticipantMiniRow
-              key={p.identity}
-              userId={p.identity}
+              key={p.userId}
+              userId={p.userId}
+              name={p.name}
+              username={p.username}
+              avatarUrl={p.avatarUrl}
               isSpeaking={p.isSpeaking}
               isMuted={p.isMuted}
+              isDeafened={p.isDeafened}
+              serverMuted={p.serverMuted}
+              serverDeafened={p.serverDeafened}
             />
           ))}
+          {mergedParticipants.length > 4 && (
+            <div className="pl-7 pr-2 py-0.5 text-[10px] text-muted-foreground">
+              +{mergedParticipants.length - 4} more
+            </div>
+          )}
         </div>
       )}
     </div>

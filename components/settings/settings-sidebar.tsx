@@ -15,6 +15,7 @@ import {
   KeyRound,
   CalendarClock,
   Hash,
+  Mic,
   UserPlus,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -89,6 +90,11 @@ export function SettingsSidebar() {
       href: '/settings/notifications',
       label: 'Notifications',
       icon: Bell,
+    },
+    {
+      href: '/settings/voice',
+      label: 'Voice & Audio',
+      icon: Mic,
     },
     {
       href: '/settings/sessions',

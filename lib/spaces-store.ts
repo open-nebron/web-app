@@ -9,6 +9,11 @@ export interface ActiveSpaceVoiceSession {
   livekitUrl: string;
   token: string;
   canPublish: boolean;
+  canPublishVideo?: boolean;
+  videoLimitReached?: boolean;
+  serverMuted?: boolean;
+  serverDeafened?: boolean;
+  isAfkChannel?: boolean;
   joinedAt: string;
 }
 
@@ -16,6 +21,9 @@ export interface VoiceRoomParticipant {
   identity: string;
   isSpeaking: boolean;
   isMuted: boolean;
+  isDeafened?: boolean;
+  serverMuted?: boolean;
+  serverDeafened?: boolean;
   isCameraEnabled: boolean;
   isScreenShareEnabled: boolean;
 }
@@ -25,8 +33,14 @@ interface SpacesStoreState {
   voiceConnectionState: 'disconnected' | 'connecting' | 'connected';
   isMuted: boolean;
   isDeafened: boolean;
+  serverMuted: boolean;
+  serverDeafened: boolean;
+  videoLimitReached: boolean;
   isCameraEnabled: boolean;
   isScreenShareEnabled: boolean;
+  pushToTalk: boolean;
+  pttKey: string;
+  afkAutoMove: boolean;
   participantsByChannel: Record<string, VoiceRoomParticipant[]>;
   unreadByChannel: Record<string, number>;
   unreadBySpace: Record<string, number>;
@@ -38,6 +52,8 @@ interface SpacesStoreState {
   setVoiceConnectionState: (state: 'disconnected' | 'connecting' | 'connected') => void;
   setMuted: (muted: boolean) => void;
   setDeafened: (deafened: boolean) => void;
+  setServerModeration: (mod: { serverMuted?: boolean; serverDeafened?: boolean }) => void;
+  setVoicePrefs: (prefs: { pushToTalk?: boolean; pttKey?: string; afkAutoMove?: boolean }) => void;
   setCameraEnabled: (enabled: boolean) => void;
   setScreenShareEnabled: (enabled: boolean) => void;
   setChannelParticipants: (channelId: string, participants: VoiceRoomParticipant[]) => void;
@@ -57,8 +73,14 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
   voiceConnectionState: 'disconnected',
   isMuted: false,
   isDeafened: false,
+  serverMuted: false,
+  serverDeafened: false,
+  videoLimitReached: false,
   isCameraEnabled: false,
   isScreenShareEnabled: false,
+  pushToTalk: false,
+  pttKey: '`',
+  afkAutoMove: true,
   participantsByChannel: {},
   unreadByChannel: {},
   unreadBySpace: {},
@@ -67,22 +89,54 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
   collapsedCategories: {},
 
   setActiveVoice: (activeVoice) =>
-    set({
+    set((state) => ({
       activeVoice,
       voiceConnectionState: activeVoice ? 'connecting' : 'disconnected',
-      isMuted: activeVoice ? !activeVoice.canPublish : false,
+      isMuted: activeVoice
+        ? !activeVoice.canPublish ||
+          Boolean(activeVoice.serverMuted) ||
+          Boolean(activeVoice.isAfkChannel) ||
+          state.pushToTalk
+        : false,
+      isDeafened: Boolean(activeVoice?.serverDeafened),
+      serverMuted: Boolean(activeVoice?.serverMuted),
+      serverDeafened: Boolean(activeVoice?.serverDeafened),
+      videoLimitReached: Boolean(activeVoice?.videoLimitReached),
       isCameraEnabled: false,
       isScreenShareEnabled: false,
-    }),
+    })),
 
   setVoiceConnectionState: (voiceConnectionState) => set({ voiceConnectionState }),
 
-  setMuted: (isMuted) => set({ isMuted }),
+  setMuted: (isMuted) =>
+    set((state) => ({
+      isMuted: state.serverMuted ? true : isMuted,
+    })),
 
   setDeafened: (isDeafened) =>
     set((state) => ({
-      isDeafened,
-      isMuted: isDeafened ? true : state.isMuted,
+      isDeafened: state.serverDeafened ? true : isDeafened,
+      isMuted: state.serverMuted || state.serverDeafened || isDeafened ? true : state.isMuted,
+    })),
+
+  setServerModeration: ({ serverMuted, serverDeafened }) =>
+    set((state) => {
+      const nextServerMuted = serverMuted !== undefined ? serverMuted : state.serverMuted;
+      const nextServerDeafened =
+        serverDeafened !== undefined ? serverDeafened : state.serverDeafened;
+      return {
+        serverMuted: nextServerMuted,
+        serverDeafened: nextServerDeafened,
+        isMuted: nextServerMuted ? true : state.isMuted,
+        isDeafened: nextServerDeafened ? true : state.isDeafened,
+      };
+    }),
+
+  setVoicePrefs: (prefs) =>
+    set((state) => ({
+      pushToTalk: prefs.pushToTalk ?? state.pushToTalk,
+      pttKey: prefs.pttKey ?? state.pttKey,
+      afkAutoMove: prefs.afkAutoMove ?? state.afkAutoMove,
     })),
 
   setCameraEnabled: (isCameraEnabled) => set({ isCameraEnabled }),
@@ -108,6 +162,9 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
         voiceConnectionState: 'disconnected',
         isMuted: false,
         isDeafened: false,
+        serverMuted: false,
+        serverDeafened: false,
+        videoLimitReached: false,
         isCameraEnabled: false,
         isScreenShareEnabled: false,
         participantsByChannel: nextParticipants,

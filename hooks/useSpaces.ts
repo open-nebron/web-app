@@ -20,6 +20,8 @@ export const spacesQueryKeys = {
   mutes: (spaceId: string) => ['spaces', 'mutes', spaceId] as const,
   unread: (spaceId: string) => ['spaces', 'unread', spaceId] as const,
   welcome: (spaceId: string) => ['spaces', 'welcome', spaceId] as const,
+  voiceState: (spaceId: string, chId: string) => ['spaces', 'voice-state', spaceId, chId] as const,
+  voicePrefs: ['spaces', 'voice-prefs'] as const,
   channelPermissions: (spaceId: string, chId: string, userId: string) =>
     ['spaces', 'channel-perms', spaceId, chId, userId] as const,
 };
@@ -428,6 +430,66 @@ export function useUpdateWelcomeScreen(spaceId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
       queryClient.invalidateQueries({ queryKey: spacesQueryKeys.welcome(spaceId) });
+    },
+  });
+}
+
+export function useVoiceState(spaceId: string | undefined, chId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: spacesQueryKeys.voiceState(spaceId || '', chId || ''),
+    queryFn: () => spacesApi.getVoiceState(spaceId!, chId!),
+    enabled: Boolean(spaceId) && Boolean(chId) && enabled,
+    staleTime: 4 * 1000,
+    refetchInterval: 15 * 1000,
+  });
+}
+
+export function useModerateVoiceParticipant(spaceId: string, chId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      userId,
+      serverMuted,
+      serverDeafened,
+    }: {
+      userId: string;
+      serverMuted?: boolean;
+      serverDeafened?: boolean;
+    }) => spacesApi.moderateVoiceParticipant(spaceId, chId, userId, { serverMuted, serverDeafened }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.voiceState(spaceId, chId) });
+    },
+  });
+}
+
+export function useUpdateAfkConfig(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { channelId: string | null; timeoutSeconds: number }) =>
+      spacesApi.updateAfkConfig(spaceId, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
+    },
+  });
+}
+
+export function useVoicePreferences() {
+  const status = useAuthStore((s) => s.status);
+  return useQuery({
+    queryKey: spacesQueryKeys.voicePrefs,
+    queryFn: () => spacesApi.getVoicePreferences(),
+    enabled: status === 'authenticated',
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useUpdateVoicePreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { pushToTalk?: boolean; pttKey?: string; afkAutoMove?: boolean }) =>
+      spacesApi.updateVoicePreferences(patch),
+    onSuccess: (prefs) => {
+      queryClient.setQueryData(spacesQueryKeys.voicePrefs, prefs);
     },
   });
 }

@@ -5,20 +5,30 @@ import { RoomEvent, Track, type Participant, type TrackPublication } from 'livek
 import {
   Mic,
   MicOff,
+  MoreVertical,
   PhoneOff,
   ScreenShare,
+  ShieldAlert,
   Users,
   Video,
   VideoOff,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { spacesApi, type SpaceChannel } from '@/lib/spaces-api';
+import { spacesApi, type SpaceChannel, type SpaceVoiceParticipant } from '@/lib/spaces-api';
+import { useModerateVoiceParticipant, useVoiceState } from '@/hooks/useSpaces';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/use-toast';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 import {
@@ -64,12 +74,24 @@ function AttachedMediaTrack({
 function StageParticipantCard({
   participant,
   isSpeaking,
+  remoteState,
+  canModerate,
+  onModerate,
 }: {
   participant: Participant;
   isSpeaking: boolean;
+  remoteState?: SpaceVoiceParticipant;
+  canModerate?: boolean;
+  onModerate?: (userId: string, patch: { serverMuted?: boolean; serverDeafened?: boolean }) => void;
 }) {
   const { data: user } = useUser(participant.identity);
-  const displayName = user?.name || user?.username || participant.identity.slice(0, 8);
+  const displayName =
+    remoteState?.name ||
+    user?.name ||
+    remoteState?.username ||
+    user?.username ||
+    participant.identity.slice(0, 8);
+  const resolvedAvatar = remoteState?.avatarUrl || user?.avatarUrl;
   const initial = (displayName[0] || 'U').toUpperCase();
 
   const camPub = participant.getTrackPublication(Track.Source.Camera);
@@ -78,7 +100,7 @@ function StageParticipantCard({
 
   const hasVideo = Boolean(camPub?.track && !camPub.isMuted);
   const hasScreen = Boolean(screenPub?.track && !screenPub.isMuted);
-  const isMicMuted = !micPub || micPub.isMuted;
+  const isMicMuted = Boolean(remoteState?.serverMuted) || !micPub || micPub.isMuted;
 
   return (
     <div
@@ -90,6 +112,47 @@ function StageParticipantCard({
           : 'border-border/70'
       )}
     >
+      {canModerate && !participant.isLocal && onModerate && (
+        <div className="absolute top-2 right-2 z-20">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="icon"
+                variant="secondary"
+                className="h-7 w-7 rounded-full opacity-90 hover:opacity-100"
+                aria-label={`Moderate ${displayName}`}
+              >
+                <MoreVertical className="w-3.5 h-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem
+                onClick={() =>
+                  onModerate(participant.identity, { serverMuted: !remoteState?.serverMuted })
+                }
+              >
+                <MicOff className="w-3.5 h-3.5 mr-2" />
+                <span>{remoteState?.serverMuted ? 'Remove Server Mute' : 'Server Mute'}</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() =>
+                  onModerate(participant.identity, {
+                    serverDeafened: !remoteState?.serverDeafened,
+                  })
+                }
+              >
+                <VolumeX className="w-3.5 h-3.5 mr-2" />
+                <span>
+                  {remoteState?.serverDeafened ? 'Remove Server Deafen' : 'Server Deafen'}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+
       {hasScreen ? (
         <AttachedMediaTrack publication={screenPub} muted={participant.isLocal} />
       ) : hasVideo ? (
@@ -101,8 +164,8 @@ function StageParticipantCard({
             isSpeaking ? 'border-emerald-500' : 'border-border/60'
           )}
         >
-          {user?.avatarUrl && (
-            <AvatarImage src={normalizeStorageUrl(user.avatarUrl)} alt={displayName} />
+          {resolvedAvatar && (
+            <AvatarImage src={normalizeStorageUrl(resolvedAvatar)} alt={displayName} />
           )}
           <AvatarFallback className="text-lg font-bold">{initial}</AvatarFallback>
         </Avatar>
@@ -113,11 +176,16 @@ function StageParticipantCard({
           {displayName}
           {participant.isLocal ? ' (You)' : ''}
         </span>
-        {isMicMuted ? (
-          <MicOff className="w-3.5 h-3.5 text-destructive shrink-0" />
-        ) : (
-          <Mic className={cn('w-3.5 h-3.5 shrink-0', isSpeaking ? 'text-emerald-500' : 'text-foreground')} />
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          {remoteState?.serverDeafened && (
+            <VolumeX className="w-3.5 h-3.5 text-destructive" aria-label="Server deafened" />
+          )}
+          {isMicMuted ? (
+            <MicOff className="w-3.5 h-3.5 text-destructive shrink-0" />
+          ) : (
+            <Mic className={cn('w-3.5 h-3.5 shrink-0', isSpeaking ? 'text-emerald-500' : 'text-foreground')} />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -130,6 +198,8 @@ interface VoiceStageProps {
   canConnect: boolean;
   canSpeakPerm: boolean;
   canVideoPerm: boolean;
+  canMuteMembersPerm?: boolean;
+  canDeafenMembersPerm?: boolean;
 }
 
 export function VoiceStage({
@@ -139,11 +209,16 @@ export function VoiceStage({
   canConnect,
   canSpeakPerm,
   canVideoPerm,
+  canMuteMembersPerm = false,
+  canDeafenMembersPerm = false,
 }: VoiceStageProps) {
   const activeVoice = useSpacesStore((s) => s.activeVoice);
   const voiceConnectionState = useSpacesStore((s) => s.voiceConnectionState);
   const isMuted = useSpacesStore((s) => s.isMuted);
   const isDeafened = useSpacesStore((s) => s.isDeafened);
+  const serverMuted = useSpacesStore((s) => s.serverMuted);
+  const serverDeafened = useSpacesStore((s) => s.serverDeafened);
+  const videoLimitReached = useSpacesStore((s) => s.videoLimitReached);
   const isCameraEnabled = useSpacesStore((s) => s.isCameraEnabled);
   const isScreenShareEnabled = useSpacesStore((s) => s.isScreenShareEnabled);
   const participantsSummary = useSpacesStore(
@@ -151,6 +226,25 @@ export function VoiceStage({
   );
   const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
   const setDeafened = useSpacesStore((s) => s.setDeafened);
+
+  const { data: voiceStateData } = useVoiceState(spaceId, channel.id, true);
+  const moderateMutation = useModerateVoiceParticipant(spaceId, channel.id);
+
+  const handleModerate = async (
+    targetUserId: string,
+    patch: { serverMuted?: boolean; serverDeafened?: boolean }
+  ) => {
+    try {
+      await moderateMutation.mutateAsync({ userId: targetUserId, ...patch });
+      toast({ title: 'Updated participant voice state' });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Moderation failed',
+        description: err instanceof Error ? err.message : 'Could not update participant',
+      });
+    }
+  };
 
   const [isJoining, setIsJoining] = useState(false);
   const [showParticipantsDrawer, setShowParticipantsDrawer] = useState(false);
@@ -206,6 +300,11 @@ export function VoiceStage({
         livekitUrl: res.livekitUrl,
         token: res.token,
         canPublish: res.canPublish,
+        canPublishVideo: res.canPublishVideo,
+        videoLimitReached: res.videoLimitReached,
+        serverMuted: res.serverMuted,
+        serverDeafened: res.serverDeafened,
+        isAfkChannel: res.isAfkChannel,
         joinedAt: new Date().toISOString(),
       });
     } catch (err: unknown) {
@@ -224,6 +323,12 @@ export function VoiceStage({
     : [];
   const speakingIdentities = new Set(room?.activeSpeakers.map((p) => p.identity) || []);
   const localCamPub = room?.localParticipant.getTrackPublication(Track.Source.Camera);
+  const remoteMap = new Map(
+    (voiceStateData?.participants || []).map((p) => [p.userId, p])
+  );
+  const activeVideoStreamCount = (voiceStateData?.participants || []).filter((p) => p.video).length;
+  const effectiveVideoLimitReached = videoLimitReached || activeVideoStreamCount >= 25;
+  const canModerateMembers = canMuteMembersPerm || canDeafenMembersPerm;
 
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)] md:h-screen bg-background">
@@ -241,6 +346,11 @@ export function VoiceStage({
               {voiceConnectionState === 'connected' ? 'Connected' : 'Connecting'}
             </Badge>
           )}
+          {effectiveVideoLimitReached && (
+            <Badge variant="outline" className="text-[10px] gap-1 text-amber-600 border-amber-500/40">
+              <ShieldAlert className="w-3 h-3" /> Video Limit (25) · Audio Only
+            </Badge>
+          )}
         </div>
 
         <Button
@@ -251,7 +361,9 @@ export function VoiceStage({
           onClick={() => setShowParticipantsDrawer((v) => !v)}
         >
           <Users className="w-3.5 h-3.5" />
-          <span>{Math.max(liveParticipants.length, participantsSummary.length)} connected</span>
+          <span>
+            {Math.max(liveParticipants.length, participantsSummary.length, voiceStateData?.count ?? 0)} connected
+          </span>
         </Button>
       </header>
 
@@ -288,6 +400,9 @@ export function VoiceStage({
                   key={p.identity}
                   participant={p}
                   isSpeaking={speakingIdentities.has(p.identity)}
+                  remoteState={remoteMap.get(p.identity)}
+                  canModerate={canModerateMembers}
+                  onModerate={handleModerate}
                 />
               ))}
             </div>
@@ -308,16 +423,53 @@ export function VoiceStage({
 
         {/* Optional Participants Drawer */}
         {showParticipantsDrawer && (
-          <aside className="w-60 border-l bg-card/50 p-3 overflow-y-auto shrink-0 space-y-2">
+          <aside className="w-64 border-l bg-card/50 p-3 overflow-y-auto shrink-0 space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-1">
-              Participants ({liveParticipants.length})
+              Participants ({Math.max(liveParticipants.length, voiceStateData?.count ?? 0)})
             </p>
-            {liveParticipants.map((p) => (
-              <div key={p.identity} className="text-xs px-2 py-1.5 rounded border bg-background">
-                {p.identity}
-                {p.isLocal ? ' (You)' : ''}
-              </div>
-            ))}
+            {liveParticipants.map((p) => {
+              const rs = remoteMap.get(p.identity);
+              const label = rs?.name || rs?.username || p.identity.slice(0, 12);
+              return (
+                <div
+                  key={p.identity}
+                  className="flex items-center justify-between gap-2 text-xs px-2 py-1.5 rounded border bg-background"
+                >
+                  <span className="truncate">
+                    {label}
+                    {p.isLocal ? ' (You)' : ''}
+                  </span>
+                  {canModerateMembers && !p.isLocal && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant={rs?.serverMuted ? 'destructive' : 'ghost'}
+                        className="h-6 w-6"
+                        title={rs?.serverMuted ? 'Remove server mute' : 'Server mute'}
+                        onClick={() =>
+                          handleModerate(p.identity, { serverMuted: !rs?.serverMuted })
+                        }
+                      >
+                        <MicOff className="w-3 h-3" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant={rs?.serverDeafened ? 'destructive' : 'ghost'}
+                        className="h-6 w-6"
+                        title={rs?.serverDeafened ? 'Remove server deafen' : 'Server deafen'}
+                        onClick={() =>
+                          handleModerate(p.identity, { serverDeafened: !rs?.serverDeafened })
+                        }
+                      >
+                        <VolumeX className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </aside>
         )}
       </div>
@@ -327,35 +479,49 @@ export function VoiceStage({
         <div className="h-20 border-t px-4 flex items-center justify-center gap-3 bg-card/60 shrink-0">
           <Button
             type="button"
-            variant={isMuted ? 'destructive' : 'outline'}
+            variant={isMuted || serverMuted ? 'destructive' : 'outline'}
             size="icon"
-            disabled={!canSpeakPerm}
+            disabled={!canSpeakPerm || serverMuted}
             onClick={() => toggleSpaceVoiceMic()}
             className="w-11 h-11 rounded-full"
             aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+            title={serverMuted ? 'Server muted by moderator' : isMuted ? 'Unmute' : 'Mute'}
           >
-            {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            {isMuted || serverMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
           </Button>
 
           <Button
             type="button"
-            variant={isDeafened ? 'destructive' : 'outline'}
+            variant={isDeafened || serverDeafened ? 'destructive' : 'outline'}
             size="icon"
+            disabled={serverDeafened}
             onClick={() => setDeafened(!isDeafened)}
             className="w-11 h-11 rounded-full"
             aria-label={isDeafened ? 'Undeafen audio' : 'Deafen audio'}
+            title={serverDeafened ? 'Server deafened by moderator' : isDeafened ? 'Undeafen' : 'Deafen'}
           >
-            {isDeafened ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            {isDeafened || serverDeafened ? (
+              <VolumeX className="w-5 h-5" />
+            ) : (
+              <Volume2 className="w-5 h-5" />
+            )}
           </Button>
 
           <Button
             type="button"
             variant={isCameraEnabled ? 'default' : 'outline'}
             size="icon"
-            disabled={!canVideoPerm}
+            disabled={!canVideoPerm || (!isCameraEnabled && effectiveVideoLimitReached)}
             onClick={() => toggleSpaceVoiceCamera()}
             className="w-11 h-11 rounded-full"
             aria-label={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
+            title={
+              !isCameraEnabled && effectiveVideoLimitReached
+                ? '25 video participant limit reached'
+                : isCameraEnabled
+                ? 'Turn off camera'
+                : 'Turn on camera'
+            }
           >
             {isCameraEnabled ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
           </Button>

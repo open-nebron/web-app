@@ -40,7 +40,9 @@ import {
   type SpaceChannel,
   type SpaceChannelKind,
 } from '@/lib/spaces-api';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  spacesQueryKeys,
   useCreateCategory,
   useCreateChannel,
   useKickMember,
@@ -101,6 +103,7 @@ interface ChannelSidebarProps {
 
 export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: detail, isLoading, isError } = useSpaceDetail(spaceId);
   const { data: profile } = useProfile();
   const { logout } = useAuth();
@@ -237,6 +240,18 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     }
   });
 
+  useWsEvent('space.voice_state', (payload: { spaceId?: string; channelId?: string; afkChannelId?: string }) => {
+    if (!payload?.spaceId || payload.spaceId !== spaceId || !payload.channelId) return;
+    queryClient.invalidateQueries({
+      queryKey: spacesQueryKeys.voiceState(spaceId, payload.channelId),
+    });
+    if (payload.afkChannelId) {
+      queryClient.invalidateQueries({
+        queryKey: spacesQueryKeys.voiceState(spaceId, payload.afkChannelId),
+      });
+    }
+  });
+
   const grouped = useMemo(() => {
     if (!detail) return { categorized: [], uncategorized: [] };
     return groupChannelsByCategory(detail.categories, detail.channels);
@@ -262,6 +277,11 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
           livekitUrl: res.livekitUrl,
           token: res.token,
           canPublish: res.canPublish,
+          canPublishVideo: res.canPublishVideo,
+          videoLimitReached: res.videoLimitReached,
+          serverMuted: res.serverMuted,
+          serverDeafened: res.serverDeafened,
+          isAfkChannel: res.isAfkChannel,
           joinedAt: new Date().toISOString(),
         });
       } catch (err: unknown) {

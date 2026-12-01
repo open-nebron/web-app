@@ -13,6 +13,7 @@ import {
   KeyRound,
   ChevronRight,
   CalendarClock,
+  Mic,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -64,6 +65,12 @@ export function SettingsNavMobile() {
       label: 'Notifications',
       description: 'Ringtone, alerts, and sounds',
       icon: Bell,
+    },
+    {
+      href: '/settings/voice',
+      label: 'Voice & Audio',
+      description: 'Push-to-talk mode and AFK behavior',
+      icon: Mic,
     },
     {
       href: '/settings/sessions',
