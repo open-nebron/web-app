@@ -20,10 +20,12 @@ import {
   ShieldAlert,
   BarChart3,
   AtSign,
+  Layers,
 } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
 import { useAuth } from '@/hooks/use-auth';
 import { useConversations } from '@/hooks/use-conversations';
+import { useMySpaces } from '@/hooks/useSpaces';
 import { useSearchStore } from '@/lib/search-store';
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi } from '@/lib/chat-api';
@@ -46,6 +48,7 @@ export function AppSidebar() {
   const { data: profile, isLoading } = useProfile();
   const { logout, isLoggingOut } = useAuth();
   const { conversations } = useConversations();
+  const { data: mySpaces = [] } = useMySpaces();
   const openSearch = useSearchStore((state) => state.openSearch);
   const unreadMentionsCount = useChatStore((state) => state.unreadMentionsCount);
   const setUnreadMentionsCount = useChatStore((state) => state.setUnreadMentionsCount);
@@ -213,6 +216,29 @@ export function AppSidebar() {
               >
                 <Compass className="h-4 w-4" />
                 <span>Explore</span>
+              </Link>
+
+              <Link
+                href="/spaces"
+                data-testid="sidebar-nav-spaces"
+                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  pathname.startsWith('/spaces')
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                }`}
+              >
+                <div className="flex items-center space-x-3">
+                  <Layers className="h-4 w-4" />
+                  <span>Spaces</span>
+                </div>
+                {mySpaces.length > 0 && (
+                  <Badge
+                    variant="secondary"
+                    className="h-4 min-w-4 px-1.5 py-0 text-[10px] rounded-full flex items-center justify-center font-semibold"
+                  >
+                    {mySpaces.length}
+                  </Badge>
+                )}
               </Link>
 
               <Link

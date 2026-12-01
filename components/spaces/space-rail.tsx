@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Plus, MessageSquare } from 'lucide-react';
+import { Home, Layers, Plus, MessageSquare } from 'lucide-react';
 import {
   Tooltip,
   TooltipContent,
@@ -26,8 +26,10 @@ export function SpaceRail({ activeSpaceId }: SpaceRailProps) {
   const unreadBySpace = useSpacesStore((s) => s.unreadBySpace);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
-  const isHomeActive = !activeSpaceId && !pathname.startsWith('/chat');
+  const isHomeActive =
+    !activeSpaceId && !pathname.startsWith('/chat') && !pathname.startsWith('/spaces');
   const isChatActive = !activeSpaceId && pathname.startsWith('/chat');
+  const isSpacesHubActive = !activeSpaceId && pathname.startsWith('/spaces');
 
   return (
     <>
@@ -77,6 +79,30 @@ export function SpaceRail({ activeSpaceId }: SpaceRailProps) {
             </TooltipTrigger>
             <TooltipContent side="right" className="text-xs font-medium">
               Direct Messages
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+
+        {/* All Spaces directory switcher */}
+        <TooltipProvider delayDuration={150}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link
+                href="/spaces"
+                aria-label="Spaces"
+                data-testid="space-rail-hub-btn"
+                className={cn(
+                  'w-9 h-9 flex items-center justify-center transition-all duration-150 border',
+                  isSpacesHubActive
+                    ? 'rounded-xl bg-primary text-primary-foreground border-primary shadow-sm'
+                    : 'rounded-2xl bg-muted text-muted-foreground border-border/60 hover:rounded-xl hover:bg-accent hover:text-foreground'
+                )}
+              >
+                <Layers className="w-4 h-4" />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent side="right" className="text-xs font-medium">
+              Spaces
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
