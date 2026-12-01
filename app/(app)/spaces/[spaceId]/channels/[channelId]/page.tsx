@@ -1,13 +1,17 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
+  Clock,
   Crown,
   Hash,
   Loader2,
   Lock,
+  Megaphone,
+  MessageSquare,
+  MessageSquareText,
   Pin,
   PinOff,
   Settings,
@@ -40,7 +44,7 @@ import {
   useUpdateMemberNickname,
 } from '@/hooks/useSpaces';
 import { chatApi } from '@/lib/chat-api';
-import type { ChatMessage } from '@/lib/chat-types';
+import type { ChatMessage, SpaceThread } from '@/lib/chat-types';
 import { useProfile } from '@/hooks/use-profile';
 import { useMessages } from '@/hooks/use-messages';
 import { useSendMessage } from '@/hooks/use-send-message';
@@ -54,11 +58,15 @@ import { TypingIndicator } from '@/components/chat/typing-indicator';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { UserPopover, type UserPopoverSpaceContext } from '@/components/users/user-popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 import { VoiceStage } from '@/components/spaces/voice-stage';
 import { SpaceInviteDialog } from '@/components/spaces/invite-dialog';
 import { ChannelSettingsDialog } from '@/components/spaces/channel-settings-dialog';
+import { ThreadSidebar } from '@/components/spaces/thread-sidebar';
+import { ForumChannelView } from '@/components/spaces/forum-channel-view';
+import { WelcomeModal } from '@/components/spaces/welcome-modal';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 function CompactMemberEntry({
@@ -127,8 +135,10 @@ function CompactMemberEntry({
 
 export default function SpaceChannelPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const spaceId = params?.spaceId as string;
   const channelId = params?.channelId as string;
+  const showWelcomeParam = searchParams?.get('welcome') === '1';
 
   const { data: profile } = useProfile();
   const { data: detail, isLoading: isLoadingSpace } = useSpaceDetail(spaceId);
@@ -143,6 +153,23 @@ export default function SpaceChannelPage() {
 
   const [showMemberList, setShowMemberList] = useState(false);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
+  const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
+  const [activeThread, setActiveThread] = useState<{
+    thread: SpaceThread;
+    parentMessage?: {
+      id: string;
+      body: string;
+      senderId: string | null;
+      createdAt: string;
+      deleted?: boolean;
+      authorName?: string | null;
+      authorUsername?: string | null;
+      authorAvatarUrl?: string | null;
+      authorVerified?: boolean;
+    } | null;
+  } | null>(null);
+  const [welcomeModalOpen, setWelcomeModalOpen] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [channelSettingsOpen, setChannelSettingsOpen] = useState(false);
 
@@ -151,7 +178,22 @@ export default function SpaceChannelPage() {
     [detail?.channels, channelId]
   );
 
-  const conversationId = channel?.kind === 'text' ? channel.conversationId || '' : '';
+  const conversationId = channel && channel.kind !== 'voice' ? channel.conversationId || '' : '';
+  const slowModeSeconds = channel?.slowModeSeconds ?? 0;
+
+  useEffect(() => {
+    if (showWelcomeParam && detail?.space?.welcomeScreen?.enabled) {
+      setWelcomeModalOpen(true);
+    }
+  }, [showWelcomeParam, detail?.space?.welcomeScreen?.enabled]);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownSeconds((s) => (s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
 
   const {
     messages,
@@ -162,15 +204,47 @@ export default function SpaceChannelPage() {
     deleteMessage,
   } = useMessages(conversationId);
 
-  const { sendMessage } = useSendMessage(conversationId);
+  const { sendMessage } = useSendMessage(conversationId, {
+    onSlowMode: (retryAfter) => {
+      setCooldownSeconds(retryAfter);
+      toast({
+        variant: 'destructive',
+        title: 'Slow mode active',
+        description: `Please wait ${retryAfter}s before sending another message.`,
+      });
+    },
+  });
 
   const { data: pinnedData } = useQuery({
     queryKey: ['chat', 'pinned', conversationId],
     queryFn: () => chatApi.listPinnedMessages(conversationId, { limit: 50 }),
-    enabled: Boolean(conversationId),
+    enabled: Boolean(conversationId) && channel?.kind !== 'forum',
     staleTime: 15 * 1000,
   });
   const pinnedMessages = pinnedData?.data || [];
+
+  const { data: channelThreadsData } = useQuery({
+    queryKey: ['chat', 'threads', conversationId],
+    queryFn: () => chatApi.listChannelThreads(conversationId, true),
+    enabled: Boolean(conversationId) && channel?.kind === 'text',
+    staleTime: 15 * 1000,
+  });
+  const channelThreads = channelThreadsData?.threads || [];
+
+  useWsEvent('thread.created', (payload: { conversationId?: string }) => {
+    if (payload?.conversationId === conversationId) {
+      queryClient.invalidateQueries({ queryKey: ['chat', 'threads', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['chat', 'forum-threads', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+    }
+  });
+  useWsEvent('thread.reply', (payload: { conversationId?: string }) => {
+    if (payload?.conversationId === conversationId) {
+      queryClient.invalidateQueries({ queryKey: ['chat', 'threads', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['chat', 'forum-threads', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+    }
+  });
 
   useWsEvent('message.pinned', (payload: { conversationId?: string }) => {
     if (payload?.conversationId === conversationId) {
@@ -262,6 +336,70 @@ export default function SpaceChannelPage() {
     }
   };
 
+  const handleOpenMessageThread = async (msg: ChatMessage) => {
+    if (!conversationId || !msg.id) return;
+    try {
+      let thread: SpaceThread;
+      if (msg.threadSummary) {
+        const res = await chatApi.getThreadByMessage(conversationId, msg.id);
+        thread = res.thread;
+      } else {
+        const titlePreview = msg.body ? msg.body.slice(0, 48) : 'Thread';
+        const res = await chatApi.createThread(conversationId, msg.id, {
+          title: titlePreview,
+        });
+        thread = res.thread;
+        queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+        queryClient.invalidateQueries({ queryKey: ['chat', 'threads', conversationId] });
+      }
+      setActiveThread({
+        thread,
+        parentMessage: {
+          id: msg.id,
+          body: msg.body,
+          senderId: msg.senderId,
+          createdAt: msg.createdAt,
+          deleted: msg.deleted,
+          authorName: msg.senderProfile?.name,
+          authorUsername: msg.senderProfile?.username,
+          authorAvatarUrl: msg.senderProfile?.avatarUrl,
+          authorVerified: msg.senderProfile?.verified,
+        },
+      });
+      setShowMemberList(false);
+      setShowPinnedDrawer(false);
+      setShowThreadsDrawer(false);
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not open thread',
+        description: err instanceof Error ? err.message : 'Unable to start thread',
+      });
+    }
+  };
+
+  const handleOpenForumThread = (thread: SpaceThread) => {
+    setActiveThread({
+      thread,
+      parentMessage: thread.starterMessage
+        ? {
+            id: thread.starterMessage.id,
+            body: thread.starterMessage.body,
+            senderId: thread.createdBy,
+            createdAt: thread.starterMessage.createdAt,
+            deleted: thread.starterMessage.deleted,
+            authorName: thread.author?.name,
+            authorUsername: thread.author?.username,
+            authorAvatarUrl: thread.author?.avatarUrl,
+            authorVerified: thread.author?.verified,
+          }
+        : null,
+    });
+    setShowMemberList(false);
+    setShowPinnedDrawer(false);
+    setShowThreadsDrawer(false);
+  };
+
   const handleJumpToPinned = (messageId: string) => {
     const el = document.getElementById(`message-${messageId}`);
     if (el) {
@@ -317,10 +455,35 @@ export default function SpaceChannelPage() {
         {/* Header */}
         <header className="h-14 border-b px-4 flex items-center justify-between gap-3 shrink-0 bg-background/95">
           <div className="flex items-center gap-2 min-w-0">
-            <Hash className="w-5 h-5 text-muted-foreground shrink-0" />
+            {channel.kind === 'announcement' ? (
+              <Megaphone className="w-5 h-5 text-amber-500 shrink-0" />
+            ) : channel.kind === 'forum' ? (
+              <MessageSquareText className="w-5 h-5 text-sky-500 shrink-0" />
+            ) : (
+              <Hash className="w-5 h-5 text-muted-foreground shrink-0" />
+            )}
             <h1 className="font-bold text-base truncate" data-testid="channel-header-name">
               {channel.name}
             </h1>
+            {channel.kind === 'announcement' && (
+              <Badge variant="secondary" className="text-[10px] shrink-0">
+                Announcement
+              </Badge>
+            )}
+            {slowModeSeconds > 0 && (
+              <Badge
+                variant="outline"
+                className="text-[10px] gap-1 shrink-0"
+                data-testid="channel-slowmode-badge"
+              >
+                <Clock className="w-3 h-3" />
+                {slowModeSeconds >= 3600
+                  ? `${Math.floor(slowModeSeconds / 3600)}h`
+                  : slowModeSeconds >= 60
+                  ? `${Math.floor(slowModeSeconds / 60)}m`
+                  : `${slowModeSeconds}s`}
+              </Badge>
+            )}
             {channel.topic && (
               <span className="hidden sm:inline-block text-xs text-muted-foreground border-l pl-2 truncate max-w-md">
                 {channel.topic}
@@ -357,24 +520,51 @@ export default function SpaceChannelPage() {
               </Button>
             )}
 
-            <Button
-              type="button"
-              variant={showPinnedDrawer ? 'secondary' : 'ghost'}
-              size="sm"
-              className="h-8 gap-1 px-2"
-              onClick={() => {
-                setShowPinnedDrawer((v) => !v);
-                setShowMemberList(false);
-              }}
-              aria-label="Pinned messages"
-              title="Pinned messages"
-              data-testid="channel-pins-btn"
-            >
-              <Pin className="w-4 h-4" />
-              {pinnedMessages.length > 0 && (
-                <span className="text-[11px] font-semibold">{pinnedMessages.length}</span>
-              )}
-            </Button>
+            {channel.kind === 'text' && (
+              <Button
+                type="button"
+                variant={showThreadsDrawer ? 'secondary' : 'ghost'}
+                size="sm"
+                className="h-8 gap-1 px-2"
+                onClick={() => {
+                  setShowThreadsDrawer((v) => !v);
+                  setShowPinnedDrawer(false);
+                  setShowMemberList(false);
+                }}
+                aria-label="Channel threads"
+                title="Channel threads"
+                data-testid="channel-threads-btn"
+              >
+                <MessageSquare className="w-4 h-4" />
+                {channelThreads.filter((t) => !t.archivedAt).length > 0 && (
+                  <span className="text-[11px] font-semibold">
+                    {channelThreads.filter((t) => !t.archivedAt).length}
+                  </span>
+                )}
+              </Button>
+            )}
+
+            {channel.kind !== 'forum' && (
+              <Button
+                type="button"
+                variant={showPinnedDrawer ? 'secondary' : 'ghost'}
+                size="sm"
+                className="h-8 gap-1 px-2"
+                onClick={() => {
+                  setShowPinnedDrawer((v) => !v);
+                  setShowThreadsDrawer(false);
+                  setShowMemberList(false);
+                }}
+                aria-label="Pinned messages"
+                title="Pinned messages"
+                data-testid="channel-pins-btn"
+              >
+                <Pin className="w-4 h-4" />
+                {pinnedMessages.length > 0 && (
+                  <span className="text-[11px] font-semibold">{pinnedMessages.length}</span>
+                )}
+              </Button>
+            )}
 
             <Button
               type="button"
@@ -384,6 +574,7 @@ export default function SpaceChannelPage() {
               onClick={() => {
                 setShowMemberList((v) => !v);
                 setShowPinnedDrawer(false);
+                setShowThreadsDrawer(false);
               }}
               aria-label="Toggle members list"
               title="Toggle members list"
@@ -393,49 +584,145 @@ export default function SpaceChannelPage() {
           </div>
         </header>
 
-        {/* Message List */}
-        {isLoadingMessages && messages.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground gap-2 text-sm">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading messages...
-          </div>
-        ) : (
-          <MessageList
-            messages={messages}
-            currentUserId={profile?.userId || null}
-            isGroupChat={true}
-            hideReadReceipts={true}
-            canDeleteAny={permsCanManageMessages}
-            nicknameMap={nicknameMap}
-            canPin={permsCanManageMessages}
-            onPinToggle={handlePinToggle}
-            isLoadingMore={isFetchingNextPage}
-            hasMore={hasNextPage}
-            onLoadMore={() => fetchNextPage()}
-            onRetry={(msg) => sendMessage(msg.body, msg.replyToId || undefined)}
-            onDelete={deleteMessage}
-          />
-        )}
-
-        {/* Typing Indicator */}
-        {conversationId && <TypingIndicator conversationId={conversationId} />}
-
-        {/* Composer or Read-Only Notice */}
-        {permsCanSend ? (
-          <MessageComposer
+        {channel.kind === 'forum' ? (
+          <ForumChannelView
             conversationId={conversationId}
-            onSend={(text, replyToId) => sendMessage(text, replyToId)}
-            placeholder={`Message #${channel.name}`}
+            channelName={channel.name}
+            canSendMessages={permsCanSend}
+            activeThreadId={activeThread?.thread.threadConversationId}
+            onSelectThread={handleOpenForumThread}
           />
         ) : (
-          <div
-            data-testid="channel-readonly-banner"
-            className="border-t bg-muted/40 px-4 py-3 flex items-center justify-center gap-2 text-xs text-muted-foreground"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>You do not have permission to send messages in #{channel.name}.</span>
-          </div>
+          <>
+            {/* Message List */}
+            {isLoadingMessages && messages.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center text-muted-foreground gap-2 text-sm">
+                <Loader2 className="w-4 h-4 animate-spin" /> Loading messages...
+              </div>
+            ) : (
+              <MessageList
+                messages={messages}
+                currentUserId={profile?.userId || null}
+                isGroupChat={true}
+                hideReadReceipts={true}
+                canDeleteAny={permsCanManageMessages}
+                nicknameMap={nicknameMap}
+                canPin={permsCanManageMessages}
+                onPinToggle={handlePinToggle}
+                canOpenThread={channel.kind === 'text' && permsCanSend}
+                onOpenThread={channel.kind === 'text' ? handleOpenMessageThread : undefined}
+                isLoadingMore={isFetchingNextPage}
+                hasMore={hasNextPage}
+                onLoadMore={() => fetchNextPage()}
+                onRetry={(msg) => sendMessage(msg.body, msg.replyToId || undefined)}
+                onDelete={deleteMessage}
+              />
+            )}
+
+            {/* Typing Indicator */}
+            {conversationId && <TypingIndicator conversationId={conversationId} />}
+
+            {/* Composer or Read-Only Notice */}
+            {permsCanSend ? (
+              <MessageComposer
+                conversationId={conversationId}
+                onSend={(text, replyToId) => {
+                  if (slowModeSeconds > 0 && cooldownSeconds === 0) {
+                    setCooldownSeconds(slowModeSeconds);
+                  }
+                  sendMessage(text, replyToId);
+                }}
+                cooldownSeconds={cooldownSeconds}
+                slowModeSeconds={slowModeSeconds}
+                placeholder={`Message #${channel.name}`}
+              />
+            ) : (
+              <div
+                data-testid="channel-readonly-banner"
+                className="border-t bg-muted/40 px-4 py-3 flex items-center justify-center gap-2 text-xs text-muted-foreground"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>
+                  {channel.kind === 'announcement'
+                    ? `Only moderators can post announcements in #${channel.name}. You can read and react.`
+                    : `You do not have permission to send messages in #${channel.name}.`}
+                </span>
+              </div>
+            )}
+          </>
         )}
       </div>
+
+      {/* Active Thread Sidebar */}
+      {activeThread && conversationId && (
+        <ThreadSidebar
+          thread={activeThread.thread}
+          parentConversationId={conversationId}
+          parentMessage={activeThread.parentMessage}
+          canSendMessages={permsCanSend}
+          canManageMessages={permsCanManageMessages}
+          slowModeSeconds={slowModeSeconds}
+          nicknameMap={nicknameMap}
+          onThreadUpdated={(updated) =>
+            setActiveThread((prev) => (prev ? { ...prev, thread: updated } : prev))
+          }
+          onClose={() => setActiveThread(null)}
+        />
+      )}
+
+      {/* Channel Threads List Drawer */}
+      {showThreadsDrawer && !activeThread && (
+        <aside
+          data-testid="channel-threads-panel"
+          className="hidden sm:flex w-72 border-l bg-card flex-col p-3 overflow-y-auto shrink-0 space-y-2"
+        >
+          <div className="flex items-center justify-between px-1 pb-2 border-b">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5" /> Threads ({channelThreads.length})
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              onClick={() => setShowThreadsDrawer(false)}
+              aria-label="Close threads panel"
+            >
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+          {channelThreads.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-6 text-center">
+              No threads in this channel yet. Hover any message to start a thread.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {channelThreads.map((t) => (
+                <button
+                  key={t.threadConversationId}
+                  type="button"
+                  onClick={() => handleOpenForumThread(t)}
+                  className="w-full text-left rounded-lg border bg-background p-2.5 space-y-1 hover:border-primary/40 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold truncate">
+                      {t.title || t.starterMessage?.body || 'Thread'}
+                    </span>
+                    {t.archivedAt && (
+                      <Badge variant="secondary" className="text-[9px] shrink-0">
+                        Archived
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {t.messageCount} replies
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>
+      )}
 
       {/* Pinned Messages Panel */}
       {showPinnedDrawer && (
@@ -575,6 +862,17 @@ export default function SpaceChannelPage() {
         open={channelSettingsOpen}
         onOpenChange={setChannelSettingsOpen}
       />
+
+      {detail.space.welcomeScreen && (
+        <WelcomeModal
+          spaceId={spaceId}
+          spaceName={detail.space.name}
+          welcomeScreen={detail.space.welcomeScreen}
+          channels={detail.channels}
+          open={welcomeModalOpen}
+          onOpenChange={setWelcomeModalOpen}
+        />
+      )}
     </div>
   );
 }

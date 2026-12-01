@@ -17,6 +17,8 @@ interface MessageListProps {
   nicknameMap?: Record<string, string>;
   canPin?: boolean;
   onPinToggle?: (message: ChatMessage) => void;
+  canOpenThread?: boolean;
+  onOpenThread?: (message: ChatMessage) => void;
   isLoadingMore?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
@@ -41,6 +43,8 @@ export function MessageList({
   nicknameMap,
   canPin = false,
   onPinToggle,
+  canOpenThread = false,
+  onOpenThread,
   isLoadingMore = false,
   hasMore = false,
   onLoadMore,
@@ -228,6 +232,8 @@ export function MessageList({
               nicknameMap={nicknameMap}
               canPin={canPin}
               onPinToggle={onPinToggle}
+              canOpenThread={canOpenThread}
+              onOpenThread={onOpenThread}
               onRetry={onRetry}
               onDelete={onDelete}
             />

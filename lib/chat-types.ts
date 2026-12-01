@@ -49,6 +49,45 @@ export interface ForwardedFromInfo {
   conversationId?: string;
 }
 
+export interface ThreadParticipant {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified: boolean;
+}
+
+export interface ThreadSummary {
+  threadConversationId: string;
+  messageCount: number;
+  lastMessageAt: string;
+  archivedAt: string | null;
+  participantIds: string[];
+}
+
+export interface SpaceThread {
+  threadConversationId: string;
+  parentConversationId: string;
+  parentMessageId: string | null;
+  createdBy: string;
+  author: ThreadParticipant | null;
+  createdAt: string;
+  lastMessageAt: string;
+  archivedAt: string | null;
+  autoArchiveMinutes: number;
+  messageCount: number;
+  participantIds: string[];
+  participants: ThreadParticipant[];
+  title: string | null;
+  tags: string[];
+  starterMessage?: {
+    id: string;
+    body: string;
+    createdAt: string;
+    deleted?: boolean;
+  } | null;
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -68,6 +107,7 @@ export interface ChatMessage {
   mentions?: string[];
   pinnedAt?: string | null;
   pinnedBy?: string | null;
+  threadSummary?: ThreadSummary;
 }
 
 export interface MentionItem {

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
-import { Send, Paperclip, Pencil, X, Reply } from 'lucide-react';
+import { Send, Paperclip, Pencil, X, Reply, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useChatStore } from '@/lib/chat-store';
@@ -18,6 +18,8 @@ interface MessageComposerProps {
   onSend: (text: string, replyToId?: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  slowModeSeconds?: number;
+  cooldownSeconds?: number;
 }
 
 export function MessageComposer({
@@ -25,6 +27,8 @@ export function MessageComposer({
   onSend,
   disabled = false,
   placeholder,
+  slowModeSeconds = 0,
+  cooldownSeconds = 0,
 }: MessageComposerProps) {
   const { drafts, setDraft, clearDraft, editingMessage, clearEditingMessage, replyingTo, clearReplyingTo } = useChatStore();
   const initialDraft = drafts[conversationId] || '';
@@ -139,7 +143,7 @@ export function MessageComposer({
   };
 
   const handleSend = async () => {
-    if (!text.trim() || disabled) return;
+    if (!text.trim() || disabled || (cooldownSeconds > 0 && !isEditing)) return;
     const bodyToSend = text.trim();
 
     if (isEditing && editingMessage) {
@@ -342,14 +346,32 @@ export function MessageComposer({
         <Button
           type="button"
           size="icon"
-          disabled={!text.trim() || disabled}
+          disabled={!text.trim() || disabled || (cooldownSeconds > 0 && !isEditing)}
           onClick={handleSend}
           className="h-8 w-8 rounded-full shrink-0 mb-0.5"
           aria-label="Send message"
         >
-          <Send className="w-4 h-4" />
+          {cooldownSeconds > 0 && !isEditing ? (
+            <span className="text-[11px] font-semibold" data-testid="slow-mode-countdown">
+              {cooldownSeconds}
+            </span>
+          ) : (
+            <Send className="w-4 h-4" />
+          )}
         </Button>
       </div>
+      {(cooldownSeconds > 0 || slowModeSeconds > 0) && (
+        <div className="flex items-center justify-end gap-1.5 pt-1 px-2 text-[11px] text-muted-foreground">
+          <Clock className="w-3 h-3" />
+          {cooldownSeconds > 0 ? (
+            <span className="text-amber-600 dark:text-amber-400 font-medium">
+              Slow mode cooldown: {cooldownSeconds}s remaining
+            </span>
+          ) : (
+            <span>Slow mode enabled ({slowModeSeconds}s interval)</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

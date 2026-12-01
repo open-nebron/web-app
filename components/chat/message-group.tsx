@@ -13,6 +13,8 @@ interface MessageGroupProps {
   nicknameMap?: Record<string, string>;
   canPin?: boolean;
   onPinToggle?: (message: ChatMessage) => void;
+  canOpenThread?: boolean;
+  onOpenThread?: (message: ChatMessage) => void;
   onRetry?: (message: ChatMessage) => void;
   onDelete?: (messageId: string) => Promise<void> | void;
 }
@@ -26,6 +28,8 @@ export function MessageGroup({
   nicknameMap,
   canPin = false,
   onPinToggle,
+  canOpenThread = false,
+  onOpenThread,
   onRetry,
   onDelete,
 }: MessageGroupProps) {
@@ -51,6 +55,8 @@ export function MessageGroup({
             nicknameMap={nicknameMap}
             canPin={canPin}
             onPinToggle={onPinToggle}
+            canOpenThread={canOpenThread}
+            onOpenThread={onOpenThread}
             onRetry={onRetry}
             onDelete={onDelete}
           />

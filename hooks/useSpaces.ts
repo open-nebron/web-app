@@ -5,6 +5,8 @@ import {
   spacesApi,
   type ChannelPermissionOverride,
   type MuteDuration,
+  type SpaceChannelKind,
+  type WelcomeScreenConfig,
 } from '@/lib/spaces-api';
 import { useAuthStore } from '@/lib/auth-store';
 
@@ -17,6 +19,7 @@ export const spacesQueryKeys = {
   bans: (spaceId: string) => ['spaces', 'bans', spaceId] as const,
   mutes: (spaceId: string) => ['spaces', 'mutes', spaceId] as const,
   unread: (spaceId: string) => ['spaces', 'unread', spaceId] as const,
+  welcome: (spaceId: string) => ['spaces', 'welcome', spaceId] as const,
   channelPermissions: (spaceId: string, chId: string, userId: string) =>
     ['spaces', 'channel-perms', spaceId, chId, userId] as const,
 };
@@ -175,10 +178,11 @@ export function useCreateChannel(spaceId: string) {
   return useMutation({
     mutationFn: (input: {
       name: string;
-      kind: 'text' | 'voice';
+      kind: SpaceChannelKind;
       categoryId?: string | null;
       topic?: string | null;
       position?: number;
+      slowModeSeconds?: number;
       permissionOverrides?: ChannelPermissionOverride[];
     }) => spacesApi.createChannel(spaceId, input),
     onSuccess: () => {
@@ -199,6 +203,7 @@ export function useEditChannel(spaceId: string) {
       topic?: string | null;
       categoryId?: string | null;
       position?: number;
+      slowModeSeconds?: number;
       permissionOverrides?: ChannelPermissionOverride[];
     }) => spacesApi.editChannel(spaceId, chId, input),
     onSuccess: (_data, vars) => {
@@ -376,6 +381,53 @@ export function useUpdateMemberNickname(spaceId: string) {
       spacesApi.updateMemberNickname(spaceId, userId, nickname),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: spacesQueryKeys.members(spaceId) });
+    },
+  });
+}
+
+export function useReorderCategories(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (order: string[]) => spacesApi.reorderCategories(spaceId, order),
+    onSuccess: (categories) => {
+      queryClient.setQueryData(spacesQueryKeys.detail(spaceId), (prev: any) =>
+        prev ? { ...prev, categories } : prev
+      );
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
+    },
+  });
+}
+
+export function useReorderChannels(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ catId, order }: { catId: string | 'uncategorized'; order: string[] }) =>
+      spacesApi.reorderChannels(spaceId, catId, order),
+    onSuccess: (channels) => {
+      queryClient.setQueryData(spacesQueryKeys.detail(spaceId), (prev: any) =>
+        prev ? { ...prev, channels } : prev
+      );
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
+    },
+  });
+}
+
+export function useWelcomeScreen(spaceId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: spacesQueryKeys.welcome(spaceId || ''),
+    queryFn: () => spacesApi.getWelcomeScreen(spaceId!),
+    enabled: Boolean(spaceId) && enabled,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useUpdateWelcomeScreen(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (config: WelcomeScreenConfig) => spacesApi.updateWelcomeScreen(spaceId, config),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.welcome(spaceId) });
     },
   });
 }

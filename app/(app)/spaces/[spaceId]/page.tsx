@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Loader2, Settings, AlertCircle } from 'lucide-react';
 import { useSpaceDetail } from '@/hooks/useSpaces';
@@ -10,17 +10,23 @@ import { Button } from '@/components/ui/button';
 export default function SpaceIndexPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const spaceId = params?.spaceId as string;
+  const welcomeFlag = searchParams?.get('welcome') === '1';
   const { data: detail, isLoading, isError, error } = useSpaceDetail(spaceId);
 
   useEffect(() => {
     if (!detail) return;
-    const firstText = detail.channels.find((c) => c.kind === 'text');
+    const firstText = detail.channels.find(
+      (c) => c.kind === 'text' || c.kind === 'announcement' || c.kind === 'forum'
+    );
     const target = firstText || detail.channels[0];
     if (target) {
-      router.replace(`/spaces/${spaceId}/channels/${target.id}`);
+      router.replace(
+        `/spaces/${spaceId}/channels/${target.id}${welcomeFlag ? '?welcome=1' : ''}`
+      );
     }
-  }, [detail, spaceId, router]);
+  }, [detail, spaceId, router, welcomeFlag]);
 
   if (isLoading) {
     return (

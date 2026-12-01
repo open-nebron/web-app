@@ -19,7 +19,7 @@ import {
 import { toast } from '@/components/ui/use-toast';
 import { useUser } from '@/hooks/use-user';
 import { cn } from '@/lib/utils';
-import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff } from 'lucide-react';
+import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus } from 'lucide-react';
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi } from '@/lib/chat-api';
 import { MessageReactions } from './message-reactions';
@@ -40,6 +40,8 @@ interface MessageRowProps {
   nicknameMap?: Record<string, string>;
   canPin?: boolean;
   onPinToggle?: (message: ChatMessage) => void;
+  canOpenThread?: boolean;
+  onOpenThread?: (message: ChatMessage) => void;
   onRetry?: (message: ChatMessage) => void;
   onDelete?: (messageId: string) => Promise<void> | void;
 }
@@ -109,6 +111,8 @@ export function MessageRow({
   nicknameMap,
   canPin = false,
   onPinToggle,
+  canOpenThread = false,
+  onOpenThread,
   onRetry,
   onDelete,
 }: MessageRowProps) {
@@ -334,6 +338,22 @@ export function MessageRow({
               <Star className={cn('w-3.5 h-3.5', isStarred && 'fill-amber-400')} />
             </Button>
 
+            {/* Thread reply trigger (space text channels) */}
+            {canOpenThread && onOpenThread && message.kind !== 'call_invite' && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground rounded-full"
+                onClick={() => onOpenThread(message)}
+                aria-label="Reply in thread"
+                title="Reply in thread"
+                data-testid="msg-open-thread-btn"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+              </Button>
+            )}
+
             {/* Pin / Unpin (channels with MANAGE_MESSAGES) */}
             {canPin && onPinToggle && message.kind !== 'call_invite' && (
               <Button
@@ -526,6 +546,28 @@ export function MessageRow({
               messageId={message.id}
               reactions={message.reactions}
             />
+          )}
+
+          {/* Thread summary pill */}
+          {!message.deleted && message.threadSummary && onOpenThread && (
+            <button
+              type="button"
+              onClick={() => onOpenThread(message)}
+              data-testid="msg-thread-summary-pill"
+              className="mt-1 inline-flex items-center gap-1.5 rounded-full border bg-card/80 hover:bg-accent px-2.5 py-0.5 text-[11px] font-medium text-primary transition-colors"
+            >
+              <MessageSquarePlus className="w-3 h-3" />
+              <span>
+                {message.threadSummary.messageCount === 1
+                  ? '1 reply'
+                  : message.threadSummary.messageCount > 1
+                  ? `${message.threadSummary.messageCount} replies`
+                  : 'Open thread'}
+              </span>
+              {message.threadSummary.archivedAt && (
+                <span className="text-[10px] text-muted-foreground">(archived)</span>
+              )}
+            </button>
           )}
 
           {/* Retry button for failed messages */}

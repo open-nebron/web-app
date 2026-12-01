@@ -478,4 +478,105 @@ export const chatApi = {
       `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/pinned${q ? `?${q}` : ''}`
     );
   },
+
+  async createThread(
+    conversationId: string,
+    messageId: string,
+    input: { title?: string; autoArchiveMinutes?: number } = {}
+  ): Promise<{ thread: import('./chat-types').SpaceThread }> {
+    return apiFetch<{ thread: import('./chat-types').SpaceThread }>(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/thread`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  async getThreadByMessage(
+    conversationId: string,
+    messageId: string
+  ): Promise<{
+    thread: import('./chat-types').SpaceThread;
+    parentMessage: {
+      id: string;
+      conversationId: string;
+      senderId: string | null;
+      body: string;
+      createdAt: string;
+      deleted: boolean;
+      author: import('./chat-types').ThreadParticipant | null;
+    };
+  }> {
+    return apiFetch(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/thread`
+    );
+  },
+
+  async listChannelThreads(
+    conversationId: string,
+    includeArchived = false
+  ): Promise<{ threads: import('./chat-types').SpaceThread[] }> {
+    return apiFetch(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/threads?includeArchived=${
+        includeArchived ? 'true' : 'false'
+      }`
+    );
+  },
+
+  async archiveThread(threadId: string): Promise<{ thread: import('./chat-types').SpaceThread }> {
+    return apiFetch(`/api/chat/threads/${encodeURIComponent(threadId)}/archive`, {
+      method: 'POST',
+    });
+  },
+
+  async unarchiveThread(threadId: string): Promise<{ thread: import('./chat-types').SpaceThread }> {
+    return apiFetch(`/api/chat/threads/${encodeURIComponent(threadId)}/unarchive`, {
+      method: 'POST',
+    });
+  },
+
+  async listForumThreads(
+    conversationId: string,
+    params: { tag?: string; limit?: number; offset?: number; includeArchived?: boolean } = {}
+  ): Promise<{
+    threads: import('./chat-types').SpaceThread[];
+    availableTags: string[];
+    total: number;
+    limit: number;
+    offset: number;
+    hasMore: boolean;
+  }> {
+    const qs = new URLSearchParams();
+    if (params.tag) qs.set('tag', params.tag);
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.offset !== undefined) qs.set('offset', String(params.offset));
+    if (params.includeArchived) qs.set('includeArchived', 'true');
+    const q = qs.toString();
+    return apiFetch(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/forum/threads${
+        q ? `?${q}` : ''
+      }`
+    );
+  },
+
+  async createForumThread(
+    conversationId: string,
+    input: { title: string; body: string; tags?: string[] }
+  ): Promise<{
+    thread: import('./chat-types').SpaceThread;
+    starterMessage: import('./chat-types').ChatMessage;
+  }> {
+    return apiFetch(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/forum/threads`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+  },
 };

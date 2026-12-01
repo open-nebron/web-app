@@ -32,7 +32,9 @@ export function SpaceJoinViaLink({ code }: SpaceJoinViaLinkProps) {
             title: res.alreadyMember ? 'Already a member' : 'Joined space',
             description: `Welcome to ${res.space.name}!`,
           });
-          router.replace(`/spaces/${res.space.id}`);
+          router.replace(
+            res.alreadyMember ? `/spaces/${res.space.id}` : `/spaces/${res.space.id}?welcome=1`
+          );
         }
       } catch (err: unknown) {
         if (!cancelled) {

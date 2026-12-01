@@ -10,6 +10,8 @@ import {
   Hash,
   Loader2,
   LogOut,
+  Megaphone,
+  MessageSquareText,
   Pencil,
   Plus,
   Settings,
@@ -17,6 +19,15 @@ import {
   UserPlus,
   Volume2,
 } from 'lucide-react';
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import {
   canCreateInvites,
   canManageChannels,
@@ -27,6 +38,7 @@ import {
   spacesApi,
   type MuteDuration,
   type SpaceChannel,
+  type SpaceChannelKind,
 } from '@/lib/spaces-api';
 import {
   useCreateCategory,
@@ -34,6 +46,8 @@ import {
   useKickMember,
   useMuteChannel,
   useMuteSpace,
+  useReorderCategories,
+  useReorderChannels,
   useSpaceDetail,
   useSpaceMutes,
   useSpaceUnread,
@@ -94,12 +108,18 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
 
   const createChannelMutation = useCreateChannel(spaceId);
   const createCategoryMutation = useCreateCategory(spaceId);
+  const reorderCategoriesMutation = useReorderCategories(spaceId);
+  const reorderChannelsMutation = useReorderChannels(spaceId);
   const leaveMutation = useKickMember(spaceId);
   const muteSpaceMutation = useMuteSpace(spaceId);
   const muteChannelMutation = useMuteChannel(spaceId);
   const updateNicknameMutation = useUpdateMyNickname(spaceId);
   const { data: unreadData } = useSpaceUnread(spaceId);
   const { data: mutesData } = useSpaceMutes(spaceId);
+
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+  );
 
   const unreadByChannel = useSpacesStore((s) => s.unreadByChannel);
   const mentionsByChannel = useSpacesStore((s) => s.mentionsByChannel);
@@ -117,7 +137,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
 
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
   const [newChannelName, setNewChannelName] = useState('');
-  const [newChannelKind, setNewChannelKind] = useState<'text' | 'voice'>('text');
+  const [newChannelKind, setNewChannelKind] = useState<SpaceChannelKind>('text');
   const [newChannelCategoryId, setNewChannelCategoryId] = useState<string>('none');
 
   const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
@@ -137,11 +157,11 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const permsCanManageSpace = isOwner || canManageSpace(myPerms);
   const permsCanCreateInvites = isOwner || canCreateInvites(myPerms);
 
-  // Subscribe to all visible text channel conversations for unread tracking
+  // Subscribe to all visible text/announcement/forum channel conversations for unread tracking
   useEffect(() => {
     if (!detail?.channels || wsStatus !== 'connected') return;
     detail.channels.forEach((ch) => {
-      if (ch.kind === 'text' && ch.conversationId) {
+      if (ch.kind !== 'voice' && ch.conversationId) {
         subscribeChannel(ch.conversationId);
       }
     });
@@ -223,7 +243,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   }, [detail]);
 
   const handleSelectChannel = async (channel: SpaceChannel) => {
-    if (channel.kind === 'text') {
+    if (channel.kind !== 'voice') {
       clearChannelUnread(spaceId, channel.id);
       router.push(`/spaces/${spaceId}/channels/${channel.id}`);
       return;
@@ -254,6 +274,60 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
       }
     }
     router.push(`/spaces/${spaceId}/channels/${channel.id}`);
+  };
+
+  const handleSidebarDragEnd = async (event: DragEndEvent) => {
+    if (!permsCanManageChannels || !detail) return;
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const activeData = active.data.current as
+      | { type: 'category'; categoryId: string }
+      | { type: 'channel'; channelId: string; categoryId: string }
+      | undefined;
+    const overData = over.data.current as
+      | { type: 'category'; categoryId: string }
+      | { type: 'channel'; channelId: string; categoryId: string }
+      | undefined;
+    if (!activeData || !overData) return;
+
+    if (activeData.type === 'category' && overData.type === 'category') {
+      const catIds = grouped.categorized.map((g) => g.category.id);
+      const oldIdx = catIds.indexOf(activeData.categoryId);
+      const newIdx = catIds.indexOf(overData.categoryId);
+      if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
+        const nextOrder = arrayMove(catIds, oldIdx, newIdx);
+        try {
+          await reorderCategoriesMutation.mutateAsync(nextOrder);
+        } catch {
+          toast({ variant: 'destructive', title: 'Could not reorder categories' });
+        }
+      }
+      return;
+    }
+
+    if (
+      activeData.type === 'channel' &&
+      overData.type === 'channel' &&
+      activeData.categoryId === overData.categoryId
+    ) {
+      const bucketId = activeData.categoryId;
+      const bucketChannels =
+        bucketId === 'uncategorized'
+          ? grouped.uncategorized
+          : grouped.categorized.find((g) => g.category.id === bucketId)?.channels || [];
+      const ids = bucketChannels.map((c) => c.id);
+      const oldIdx = ids.indexOf(activeData.channelId);
+      const newIdx = ids.indexOf(overData.channelId);
+      if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
+        const nextOrder = arrayMove(ids, oldIdx, newIdx);
+        try {
+          await reorderChannelsMutation.mutateAsync({ catId: bucketId, order: nextOrder });
+        } catch {
+          toast({ variant: 'destructive', title: 'Could not reorder channels' });
+        }
+      }
+    }
   };
 
   const handleOpenCreateChannel = (categoryId?: string) => {
@@ -448,42 +522,57 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
               Unable to load channels for this space.
             </div>
           ) : (
-            <>
+            <DndContext
+              sensors={dndSensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleSidebarDragEnd}
+            >
               {grouped.uncategorized.length > 0 && (
-                <div className="space-y-0.5">
-                  {grouped.uncategorized.map((ch) => (
-                    <ChannelItem
-                      key={ch.id}
-                      channel={ch}
-                      isActive={ch.id === activeChannelId}
-                      canManage={permsCanManageChannels || permsCanManageRoles}
-                      unreadCount={unreadByChannel[ch.id] || 0}
-                      mentionCount={mentionsByChannel[ch.id] || 0}
-                      isMuted={mutedChannelIds.has(ch.id)}
-                      onSelect={handleSelectChannel}
-                      onOpenSettings={setSettingsChannel}
-                      onMuteChannel={handleMuteChannel}
-                    />
-                  ))}
-                </div>
+                <SortableContext
+                  items={grouped.uncategorized.map((ch) => `ch:${ch.id}`)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div className="space-y-0.5">
+                    {grouped.uncategorized.map((ch) => (
+                      <ChannelItem
+                        key={ch.id}
+                        channel={ch}
+                        isActive={ch.id === activeChannelId}
+                        canManage={permsCanManageChannels || permsCanManageRoles}
+                        draggable={permsCanManageChannels}
+                        unreadCount={unreadByChannel[ch.id] || 0}
+                        mentionCount={mentionsByChannel[ch.id] || 0}
+                        isMuted={mutedChannelIds.has(ch.id)}
+                        onSelect={handleSelectChannel}
+                        onOpenSettings={setSettingsChannel}
+                        onMuteChannel={handleMuteChannel}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
               )}
 
-              {grouped.categorized.map(({ category, channels }) => (
-                <CategoryGroup
-                  key={category.id}
-                  category={category}
-                  channels={channels}
-                  activeChannelId={activeChannelId}
-                  canManageChannels={permsCanManageChannels}
-                  canManageRoles={permsCanManageRoles}
-                  mutedChannelIds={mutedChannelIds}
-                  onSelectChannel={handleSelectChannel}
-                  onAddChannel={handleOpenCreateChannel}
-                  onOpenChannelSettings={setSettingsChannel}
-                  onMuteChannel={handleMuteChannel}
-                />
-              ))}
-            </>
+              <SortableContext
+                items={grouped.categorized.map(({ category }) => `cat:${category.id}`)}
+                strategy={verticalListSortingStrategy}
+              >
+                {grouped.categorized.map(({ category, channels }) => (
+                  <CategoryGroup
+                    key={category.id}
+                    category={category}
+                    channels={channels}
+                    activeChannelId={activeChannelId}
+                    canManageChannels={permsCanManageChannels}
+                    canManageRoles={permsCanManageRoles}
+                    mutedChannelIds={mutedChannelIds}
+                    onSelectChannel={handleSelectChannel}
+                    onAddChannel={handleOpenCreateChannel}
+                    onOpenChannelSettings={setSettingsChannel}
+                    onMuteChannel={handleMuteChannel}
+                  />
+                ))}
+              </SortableContext>
+            </DndContext>
           )}
         </div>
 
@@ -592,7 +681,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                   className="justify-start gap-2"
                   onClick={() => setNewChannelKind('text')}
                 >
-                  <Hash className="w-4 h-4" /> Text Channel
+                  <Hash className="w-4 h-4" /> Text
                 </Button>
                 <Button
                   type="button"
@@ -600,9 +689,34 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                   className="justify-start gap-2"
                   onClick={() => setNewChannelKind('voice')}
                 >
-                  <Volume2 className="w-4 h-4" /> Voice Channel
+                  <Volume2 className="w-4 h-4" /> Voice
+                </Button>
+                <Button
+                  type="button"
+                  variant={newChannelKind === 'announcement' ? 'default' : 'outline'}
+                  className="justify-start gap-2"
+                  onClick={() => setNewChannelKind('announcement')}
+                >
+                  <Megaphone className="w-4 h-4" /> Announcement
+                </Button>
+                <Button
+                  type="button"
+                  variant={newChannelKind === 'forum' ? 'default' : 'outline'}
+                  className="justify-start gap-2"
+                  onClick={() => setNewChannelKind('forum')}
+                >
+                  <MessageSquareText className="w-4 h-4" /> Forum
                 </Button>
               </div>
+              <p className="text-[11px] text-muted-foreground">
+                {newChannelKind === 'announcement'
+                  ? 'Moderators post announcements; members read and react.'
+                  : newChannelKind === 'forum'
+                  ? 'Post topics with tags; each topic opens a dedicated discussion thread.'
+                  : newChannelKind === 'voice'
+                  ? 'Live audio/video stage and screen share.'
+                  : 'Real-time messages, pinning, and inline threads.'}
+              </p>
             </div>
 
             <div className="space-y-2">

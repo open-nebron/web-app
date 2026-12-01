@@ -11,9 +11,12 @@ import {
   Hash,
   Link2,
   Loader2,
+  Megaphone,
+  MessageSquareText,
   Plus,
   Settings,
   Shield,
+  Sparkles,
   Trash2,
   Users,
   Volume2,
@@ -29,6 +32,7 @@ import {
   parsePermissions,
   spacesApi,
   type SpaceChannel,
+  type SpaceChannelKind,
 } from '@/lib/spaces-api';
 import {
   useCreateCategory,
@@ -40,7 +44,16 @@ import {
   useSpaceDetail,
   useSpaceInvites,
   useUnbanMember,
+  useUpdateWelcomeScreen,
 } from '@/hooks/useSpaces';
+import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -77,8 +90,15 @@ export default function SpaceSettingsPage() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [editingChannel, setEditingChannel] = useState<SpaceChannel | null>(null);
   const [newChannelName, setNewChannelName] = useState('');
-  const [newChannelKind, setNewChannelKind] = useState<'text' | 'voice'>('text');
+  const [newChannelKind, setNewChannelKind] = useState<SpaceChannelKind>('text');
   const [newCategoryName, setNewCategoryName] = useState('');
+
+  const updateWelcomeMutation = useUpdateWelcomeScreen(spaceId);
+  const [welcomeEnabled, setWelcomeEnabled] = useState(false);
+  const [welcomeTitle, setWelcomeTitle] = useState('');
+  const [welcomeDesc, setWelcomeDesc] = useState('');
+  const [welcomeChannels, setWelcomeChannels] = useState<string[]>([]);
+  const [welcomeQuestionsRaw, setWelcomeQuestionsRaw] = useState('');
 
   useEffect(() => {
     if (!detail?.space) return;
@@ -86,6 +106,12 @@ export default function SpaceSettingsPage() {
     setDescription(detail.space.description || '');
     setIconKey(detail.space.iconKey || '');
     setBannerKey(detail.space.bannerKey || '');
+    const ws = detail.space.welcomeScreen;
+    setWelcomeEnabled(Boolean(ws?.enabled));
+    setWelcomeTitle(ws?.title || '');
+    setWelcomeDesc(ws?.description || '');
+    setWelcomeChannels(ws?.channels || []);
+    setWelcomeQuestionsRaw((ws?.questions || []).join('\n'));
   }, [detail?.space]);
 
   const myPerms = useMemo(() => {
@@ -266,6 +292,132 @@ export default function SpaceSettingsPage() {
               </CardContent>
             </Card>
 
+            {/* Welcome Screen Configuration */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Sparkles className="w-4 h-4 text-primary" /> Welcome Screen
+                </CardTitle>
+                <CardDescription>
+                  Greet new members joining via invite with recommended channels and intro questions.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const questions = welcomeQuestionsRaw
+                        .split('\n')
+                        .map((q) => q.trim())
+                        .filter(Boolean)
+                        .slice(0, 10);
+                      await updateWelcomeMutation.mutateAsync({
+                        enabled: welcomeEnabled,
+                        title: welcomeTitle.trim(),
+                        description: welcomeDesc.trim(),
+                        channels: welcomeChannels,
+                        questions,
+                      });
+                      toast({ title: 'Welcome screen saved' });
+                    } catch (err: unknown) {
+                      toast({
+                        variant: 'destructive',
+                        title: 'Could not save welcome screen',
+                        description: err instanceof Error ? err.message : 'Save failed',
+                      });
+                    }
+                  }}
+                  className="space-y-4"
+                >
+                  <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={welcomeEnabled}
+                      onChange={(e) => setWelcomeEnabled(e.target.checked)}
+                      disabled={!permsCanManageSpace}
+                      className="rounded border-border"
+                    />
+                    <span>Enable welcome screen for new members</span>
+                  </label>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="welcome-title">Title</Label>
+                    <Input
+                      id="welcome-title"
+                      value={welcomeTitle}
+                      onChange={(e) => setWelcomeTitle(e.target.value)}
+                      placeholder={`Welcome to ${detail.space.name}!`}
+                      disabled={!permsCanManageSpace}
+                      maxLength={120}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="welcome-desc">Description</Label>
+                    <Textarea
+                      id="welcome-desc"
+                      value={welcomeDesc}
+                      onChange={(e) => setWelcomeDesc(e.target.value)}
+                      placeholder="Introduce your community and tell newcomers where to start..."
+                      disabled={!permsCanManageSpace}
+                      maxLength={1000}
+                      rows={2}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Featured Channels</Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detail.channels.map((ch) => {
+                        const selected = welcomeChannels.includes(ch.id);
+                        return (
+                          <Button
+                            key={ch.id}
+                            type="button"
+                            size="sm"
+                            variant={selected ? 'default' : 'outline'}
+                            disabled={!permsCanManageSpace}
+                            className="h-7 text-xs"
+                            onClick={() =>
+                              setWelcomeChannels((prev) =>
+                                prev.includes(ch.id)
+                                  ? prev.filter((id) => id !== ch.id)
+                                  : [...prev, ch.id]
+                              )
+                            }
+                          >
+                            #{ch.name}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="welcome-questions">Onboarding Questions (one per line)</Label>
+                    <Textarea
+                      id="welcome-questions"
+                      value={welcomeQuestionsRaw}
+                      onChange={(e) => setWelcomeQuestionsRaw(e.target.value)}
+                      placeholder="What brings you here?"
+                      disabled={!permsCanManageSpace}
+                      rows={2}
+                    />
+                  </div>
+
+                  {permsCanManageSpace && (
+                    <Button type="submit" disabled={updateWelcomeMutation.isPending}>
+                      {updateWelcomeMutation.isPending && (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      )}
+                      Save Welcome Screen
+                    </Button>
+                  )}
+                </form>
+              </CardContent>
+            </Card>
+
             {isOwner && (
               <Card className="border-destructive/40">
                 <CardHeader>
@@ -404,16 +556,20 @@ export default function SpaceSettingsPage() {
                       onChange={(e) => setNewChannelName(e.target.value)}
                       placeholder="channel-name"
                     />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setNewChannelKind((k) => (k === 'text' ? 'voice' : 'text'))
-                      }
+                    <Select
+                      value={newChannelKind}
+                      onValueChange={(v) => setNewChannelKind(v as SpaceChannelKind)}
                     >
-                      {newChannelKind}
-                    </Button>
+                      <SelectTrigger className="w-36 h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="text">Text</SelectItem>
+                        <SelectItem value="voice">Voice</SelectItem>
+                        <SelectItem value="announcement">Announcement</SelectItem>
+                        <SelectItem value="forum">Forum</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <Button
                       type="button"
                       size="sm"
@@ -487,12 +643,21 @@ export default function SpaceSettingsPage() {
                         className="flex items-center justify-between px-4 py-2.5 text-sm"
                       >
                         <div className="flex items-center gap-2">
-                          {ch.kind === 'text' ? (
+                          {ch.kind === 'announcement' ? (
+                            <Megaphone className="w-4 h-4 text-amber-500" />
+                          ) : ch.kind === 'forum' ? (
+                            <MessageSquareText className="w-4 h-4 text-sky-500" />
+                          ) : ch.kind === 'text' ? (
                             <Hash className="w-4 h-4 text-muted-foreground" />
                           ) : (
                             <Volume2 className="w-4 h-4 text-muted-foreground" />
                           )}
                           <span className="font-medium">{ch.name}</span>
+                          {ch.slowModeSeconds && ch.slowModeSeconds > 0 ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              {ch.slowModeSeconds}s slow
+                            </Badge>
+                          ) : null}
                         </div>
                         {(permsCanManageChannels || permsCanManageRoles) && (
                           <Button

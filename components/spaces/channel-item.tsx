@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { BellOff, Hash, Volume2, Settings } from 'lucide-react';
+import { BellOff, GripVertical, Hash, Megaphone, MessageSquareText, Volume2, Settings } from 'lucide-react';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import type { MuteDuration, SpaceChannel } from '@/lib/spaces-api';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
@@ -54,6 +56,7 @@ interface ChannelItemProps {
   channel: SpaceChannel;
   isActive: boolean;
   canManage: boolean;
+  draggable?: boolean;
   unreadCount?: number;
   mentionCount?: number;
   isMuted?: boolean;
@@ -66,6 +69,7 @@ export function ChannelItem({
   channel,
   isActive,
   canManage,
+  draggable = false,
   unreadCount = 0,
   mentionCount = 0,
   isMuted = false,
@@ -78,8 +82,27 @@ export function ChannelItem({
   const isVoiceConnectedHere = activeVoice?.channelId === channel.id;
   const [muteMenuOpen, setMuteMenuOpen] = useState(false);
 
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: `ch:${channel.id}`,
+    data: { type: 'channel', channelId: channel.id, categoryId: channel.categoryId || 'uncategorized' },
+    disabled: !draggable,
+  });
+
+  const sortableStyle: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
   return (
-    <div>
+    <div ref={setNodeRef} style={sortableStyle}>
       <DropdownMenu open={muteMenuOpen} onOpenChange={setMuteMenuOpen}>
         <DropdownMenuTrigger asChild>
           <div
@@ -99,27 +122,45 @@ export function ChannelItem({
                 : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
             )}
           >
-            <button
-              type="button"
-              onClick={() => onSelect(channel)}
-              data-testid={`channel-item-${channel.name}`}
-              className="flex items-center gap-2 min-w-0 flex-1 text-left"
-            >
-              {channel.kind === 'text' ? (
-                <Hash className="w-4 h-4 shrink-0 text-muted-foreground" />
-              ) : (
-                <Volume2
-                  className={cn(
-                    'w-4 h-4 shrink-0',
-                    isVoiceConnectedHere ? 'text-emerald-500' : 'text-muted-foreground'
-                  )}
-                />
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              {draggable && (
+                <button
+                  type="button"
+                  {...attributes}
+                  {...listeners}
+                  aria-label={`Reorder ${channel.name}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground -ml-1 shrink-0"
+                >
+                  <GripVertical className="w-3 h-3" />
+                </button>
               )}
-              <span className="truncate">{channel.name}</span>
-              {isMuted && (
-                <BellOff className="w-3 h-3 shrink-0 text-muted-foreground/70" aria-label="Muted" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => onSelect(channel)}
+                data-testid={`channel-item-${channel.name}`}
+                className="flex items-center gap-2 min-w-0 flex-1 text-left"
+              >
+                {channel.kind === 'announcement' ? (
+                  <Megaphone className="w-4 h-4 shrink-0 text-amber-500" />
+                ) : channel.kind === 'forum' ? (
+                  <MessageSquareText className="w-4 h-4 shrink-0 text-sky-500" />
+                ) : channel.kind === 'text' ? (
+                  <Hash className="w-4 h-4 shrink-0 text-muted-foreground" />
+                ) : (
+                  <Volume2
+                    className={cn(
+                      'w-4 h-4 shrink-0',
+                      isVoiceConnectedHere ? 'text-emerald-500' : 'text-muted-foreground'
+                    )}
+                  />
+                )}
+                <span className="truncate">{channel.name}</span>
+                {isMuted && (
+                  <BellOff className="w-3 h-3 shrink-0 text-muted-foreground/70" aria-label="Muted" />
+                )}
+              </button>
+            </div>
 
             <div className="flex items-center gap-1 shrink-0">
               {mentionCount > 0 ? (

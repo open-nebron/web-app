@@ -7,10 +7,14 @@ import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import { useAuthStore } from '@/lib/auth-store';
 import type { ChatMessage, Conversation } from '@/lib/chat-types';
 
-export function useSendMessage(conversationId: string) {
+export function useSendMessage(
+  conversationId: string,
+  options?: { onSlowMode?: (retryAfterSeconds: number) => void }
+) {
   const queryClient = useQueryClient();
   const { sendMessage: wsSendMessage, status: wsStatus } = useWsClient();
   const user = useAuthStore((s) => s.user);
+  const onSlowMode = options?.onSlowMode;
 
   const sendMessage = useCallback(
     async (
@@ -119,7 +123,25 @@ export function useSendMessage(conversationId: string) {
             })),
           };
         });
-      } catch (err) {
+      } catch (err: any) {
+        const errPayload = err?.data?.error || err?.payload || err?.error || err;
+        if (errPayload?.code === 'slow_mode') {
+          const retryAfter = Number(errPayload.retryAfterSeconds ?? 5);
+          onSlowMode?.(retryAfter);
+          queryClient.setQueryData<any>(messagesKey, (old: any) => {
+            if (!old?.pages) return old;
+            return {
+              ...old,
+              pages: old.pages.map((p: any) => ({
+                ...p,
+                data: (p.data || []).filter(
+                  (m: ChatMessage) => m.clientId !== clientId && m.id !== tempId
+                ),
+              })),
+            };
+          });
+          return;
+        }
         console.error('[useSendMessage] Failed to send message:', err);
         // Mark optimistic message as failed
         queryClient.setQueryData<any>(messagesKey, (old: any) => {
@@ -139,7 +161,7 @@ export function useSendMessage(conversationId: string) {
         });
       }
     },
-    [conversationId, user, wsStatus, wsSendMessage, queryClient]
+    [conversationId, user, wsStatus, wsSendMessage, queryClient, onSlowMode]
   );
 
   return { sendMessage };

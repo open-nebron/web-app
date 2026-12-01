@@ -64,6 +64,7 @@ export function ChannelSettingsDialog({
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const [categoryId, setCategoryId] = useState<string>('none');
+  const [slowModeSeconds, setSlowModeSeconds] = useState<string>('0');
   const [overrides, setOverrides] = useState<ChannelPermissionOverride[]>([]);
   const [selectedRoleId, setSelectedRoleId] = useState<string>('');
 
@@ -72,6 +73,7 @@ export function ChannelSettingsDialog({
     setName(channel.name);
     setTopic(channel.topic || '');
     setCategoryId(channel.categoryId || 'none');
+    setSlowModeSeconds(String(channel.slowModeSeconds ?? 0));
     setOverrides(channel.permissionOverrides || []);
     const defaultRole = roles.find((r) => r.isDefault) || roles[0];
     setSelectedRoleId(defaultRole?.id || '');
@@ -112,6 +114,9 @@ export function ChannelSettingsDialog({
               name: name.trim(),
               topic: topic.trim() || null,
               categoryId: categoryId === 'none' ? null : categoryId,
+              ...(channel.kind !== 'voice'
+                ? { slowModeSeconds: Number(slowModeSeconds) || 0 }
+                : {}),
             }
           : {}),
         ...(canManageChannels || canManageRoles ? { permissionOverrides: overrides } : {}),
@@ -144,7 +149,7 @@ export function ChannelSettingsDialog({
 
   const relevantGroups = PERMISSION_GROUPS.filter((g) => {
     if (g.id === 'membership') return false;
-    if (channel.kind === 'text' && g.id === 'voice') return false;
+    if (channel.kind !== 'voice' && g.id === 'voice') return false;
     if (channel.kind === 'voice' && g.id === 'text') return false;
     return true;
   });
@@ -208,6 +213,31 @@ export function ChannelSettingsDialog({
                   </SelectContent>
                 </Select>
               </div>
+
+              {channel.kind !== 'voice' && (
+                <div className="space-y-2">
+                  <Label htmlFor="ch-slow-mode">Slow Mode</Label>
+                  <Select value={slowModeSeconds} onValueChange={setSlowModeSeconds}>
+                    <SelectTrigger id="ch-slow-mode" data-testid="slow-mode-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Off</SelectItem>
+                      <SelectItem value="5">5 seconds</SelectItem>
+                      <SelectItem value="10">10 seconds</SelectItem>
+                      <SelectItem value="30">30 seconds</SelectItem>
+                      <SelectItem value="60">1 minute</SelectItem>
+                      <SelectItem value="300">5 minutes</SelectItem>
+                      <SelectItem value="900">15 minutes</SelectItem>
+                      <SelectItem value="3600">1 hour</SelectItem>
+                      <SelectItem value="21600">6 hours</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Members must wait this interval before sending another message in this channel.
+                  </p>
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="permissions" className="flex-1 overflow-y-auto pt-3 space-y-4 pr-1">

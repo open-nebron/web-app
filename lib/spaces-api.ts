@@ -49,6 +49,14 @@ export {
   resolvePermissions,
 };
 
+export interface WelcomeScreenConfig {
+  enabled: boolean;
+  title: string;
+  description: string;
+  channels: string[];
+  questions: string[];
+}
+
 export interface Space {
   id: string;
   name: string;
@@ -58,6 +66,7 @@ export interface Space {
   ownerId: string;
   memberCount: number;
   defaultRoleId: string;
+  welcomeScreen?: WelcomeScreenConfig | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -77,14 +86,17 @@ export interface ChannelPermissionOverride {
   deny: string;
 }
 
+export type SpaceChannelKind = 'text' | 'voice' | 'announcement' | 'forum';
+
 export interface SpaceChannel {
   id: string;
   spaceId: string;
   categoryId: string | null;
-  kind: 'text' | 'voice';
+  kind: SpaceChannelKind;
   name: string;
   topic: string | null;
   position: number;
+  slowModeSeconds?: number;
   conversationId: string | null;
   permissionOverrides: ChannelPermissionOverride[];
   createdAt: string;
@@ -683,10 +695,11 @@ export const spacesApi = {
     spaceId: string,
     input: {
       name: string;
-      kind: 'text' | 'voice';
+      kind: SpaceChannelKind;
       categoryId?: string | null;
       topic?: string | null;
       position?: number;
+      slowModeSeconds?: number;
       permissionOverrides?: ChannelPermissionOverride[];
     }
   ): Promise<SpaceChannel> {
@@ -705,6 +718,7 @@ export const spacesApi = {
       topic?: string | null;
       categoryId?: string | null;
       position?: number;
+      slowModeSeconds?: number;
       permissionOverrides?: ChannelPermissionOverride[];
     }
   ): Promise<SpaceChannel> {
@@ -790,5 +804,53 @@ export const spacesApi = {
 
   async getSpaceUnread(spaceId: string): Promise<SpaceUnreadResponse> {
     return apiFetch<SpaceUnreadResponse>(`/api/spaces/spaces/${spaceId}/unread`);
+  },
+
+  async reorderCategories(spaceId: string, order: string[]): Promise<SpaceCategory[]> {
+    const res = await apiFetch<{ categories: SpaceCategory[] }>(
+      `/api/spaces/spaces/${spaceId}/categories/reorder`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ order }),
+      }
+    );
+    return res.categories || [];
+  },
+
+  async reorderChannels(
+    spaceId: string,
+    catId: string | 'uncategorized',
+    order: string[]
+  ): Promise<SpaceChannel[]> {
+    const res = await apiFetch<{ channels: SpaceChannel[] }>(
+      `/api/spaces/spaces/${spaceId}/categories/${encodeURIComponent(catId)}/channels/reorder`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ order }),
+      }
+    );
+    return res.channels || [];
+  },
+
+  async getWelcomeScreen(
+    spaceId: string
+  ): Promise<{ welcomeScreen: WelcomeScreenConfig | null; channels: SpaceChannel[] }> {
+    return apiFetch<{ welcomeScreen: WelcomeScreenConfig | null; channels: SpaceChannel[] }>(
+      `/api/spaces/spaces/${spaceId}/welcome`
+    );
+  },
+
+  async updateWelcomeScreen(
+    spaceId: string,
+    config: WelcomeScreenConfig
+  ): Promise<WelcomeScreenConfig> {
+    const res = await apiFetch<{ welcomeScreen: WelcomeScreenConfig }>(
+      `/api/spaces/spaces/${spaceId}/welcome`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(config),
+      }
+    );
+    return res.welcomeScreen;
   },
 };
