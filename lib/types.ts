@@ -138,6 +138,7 @@ export interface Post {
   createdAt: string;
   updatedAt?: string | null;
   author: PostAuthor;
+  recommendationReason?: 'following' | 'similar_interest' | 'trending' | 'discovery';
 }
 
 export type ShareContentType = 'post' | 'reel' | 'comment';
@@ -194,6 +195,9 @@ export interface UserSuggestionItem {
   avatarUrl: string | null;
   verified?: boolean;
   followerCount: number;
+  reason?: 'followed_by_friends' | 'similar_interests' | 'popular';
+  mutualFollowers?: number;
+  contextLabel?: string;
 }
 
 export interface LanguageOption {
@@ -849,5 +853,72 @@ export interface CrossContentCompareResponse {
     contentId: string;
     why: 'highest_engagement_rate' | 'most_reach' | 'most_saves';
   } | null;
+}
+
+export type RecommendationFeedReason = 'following' | 'similar_interest' | 'trending' | 'discovery';
+export type RecommendedUserReason = 'followed_by_friends' | 'similar_interests' | 'popular';
+
+export interface RecommendationFeedItem {
+  contentType: 'post' | 'reel';
+  content: Post & {
+    caption?: string | null;
+    videoUrl?: string;
+    thumbnailUrl?: string | null;
+  };
+  score: number;
+  reason: RecommendationFeedReason;
+}
+
+export interface RecommendedFeedResponse {
+  data: RecommendationFeedItem[];
+  hasMore: boolean;
+  cursor: string | null;
+  isColdStart: boolean;
+}
+
+export interface RecommendedUserItem {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified?: boolean;
+  followerCount: number;
+  reason: RecommendedUserReason;
+  mutualFollowers: number;
+}
+
+export interface SimilarContentItem {
+  contentType: 'post' | 'reel';
+  content: Post & {
+    caption?: string | null;
+    videoUrl?: string;
+    thumbnailUrl?: string | null;
+  };
+  similarity: number;
+}
+
+export interface RecommendationAdminConfig {
+  feedBlend: {
+    following: number;
+    similarity: number;
+    trending: number;
+    discovery: number;
+  };
+  coldStartThreshold: number;
+  cacheTtlSeconds: number;
+  embeddingsProvider: 'openai' | 'xenova' | 'degraded';
+  embeddingsModel: string;
+  lastAffinityUpdateAt: string | null;
+  lastSimilarityUpdateAt: string | null;
+}
+
+export interface RecommendationAdminStats {
+  totalEmbeddings: number;
+  embeddingsByProvider: { openai: number; xenova: number };
+  totalInteractions: number;
+  usersWithAffinity: number;
+  usersWithSimilarity: number;
+  avgAffinityComputeAgeHours: number;
+  feedCacheHitRate: number;
 }
 

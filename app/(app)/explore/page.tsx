@@ -16,6 +16,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTrendingHashtags } from '@/hooks/usePosts';
 import { apiFetch } from '@/lib/api';
 import { exploreApi } from '@/lib/explore-api';
+import { socialApi } from '@/lib/social-api';
+import { formatSuggestionReasonLabel } from '@/hooks/use-recommendations';
 import { normalizeStorageUrl } from '@/lib/utils';
 import type {
   ExploreSuggestionItem,
@@ -93,7 +95,33 @@ export default function ExplorePage() {
 
   const { data: suggestions, isLoading: isSuggestionsLoading } = useQuery<ExploreSuggestionItem[]>({
     queryKey: ['explore', 'suggestions', 10],
-    queryFn: () => exploreApi.getSuggestions(10),
+    queryFn: async () => {
+      try {
+        const res = await socialApi.getRecommendedUsers(10);
+        if (res.users && res.users.length > 0) {
+          return res.users.map((u) => {
+            const label =
+              formatSuggestionReasonLabel(u) ||
+              (u.mutualFollowers > 0 ? `${u.mutualFollowers} mutual followers` : 'Recommended');
+            return {
+              userId: u.userId,
+              username: u.username,
+              name: u.name,
+              avatarUrl: u.avatarUrl,
+              followerCount: u.followerCount,
+              reason: u.reason === 'followed_by_friends' ? 'friends_of_friends' : u.reason,
+              contextLabel:
+                u.mutualFollowers > 0 && u.reason !== 'followed_by_friends'
+                  ? `${label} · ${u.mutualFollowers} mutual followers`
+                  : label,
+            };
+          });
+        }
+      } catch {
+        // Fallback to core-backend explore suggestions on 503/network error
+      }
+      return exploreApi.getSuggestions(10);
+    },
     staleTime: 60_000,
   });
 

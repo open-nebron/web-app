@@ -18,6 +18,11 @@ import type {
   TrendingHashtag,
   UserFollowItem,
   UserSuggestionItem,
+  RecommendedFeedResponse,
+  RecommendedUserItem,
+  SimilarContentItem,
+  RecommendationAdminConfig,
+  RecommendationAdminStats,
 } from './types';
 
 export const socialApi = {
@@ -480,6 +485,80 @@ export const socialApi = {
   ): Promise<{ reactions: CommentReactionSummary[] }> {
     return apiFetch<{ reactions: CommentReactionSummary[] }>(
       `/api/core/comments/${encodeURIComponent(commentId)}/reactions`
+    );
+  },
+
+  async getRecommendedFeed(cursor?: string, limit: number = 20): Promise<RecommendedFeedResponse> {
+    const sp = new URLSearchParams();
+    sp.set('limit', String(limit));
+    if (cursor) sp.set('before', cursor);
+    return apiFetch<RecommendedFeedResponse>(
+      `/api/recommendation/recommendations/feed?${sp.toString()}`
+    );
+  },
+
+  async getRecommendedUsers(limit: number = 10): Promise<{ users: RecommendedUserItem[] }> {
+    return apiFetch<{ users: RecommendedUserItem[] }>(
+      `/api/recommendation/recommendations/users?limit=${limit}`
+    );
+  },
+
+  async getSimilarContent(
+    contentType: 'post' | 'reel',
+    contentId: string,
+    limit: number = 6
+  ): Promise<{ data: SimilarContentItem[] }> {
+    const sp = new URLSearchParams({
+      contentType,
+      contentId,
+      limit: String(limit),
+    });
+    return apiFetch<{ data: SimilarContentItem[] }>(
+      `/api/recommendation/recommendations/similar-content?${sp.toString()}`
+    );
+  },
+};
+
+export const recommendationAdminApi = {
+  async getConfig(): Promise<RecommendationAdminConfig> {
+    return apiFetch<RecommendationAdminConfig>('/api/admin/recommendations/config');
+  },
+
+  async updateConfig(body: {
+    feedBlend?: RecommendationAdminConfig['feedBlend'];
+    coldStartThreshold?: number;
+    cacheTtlSeconds?: number;
+  }): Promise<Pick<RecommendationAdminConfig, 'feedBlend' | 'coldStartThreshold' | 'cacheTtlSeconds'>> {
+    return apiFetch('/api/admin/recommendations/config', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
+
+  async invalidateCache(scope: 'feed' | 'users' | 'similar' | 'all', userId?: string) {
+    return apiFetch<{ ok: boolean; scope: string; deletedKeys: number }>(
+      '/api/admin/recommendations/cache/invalidate',
+      {
+        method: 'POST',
+        body: JSON.stringify({ scope, userId: userId || undefined }),
+      }
+    );
+  },
+
+  async runJob(job: 'affinity' | 'similarity' | 'embeddings') {
+    return apiFetch<{ started: boolean; job: string }>('/api/admin/recommendations/jobs/run', {
+      method: 'POST',
+      body: JSON.stringify({ job }),
+    });
+  },
+
+  async getStats(): Promise<RecommendationAdminStats> {
+    return apiFetch<RecommendationAdminStats>('/api/admin/recommendations/stats');
+  },
+
+  async previewFeed(userId: string, limit: number = 20): Promise<RecommendedFeedResponse> {
+    return apiFetch<RecommendedFeedResponse>(
+      `/api/admin/recommendations/recommendations/preview?userId=${encodeURIComponent(userId)}&limit=${limit}`
     );
   },
 };

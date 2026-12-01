@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useReel } from '@/hooks/useReels';
 import { ReelsFeed } from '@/components/reels/reels-feed';
 import { ReelUploader } from '@/components/reels/reel-uploader';
+import { MoreLikeThis } from '@/components/social/MoreLikeThis';
 
 export default function ReelDetailPage() {
   const params = useParams();
@@ -41,7 +42,8 @@ export default function ReelDetailPage() {
   }
 
   return (
-    <div className="relative h-full w-full bg-zinc-950 text-white overflow-hidden">
+      <div className="relative h-full w-full bg-zinc-950 text-white overflow-y-auto">
+      <div className="relative min-h-[82vh] w-full overflow-hidden">
       <div className="absolute top-3 left-4 right-4 z-30 flex items-center justify-between pointer-events-none">
         <Button
           asChild
@@ -67,6 +69,11 @@ export default function ReelDetailPage() {
       </div>
 
       <ReelsFeed initialReel={reel} onOpenUploader={() => setUploaderOpen(true)} />
+      </div>
+
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        <MoreLikeThis contentType="reel" contentId={reel.id} />
+      </div>
 
       <ReelUploader open={uploaderOpen} onOpenChange={setUploaderOpen} />
     </div>

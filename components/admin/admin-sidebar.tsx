@@ -12,11 +12,14 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FlaskConical,
   Hash,
   Layers,
   LayoutDashboard,
   MessageSquare,
   ShieldAlert,
+  Sliders,
+  Sparkles,
   TrendingUp,
   UserCheck,
   Users,
@@ -34,14 +37,23 @@ const ANALYTICS_SUB_ITEMS = [
   { title: 'Bulk Export', href: '/admin/analytics/export', icon: Download },
 ];
 
+const RECOMMENDATION_SUB_ITEMS = [
+  { title: 'Config', href: '/admin/recommendations/config', icon: Sliders },
+  { title: 'Stats & Jobs', href: '/admin/recommendations/stats', icon: BarChart3 },
+  { title: 'Debug Feed', href: '/admin/recommendations/test', icon: FlaskConical },
+];
+
 export function AdminSidebar() {
   const pathname = usePathname();
   const inAnalytics = pathname.startsWith('/admin/analytics');
+  const inRecommendations = pathname.startsWith('/admin/recommendations');
   const [analyticsExpanded, setAnalyticsExpanded] = React.useState(true);
+  const [recsExpanded, setRecsExpanded] = React.useState(true);
 
   React.useEffect(() => {
     if (inAnalytics) setAnalyticsExpanded(true);
-  }, [inAnalytics]);
+    if (inRecommendations) setRecsExpanded(true);
+  }, [inAnalytics, inRecommendations]);
 
   const navItems = [
     {
@@ -148,6 +160,62 @@ export function AdminSidebar() {
                 const active = sub.exact
                   ? pathname === sub.href
                   : pathname.startsWith(sub.href);
+                return (
+                  <Link
+                    key={sub.href}
+                    href={sub.href}
+                    className={cn(
+                      'flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                  >
+                    <SubIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{sub.title}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="pt-2">
+          <div
+            className={cn(
+              'flex items-center justify-between rounded-lg text-sm font-medium transition-colors',
+              inRecommendations
+                ? 'bg-primary/10 text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            )}
+          >
+            <Link
+              href="/admin/recommendations/config"
+              data-testid="admin-nav-recommendations"
+              className="flex-1 flex items-center gap-3 px-3 py-2.5"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>Recommendation</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setRecsExpanded((prev) => !prev)}
+              aria-label="Toggle recommendation submenu"
+              className="p-2 mr-1 rounded-md hover:bg-muted/60"
+            >
+              {recsExpanded ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+
+          {recsExpanded && (
+            <div className="mt-1 ml-3 pl-3 border-l space-y-1">
+              {RECOMMENDATION_SUB_ITEMS.map((sub) => {
+                const SubIcon = sub.icon;
+                const active = pathname.startsWith(sub.href);
                 return (
                   <Link
                     key={sub.href}

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useSuggestions } from '@/hooks/useFeed';
+import { useRecommendedUsers, formatSuggestionReasonLabel } from '@/hooks/use-recommendations';
 import { FollowButton } from './FollowButton';
 import { VerifiedBadge } from './verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -11,7 +11,7 @@ import { normalizeStorageUrl } from '@/lib/utils';
 import { Sparkles } from 'lucide-react';
 
 export function SuggestedUsersWidget() {
-  const { data: suggestions, isLoading } = useSuggestions(5);
+  const { data: suggestions, isLoading } = useRecommendedUsers(5);
 
   if (isLoading) {
     return (
@@ -38,7 +38,7 @@ export function SuggestedUsersWidget() {
   }
 
   return (
-    <div className="p-4 border rounded-xl bg-card space-y-4 shadow-sm">
+    <div className="p-4 border rounded-xl bg-card space-y-4 shadow-sm" data-testid="suggested-users-widget">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground uppercase tracking-wider">
           <Sparkles className="w-3.5 h-3.5 text-primary" />
@@ -57,6 +57,7 @@ export function SuggestedUsersWidget() {
           const initials = (user.name || user.username || 'U')
             .slice(0, 2)
             .toUpperCase();
+          const reasonLabel = formatSuggestionReasonLabel(user);
 
           return (
             <div
@@ -83,6 +84,11 @@ export function SuggestedUsersWidget() {
                   <div className="text-[11px] text-muted-foreground truncate">
                     @{user.username}
                   </div>
+                  {reasonLabel && (
+                    <div className="text-[10px] text-primary/90 font-medium truncate">
+                      {reasonLabel}
+                    </div>
+                  )}
                 </div>
               </Link>
 

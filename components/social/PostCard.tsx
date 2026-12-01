@@ -50,6 +50,7 @@ interface PostCardProps {
   onPostClick?: (post: Post) => void;
   disableCommentSheet?: boolean;
   impressionSource?: AnalyticsSource;
+  showRecommendationReason?: boolean;
 }
 
 export function PostCard({
@@ -58,6 +59,7 @@ export function PostCard({
   onPostClick,
   disableCommentSheet = false,
   impressionSource = 'feed',
+  showRecommendationReason = true,
 }: PostCardProps) {
   const router = useRouter();
   const { data: myProfile } = useProfile();
@@ -491,6 +493,18 @@ export function PostCard({
                     )}
                   </button>
                 </div>
+
+                {showRecommendationReason &&
+                  (post.recommendationReason === 'similar_interest' ||
+                    post.recommendationReason === 'trending') && (
+                    <div className="mt-2" data-testid={`post-rec-reason-${post.id}`}>
+                      <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                        {post.recommendationReason === 'similar_interest'
+                          ? 'Because you liked similar content'
+                          : 'Trending now'}
+                      </span>
+                    </div>
+                  )}
               </>
             )}
           </div>

@@ -9,6 +9,7 @@ import { AppHeader } from '@/components/layout/app-header';
 import { PostCard } from '@/components/social/PostCard';
 import { CommentComposer } from '@/components/social/CommentComposer';
 import { CommentList } from '@/components/social/CommentList';
+import { MoreLikeThis } from '@/components/social/MoreLikeThis';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -107,6 +108,8 @@ export default function PostDetailPage() {
                 />
               </div>
             </div>
+
+            <MoreLikeThis contentType="post" contentId={post.id} />
           </>
         )}
       </div>
