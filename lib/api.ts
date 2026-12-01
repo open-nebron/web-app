@@ -26,6 +26,13 @@ export class ApiError extends Error {
   }
 }
 
+export class PrivateAccountError extends ApiError {
+  constructor(message: string = 'This account is private', data?: unknown) {
+    super(403, message, data);
+    this.name = 'PrivateAccountError';
+  }
+}
+
 interface FetchOptions extends RequestInit {
   _retry?: boolean;
 }
@@ -219,6 +226,14 @@ async function performAuthedFetch(
       }
     } catch {
       // Body not JSON
+    }
+
+    if (
+      response.status === 403 &&
+      (((errorData as { error?: { code?: string } } | undefined)?.error?.code === 'private_account') ||
+        response.headers.get('X-Private-Account') === '1')
+    ) {
+      throw new PrivateAccountError(errorMessage, errorData);
     }
 
     throw new ApiError(response.status, errorMessage, errorData);

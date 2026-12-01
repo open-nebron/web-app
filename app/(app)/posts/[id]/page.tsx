@@ -58,20 +58,35 @@ export default function PostDetailPage() {
             <Skeleton className="h-8 w-48" />
           </div>
         ) : isError || !post ? (
-          <div className="text-center py-16 border rounded-xl bg-card p-6">
-            <AlertCircle className="w-10 h-10 mx-auto text-muted-foreground/60 mb-3" />
-            <h3 className="text-base font-semibold text-foreground">Post not found</h3>
-            <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-              {(error as any)?.message ||
-                'This post may have been deleted, or is not accessible.'}
-            </p>
-            <Button asChild variant="outline" size="sm" className="mt-4">
-              <Link href="/">
-                <ArrowLeft className="w-4 h-4 mr-1.5" />
-                Return to home feed
-              </Link>
-            </Button>
-          </div>
+          (error as { name?: string })?.name === 'PrivateAccountError' ? (
+            <div className="border rounded-xl bg-card p-8 text-center">
+              <h3 className="text-base font-semibold text-foreground">This post is from a private account</h3>
+              <p className="text-sm text-muted-foreground mt-1">
+                Follow them to view this post and its comments.
+              </p>
+              <Button asChild variant="outline" size="sm" className="mt-4">
+                <Link href="/">
+                  <ArrowLeft className="w-4 h-4 mr-1.5" />
+                  Return to home feed
+                </Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="text-center py-16 border rounded-xl bg-card p-6">
+              <AlertCircle className="w-10 h-10 mx-auto text-muted-foreground/60 mb-3" />
+              <h3 className="text-base font-semibold text-foreground">Post not found</h3>
+              <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
+                {(error as any)?.message ||
+                  'This post may have been deleted, or is not accessible.'}
+              </p>
+              <Button asChild variant="outline" size="sm" className="mt-4">
+                <Link href="/">
+                  <ArrowLeft className="w-4 h-4 mr-1.5" />
+                  Return to home feed
+                </Link>
+              </Button>
+            </div>
+          )
         ) : (
           <>
             <PostCard post={post} disableCommentSheet />

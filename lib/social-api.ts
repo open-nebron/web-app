@@ -1,4 +1,5 @@
-import { apiFetch } from './api';
+import { apiFetch, PrivateAccountError } from './api';
+export { PrivateAccountError };
 import { normalizeStorageUrl } from './utils';
 import type {
   Comment,
