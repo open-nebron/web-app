@@ -4,12 +4,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { VerifiedBadge } from '@/components/social/verified-badge';
+import { UserPopover } from '@/components/users/user-popover';
 import { cn } from '@/lib/utils';
 
 const MENTION_REGEX = /(?<![a-z0-9_])@([a-z0-9_]{3,20})(?![a-z0-9_-])/gi;
 
 interface ResolvedMentionInfo {
   exists: boolean;
+  userId?: string;
   verified?: boolean;
 }
 
@@ -19,9 +21,10 @@ interface MentionTextProps {
   body: string;
   mentions?: string[];
   isSelf?: boolean;
+  nicknameMap?: Record<string, string>;
 }
 
-export function MentionText({ body, mentions, isSelf = false }: MentionTextProps) {
+export function MentionText({ body, mentions, isSelf = false, nicknameMap }: MentionTextProps) {
   const [, setTick] = useState(0);
 
   const tokens = useMemo(() => {
@@ -55,6 +58,7 @@ export function MentionText({ body, mentions, isSelf = false }: MentionTextProps
           );
           mentionCache.set(uname, {
             exists: Boolean(user?.userId),
+            userId: user?.userId,
             verified: Boolean(user?.verified),
           });
         } catch {
@@ -91,20 +95,35 @@ export function MentionText({ body, mentions, isSelf = false }: MentionTextProps
 
     const info = mentionCache.get(lower);
     if (!/^\d+$/.test(lower) && info?.exists) {
-      parts.push(
-        <Link
-          key={`${match.index}-${lower}`}
-          href={`/${lower}`}
-          onClick={(e) => e.stopPropagation()}
+      const displayLabel = (info.userId && nicknameMap?.[info.userId]) || rawToken;
+      const chip = (
+        <span
           className={cn(
-            'font-semibold underline decoration-dotted underline-offset-2 inline-flex items-center gap-0.5',
+            'font-semibold underline decoration-dotted underline-offset-2 inline-flex items-center gap-0.5 cursor-pointer',
             isSelf ? 'text-primary-foreground' : 'text-primary hover:opacity-80'
           )}
         >
-          <span>@{rawToken}</span>
+          <span>@{displayLabel}</span>
           <VerifiedBadge verified={info.verified} size="sm" />
-        </Link>
+        </span>
       );
+      if (info.userId) {
+        parts.push(
+          <UserPopover key={`${match.index}-${lower}`} userId={info.userId}>
+            <span onClick={(e) => e.stopPropagation()}>{chip}</span>
+          </UserPopover>
+        );
+      } else {
+        parts.push(
+          <Link
+            key={`${match.index}-${lower}`}
+            href={`/${lower}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {chip}
+          </Link>
+        );
+      }
     } else {
       parts.push(fullMatch);
     }

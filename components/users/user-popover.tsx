@@ -17,12 +17,23 @@ import { MessageSquare, ShieldAlert, VolumeX, UserCheck } from 'lucide-react';
 import { FollowButton } from '@/components/social/FollowButton';
 import { BlockUserMenu } from './block-user-menu';
 
+export interface UserPopoverSpaceContext {
+  spaceId: string;
+  nickname?: string | null;
+  roles?: Array<{ id: string; name: string; color: string | null; position: number }>;
+  canManageNicknames?: boolean;
+  canKick?: boolean;
+  onUpdateNickname?: (userId: string, nickname: string | null) => Promise<void> | void;
+  onKick?: (userId: string) => Promise<void> | void;
+}
+
 interface UserPopoverProps {
   userId: string;
   children: React.ReactNode;
+  spaceContext?: UserPopoverSpaceContext;
 }
 
-export function UserPopover({ userId, children }: UserPopoverProps) {
+export function UserPopover({ userId, children, spaceContext }: UserPopoverProps) {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.user?.userId);
   const { data: user, isLoading } = useUser(userId);
@@ -92,13 +103,34 @@ export function UserPopover({ userId, children }: UserPopoverProps) {
                 className="font-semibold text-base hover:underline line-clamp-1 inline-flex items-center gap-1"
                 onClick={() => setOpen(false)}
               >
-                {displayName}
+                {spaceContext?.nickname || displayName}
                 <VerifiedBadge verified={user?.verified} category={user?.verificationCategory} size="sm" />
               </Link>
+              {spaceContext?.nickname && (
+                <p className="text-[11px] text-muted-foreground">{displayName}</p>
+              )}
               {user?.username && (
                 <p className="text-xs text-muted-foreground">@{user.username}</p>
               )}
             </div>
+
+            {spaceContext?.roles && spaceContext.roles.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {spaceContext.roles.map((r) => (
+                  <span
+                    key={r.id}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium"
+                    style={r.color ? { borderColor: r.color, color: r.color } : undefined}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: r.color || '#94A3B8' }}
+                    />
+                    {r.name}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {user?.bio && (
               <p className="text-xs text-foreground/80 line-clamp-3 leading-relaxed">
@@ -159,6 +191,41 @@ export function UserPopover({ userId, children }: UserPopoverProps) {
                 </Button>
               )}
             </div>
+
+            {spaceContext && (spaceContext.canManageNicknames || (spaceContext.canKick && !isSelf)) && (
+              <div className="flex items-center gap-2 pt-2 border-t">
+                {spaceContext.canManageNicknames && spaceContext.onUpdateNickname && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="flex-1 h-7 text-xs"
+                    onClick={() => {
+                      const next = window.prompt(
+                        'Set nickname (leave empty to reset):',
+                        spaceContext.nickname || ''
+                      );
+                      if (next === null) return;
+                      spaceContext.onUpdateNickname?.(userId, next.trim() || null);
+                    }}
+                  >
+                    Nickname
+                  </Button>
+                )}
+                {spaceContext.canKick && !isSelf && spaceContext.onKick && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="h-7 text-xs px-2.5"
+                    onClick={() => {
+                      setOpen(false);
+                      spaceContext.onKick?.(userId);
+                    }}
+                  >
+                    Kick
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </PopoverContent>

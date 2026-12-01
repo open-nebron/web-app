@@ -10,6 +10,9 @@ interface MessageGroupProps {
   isGroupChat?: boolean;
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
+  nicknameMap?: Record<string, string>;
+  canPin?: boolean;
+  onPinToggle?: (message: ChatMessage) => void;
   onRetry?: (message: ChatMessage) => void;
   onDelete?: (messageId: string) => Promise<void> | void;
 }
@@ -20,6 +23,9 @@ export function MessageGroup({
   isGroupChat = false,
   canDeleteAny = false,
   hideReadReceipts = false,
+  nicknameMap,
+  canPin = false,
+  onPinToggle,
   onRetry,
   onDelete,
 }: MessageGroupProps) {
@@ -42,6 +48,9 @@ export function MessageGroup({
             showSenderName={showSenderName}
             canDeleteAny={canDeleteAny}
             hideReadReceipts={hideReadReceipts}
+            nicknameMap={nicknameMap}
+            canPin={canPin}
+            onPinToggle={onPinToggle}
             onRetry={onRetry}
             onDelete={onDelete}
           />

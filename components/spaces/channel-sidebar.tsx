@@ -4,11 +4,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  BellOff,
   ChevronDown,
   FolderPlus,
   Hash,
   Loader2,
   LogOut,
+  Pencil,
   Plus,
   Settings,
   SlidersHorizontal,
@@ -23,13 +25,19 @@ import {
   groupChannelsByCategory,
   parsePermissions,
   spacesApi,
+  type MuteDuration,
   type SpaceChannel,
 } from '@/lib/spaces-api';
 import {
   useCreateCategory,
   useCreateChannel,
   useKickMember,
+  useMuteChannel,
+  useMuteSpace,
   useSpaceDetail,
+  useSpaceMutes,
+  useSpaceUnread,
+  useUpdateMyNickname,
 } from '@/hooks/useSpaces';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useProfile } from '@/hooks/use-profile';
@@ -87,8 +95,15 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const createChannelMutation = useCreateChannel(spaceId);
   const createCategoryMutation = useCreateCategory(spaceId);
   const leaveMutation = useKickMember(spaceId);
+  const muteSpaceMutation = useMuteSpace(spaceId);
+  const muteChannelMutation = useMuteChannel(spaceId);
+  const updateNicknameMutation = useUpdateMyNickname(spaceId);
+  const { data: unreadData } = useSpaceUnread(spaceId);
+  const { data: mutesData } = useSpaceMutes(spaceId);
 
   const unreadByChannel = useSpacesStore((s) => s.unreadByChannel);
+  const mentionsByChannel = useSpacesStore((s) => s.mentionsByChannel);
+  const setSpaceUnreadSnapshot = useSpacesStore((s) => s.setSpaceUnreadSnapshot);
   const incrementUnread = useSpacesStore((s) => s.incrementUnread);
   const clearChannelUnread = useSpacesStore((s) => s.clearChannelUnread);
   const activeVoice = useSpacesStore((s) => s.activeVoice);
@@ -97,6 +112,8 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const [inviteOpen, setInviteOpen] = useState(false);
   const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
   const [settingsChannel, setSettingsChannel] = useState<SpaceChannel | null>(null);
+  const [nicknameOpen, setNicknameOpen] = useState(false);
+  const [draftNickname, setDraftNickname] = useState('');
 
   const [createChannelOpen, setCreateChannelOpen] = useState(false);
   const [newChannelName, setNewChannelName] = useState('');
@@ -130,6 +147,58 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     });
   }, [detail?.channels, wsStatus, subscribeChannel]);
 
+  // Hydrate persistent per-channel unread counts from server
+  useEffect(() => {
+    if (!unreadData?.channels) return;
+    setSpaceUnreadSnapshot(
+      spaceId,
+      unreadData.channels.map((c) =>
+        c.channelId === activeChannelId
+          ? { channelId: c.channelId, unreadCount: 0, hasMention: false }
+          : c
+      )
+    );
+  }, [spaceId, activeChannelId, unreadData?.channels, setSpaceUnreadSnapshot]);
+
+  const mutedChannelIds = useMemo(
+    () => new Set((mutesData?.channelMutes || []).map((m) => m.channelId)),
+    [mutesData?.channelMutes]
+  );
+
+  const handleMuteSpace = async (duration: MuteDuration) => {
+    try {
+      await muteSpaceMutation.mutateAsync(duration);
+      toast({ title: duration ? 'Space muted' : 'Space unmuted' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Failed to update mute' });
+    }
+  };
+
+  const handleMuteChannel = async (channelId: string, duration: MuteDuration) => {
+    try {
+      await muteChannelMutation.mutateAsync({ channelId, duration });
+      toast({ title: duration ? 'Channel muted' : 'Channel unmuted' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Failed to update mute' });
+    }
+  };
+
+  const handleSaveNickname = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const cleaned = draftNickname.trim();
+      await updateNicknameMutation.mutateAsync(cleaned.length > 0 ? cleaned : null);
+      setNicknameOpen(false);
+      toast({ title: cleaned.length > 0 ? 'Nickname updated' : 'Nickname reset' });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not update nickname',
+        description: err instanceof Error ? err.message : 'Failed to update nickname',
+      });
+    }
+  };
+
   // Clear unread when navigating to active channel
   useEffect(() => {
     if (spaceId && activeChannelId) {
@@ -137,11 +206,11 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     }
   }, [spaceId, activeChannelId, clearChannelUnread]);
 
-  // Increment unread badge for background channel messages
+  // Increment unread badge for background channel messages (even if muted; toast suppressed)
   useWsEvent('message.new', (payload: WSMessageNewPayload) => {
     const convId = payload?.message?.conversationId;
     if (!convId || !detail?.channels) return;
-    if (payload.message.senderId === profile?.userId) return;
+    if (payload.message.senderId === profile?.userId || payload.message.kind === 'system') return;
     const targetCh = detail.channels.find((c) => c.conversationId === convId);
     if (targetCh && targetCh.id !== activeChannelId) {
       incrementUnread(spaceId, targetCh.id);
@@ -312,6 +381,39 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                   </Link>
                 </DropdownMenuItem>
 
+                <DropdownMenuItem
+                  onClick={() => {
+                    setDraftNickname('');
+                    setNicknameOpen(true);
+                  }}
+                >
+                  <Pencil className="w-4 h-4 mr-2" />
+                  <span>Edit Server Nickname</span>
+                </DropdownMenuItem>
+
+                <DropdownMenuSeparator />
+                {mutesData?.spaceMuted ? (
+                  <DropdownMenuItem onClick={() => handleMuteSpace(null)}>
+                    <BellOff className="w-4 h-4 mr-2" />
+                    <span>Unmute Space</span>
+                  </DropdownMenuItem>
+                ) : (
+                  <>
+                    <DropdownMenuItem onClick={() => handleMuteSpace('hour')}>
+                      <BellOff className="w-4 h-4 mr-2" />
+                      <span>Mute Space (1h)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleMuteSpace('week')}>
+                      <BellOff className="w-4 h-4 mr-2" />
+                      <span>Mute Space (1w)</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleMuteSpace('forever')}>
+                      <BellOff className="w-4 h-4 mr-2" />
+                      <span>Mute Space (Forever)</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+
                 {!isOwner && (
                   <>
                     <DropdownMenuSeparator />
@@ -356,8 +458,11 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                       isActive={ch.id === activeChannelId}
                       canManage={permsCanManageChannels || permsCanManageRoles}
                       unreadCount={unreadByChannel[ch.id] || 0}
+                      mentionCount={mentionsByChannel[ch.id] || 0}
+                      isMuted={mutedChannelIds.has(ch.id)}
                       onSelect={handleSelectChannel}
                       onOpenSettings={setSettingsChannel}
+                      onMuteChannel={handleMuteChannel}
                     />
                   ))}
                 </div>
@@ -371,9 +476,11 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                   activeChannelId={activeChannelId}
                   canManageChannels={permsCanManageChannels}
                   canManageRoles={permsCanManageRoles}
+                  mutedChannelIds={mutedChannelIds}
                   onSelectChannel={handleSelectChannel}
                   onAddChannel={handleOpenCreateChannel}
                   onOpenChannelSettings={setSettingsChannel}
+                  onMuteChannel={handleMuteChannel}
                 />
               ))}
             </>
@@ -567,6 +674,38 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
               </Button>
               <Button type="submit" disabled={createCategoryMutation.isPending}>
                 Create Category
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Self Nickname Modal */}
+      <Dialog open={nicknameOpen} onOpenChange={setNicknameOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Edit Server Nickname</DialogTitle>
+            <DialogDescription>
+              Set a custom display name just for {detail?.space.name || 'this space'}. Leave blank to reset.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveNickname} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="self-nickname-input">Nickname</Label>
+              <Input
+                id="self-nickname-input"
+                value={draftNickname}
+                onChange={(e) => setDraftNickname(e.target.value)}
+                placeholder={profile?.name || profile?.username || 'Nickname'}
+                maxLength={32}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setNicknameOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updateNicknameMutation.isPending}>
+                Save Nickname
               </Button>
             </DialogFooter>
           </form>

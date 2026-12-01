@@ -24,6 +24,7 @@ export function SpaceRail({ activeSpaceId }: SpaceRailProps) {
   const pathname = usePathname();
   const { data: spaces = [] } = useMySpaces();
   const unreadBySpace = useSpacesStore((s) => s.unreadBySpace);
+  const mentionsBySpace = useSpacesStore((s) => s.mentionsBySpace);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
   const isHomeActive =
@@ -117,6 +118,7 @@ export function SpaceRail({ activeSpaceId }: SpaceRailProps) {
               space={space}
               isActive={space.id === activeSpaceId}
               unreadCount={unreadBySpace[space.id] || 0}
+              mentionCount={mentionsBySpace[space.id] || 0}
             />
           ))}
 

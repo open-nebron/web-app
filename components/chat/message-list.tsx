@@ -14,6 +14,9 @@ interface MessageListProps {
   isGroupChat?: boolean;
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
+  nicknameMap?: Record<string, string>;
+  canPin?: boolean;
+  onPinToggle?: (message: ChatMessage) => void;
   isLoadingMore?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
@@ -35,6 +38,9 @@ export function MessageList({
   isGroupChat = false,
   canDeleteAny = false,
   hideReadReceipts = false,
+  nicknameMap,
+  canPin = false,
+  onPinToggle,
   isLoadingMore = false,
   hasMore = false,
   onLoadMore,
@@ -81,9 +87,12 @@ export function MessageList({
       lastDate = msgDate;
     }
 
-    // Check if continuing same group: same sender and within 5 min
+    // Check if continuing same group: same non-system sender and within 5 min
+    const prevKind = currentCluster?.messages[0]?.kind;
     const canGroup =
       currentCluster &&
+      msg.kind !== 'system' &&
+      prevKind !== 'system' &&
       currentCluster.senderId === msg.senderId &&
       Math.abs(
         msgDate.getTime() -
@@ -216,6 +225,9 @@ export function MessageList({
               isGroupChat={isGroupChat}
               canDeleteAny={canDeleteAny}
               hideReadReceipts={hideReadReceipts}
+              nicknameMap={nicknameMap}
+              canPin={canPin}
+              onPinToggle={onPinToggle}
               onRetry={onRetry}
               onDelete={onDelete}
             />

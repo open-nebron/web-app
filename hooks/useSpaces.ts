@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   spacesApi,
   type ChannelPermissionOverride,
+  type MuteDuration,
 } from '@/lib/spaces-api';
 import { useAuthStore } from '@/lib/auth-store';
 
@@ -14,6 +15,8 @@ export const spacesQueryKeys = {
   roles: (spaceId: string) => ['spaces', 'roles', spaceId] as const,
   invites: (spaceId: string) => ['spaces', 'invites', spaceId] as const,
   bans: (spaceId: string) => ['spaces', 'bans', spaceId] as const,
+  mutes: (spaceId: string) => ['spaces', 'mutes', spaceId] as const,
+  unread: (spaceId: string) => ['spaces', 'unread', spaceId] as const,
   channelPermissions: (spaceId: string, chId: string, userId: string) =>
     ['spaces', 'channel-perms', spaceId, chId, userId] as const,
 };
@@ -312,6 +315,67 @@ export function useUnbanMember(spaceId: string) {
     mutationFn: (userId: string) => spacesApi.unbanMember(spaceId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: spacesQueryKeys.bans(spaceId) });
+    },
+  });
+}
+
+export function useSpaceMutes(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: spacesQueryKeys.mutes(spaceId || ''),
+    queryFn: () => spacesApi.getMutes(spaceId!),
+    enabled: Boolean(spaceId),
+    staleTime: 15 * 1000,
+  });
+}
+
+export function useSpaceUnread(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: spacesQueryKeys.unread(spaceId || ''),
+    queryFn: () => spacesApi.getSpaceUnread(spaceId!),
+    enabled: Boolean(spaceId),
+    staleTime: 10 * 1000,
+    refetchInterval: 30 * 1000,
+  });
+}
+
+export function useMuteSpace(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (duration: MuteDuration) => spacesApi.muteSpace(spaceId, duration),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.mutes(spaceId) });
+    },
+  });
+}
+
+export function useMuteChannel(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ channelId, duration }: { channelId: string; duration: MuteDuration }) =>
+      spacesApi.muteChannel(spaceId, channelId, duration),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.mutes(spaceId) });
+    },
+  });
+}
+
+export function useUpdateMyNickname(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (nickname: string | null) => spacesApi.updateMyNickname(spaceId, nickname),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.members(spaceId) });
+    },
+  });
+}
+
+export function useUpdateMemberNickname(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, nickname }: { userId: string; nickname: string | null }) =>
+      spacesApi.updateMemberNickname(spaceId, userId, nickname),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.members(spaceId) });
     },
   });
 }

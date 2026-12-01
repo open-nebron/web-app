@@ -66,6 +66,8 @@ export interface ChatMessage {
   forwardedFrom?: ForwardedFromInfo | null;
   kind?: string | null;
   mentions?: string[];
+  pinnedAt?: string | null;
+  pinnedBy?: string | null;
 }
 
 export interface MentionItem {
@@ -189,6 +191,8 @@ export interface WSMessageNewPayload {
     createdAt: string;
     editedAt: string | null;
     deleted: boolean;
+    kind?: string | null;
+    mentions?: string[];
     forwardedFrom?: ForwardedFromInfo | null;
     replyToId?: string | null;
     replyTo?: MessagePreview | null;

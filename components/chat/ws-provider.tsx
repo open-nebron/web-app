@@ -557,6 +557,31 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const unsubSpaceMention = client.on('space.mention', (data: unknown) => {
+      const raw = data as {
+        payload?: {
+          spaceId?: string;
+          channelId?: string;
+          senderId?: string;
+          messagePreview?: string;
+          muted?: boolean;
+        };
+      };
+      const payload = raw?.payload;
+      if (!payload?.spaceId || !payload?.channelId) return;
+
+      import('@/lib/spaces-store').then(({ useSpacesStore }) => {
+        useSpacesStore.getState().incrementMention(payload.spaceId!, payload.channelId!);
+      });
+
+      if (!payload.muted) {
+        toast({
+          title: 'You were mentioned in a channel',
+          description: payload.messagePreview || undefined,
+        });
+      }
+    });
+
     const handleFollowRequestCreated = (data: unknown) => {
       const raw = data as {
         payload?: {
@@ -673,6 +698,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubUserUnverified();
       unsubHashtagBanned();
       unsubMessageMentioned();
+      unsubSpaceMention();
       unsubFollowRequestNew();
       unsubCoreFollowRequestCreated();
       unsubFollowRequestApproved();

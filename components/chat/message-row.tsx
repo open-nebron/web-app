@@ -19,7 +19,7 @@ import {
 import { toast } from '@/components/ui/use-toast';
 import { useUser } from '@/hooks/use-user';
 import { cn } from '@/lib/utils';
-import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag } from 'lucide-react';
+import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff } from 'lucide-react';
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi } from '@/lib/chat-api';
 import { MessageReactions } from './message-reactions';
@@ -37,8 +37,66 @@ interface MessageRowProps {
   showSenderName?: boolean;
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
+  nicknameMap?: Record<string, string>;
+  canPin?: boolean;
+  onPinToggle?: (message: ChatMessage) => void;
   onRetry?: (message: ChatMessage) => void;
   onDelete?: (messageId: string) => Promise<void> | void;
+}
+
+function renderSystemMessageContent(body: string): React.ReactNode {
+  try {
+    const parsed = JSON.parse(body) as {
+      type?: string;
+      data?: Record<string, string | undefined>;
+    };
+    const d = parsed?.data || {};
+    switch (parsed?.type) {
+      case 'member_joined':
+        return (
+          <>
+            <strong className="font-semibold text-foreground">{d.name || 'Member'}</strong> joined the space
+          </>
+        );
+      case 'member_left':
+        return (
+          <>
+            <strong className="font-semibold text-foreground">{d.name || 'Member'}</strong> left the space
+          </>
+        );
+      case 'member_kicked':
+        return (
+          <>
+            <strong className="font-semibold text-foreground">{d.name || 'Member'}</strong> was kicked by{' '}
+            <strong className="font-semibold text-foreground">{d.adminName || 'an admin'}</strong>
+          </>
+        );
+      case 'role_changed':
+        return (
+          <>
+            <strong className="font-semibold text-foreground">{d.name || 'Member'}</strong> got the{' '}
+            <strong className="font-semibold text-foreground">{d.roleName || 'role'}</strong> role
+          </>
+        );
+      case 'channel_created':
+        return (
+          <>
+            <strong className="font-semibold text-foreground">{d.adminName || 'Admin'}</strong> created channel{' '}
+            <strong className="font-semibold text-foreground">#{d.name || 'channel'}</strong>
+          </>
+        );
+      case 'pin_added':
+        return (
+          <>
+            <strong className="font-semibold text-foreground">{d.adminName || 'Moderator'}</strong> pinned a message
+          </>
+        );
+      default:
+        return body;
+    }
+  } catch {
+    return body;
+  }
 }
 
 export function MessageRow({
@@ -48,10 +106,14 @@ export function MessageRow({
   showSenderName = false,
   canDeleteAny = false,
   hideReadReceipts = false,
+  nicknameMap,
+  canPin = false,
+  onPinToggle,
   onRetry,
   onDelete,
 }: MessageRowProps) {
-  const { data: sender } = useUser(!isSelf ? message.senderId : undefined);
+  const isSystem = message.kind === 'system';
+  const { data: sender } = useUser(!isSelf && !isSystem && message.senderId ? message.senderId : undefined);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showForwardDialog, setShowForwardDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
@@ -62,13 +124,32 @@ export function MessageRow({
   const isStarred = Boolean(message.id && starredMessageIds.has(message.id));
   const mentionsMe = Boolean(currentUserId && message.mentions?.includes(currentUserId));
 
-  const { data: replySender } = useUser(message.replyTo?.senderId);
-  const { data: forwardSender } = useUser(message.forwardedFrom?.senderId);
+  const { data: replySender } = useUser(!isSystem ? message.replyTo?.senderId : undefined);
+  const { data: forwardSender } = useUser(!isSystem ? message.forwardedFrom?.senderId : undefined);
   const replySenderName = replySender?.name || replySender?.username || 'User';
   const forwardSenderName = forwardSender?.name || forwardSender?.username || message.forwardedFrom?.senderId?.substring(0, 8) || 'user';
 
   const time = message.createdAt ? format(new Date(message.createdAt), 'h:mm a') : '';
-  const senderName = sender?.name || sender?.username || 'User';
+  const senderName =
+    (message.senderId && nicknameMap?.[message.senderId]) ||
+    sender?.name ||
+    sender?.username ||
+    'User';
+
+  if (isSystem) {
+    return (
+      <div
+        id={message.id ? `message-${message.id}` : undefined}
+        data-testid="system-message-row"
+        className="flex items-center justify-center gap-2 py-1.5 px-4 text-xs text-muted-foreground"
+      >
+        <span className="h-px flex-1 max-w-12 bg-border/60" />
+        <span className="text-center">{renderSystemMessageContent(message.body)}</span>
+        <span className="text-[10px] opacity-60">{time}</span>
+        <span className="h-px flex-1 max-w-12 bg-border/60" />
+      </div>
+    );
+  }
 
   const handleJumpToMessage = (targetId?: string) => {
     if (!targetId) return;
@@ -253,6 +334,30 @@ export function MessageRow({
               <Star className={cn('w-3.5 h-3.5', isStarred && 'fill-amber-400')} />
             </Button>
 
+            {/* Pin / Unpin (channels with MANAGE_MESSAGES) */}
+            {canPin && onPinToggle && message.kind !== 'call_invite' && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  'h-7 w-7 rounded-full',
+                  message.pinnedAt
+                    ? 'text-primary hover:text-primary/80'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+                onClick={() => onPinToggle(message)}
+                aria-label={message.pinnedAt ? 'Unpin message' : 'Pin message'}
+                title={message.pinnedAt ? 'Unpin message' : 'Pin message'}
+              >
+                {message.pinnedAt ? (
+                  <PinOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Pin className="w-3.5 h-3.5" />
+                )}
+              </Button>
+            )}
+
             {/* Report (peer messages only) */}
             {!isSelf && (
               <Button
@@ -385,7 +490,12 @@ export function MessageRow({
               )}
 
               {message.body ? (
-                <MentionText body={message.body} mentions={message.mentions} isSelf={isSelf} />
+                <MentionText
+                  body={message.body}
+                  mentions={message.mentions}
+                  isSelf={isSelf}
+                  nicknameMap={nicknameMap}
+                />
               ) : message.forwardedFrom ? (
                 <span className="italic text-xs opacity-70">(Forwarded message)</span>
               ) : null}

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
-import type { SpaceCategory, SpaceChannel } from '@/lib/spaces-api';
+import type { MuteDuration, SpaceCategory, SpaceChannel } from '@/lib/spaces-api';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { ChannelItem } from './channel-item';
 
@@ -12,9 +12,11 @@ interface CategoryGroupProps {
   activeChannelId?: string;
   canManageChannels: boolean;
   canManageRoles: boolean;
+  mutedChannelIds?: Set<string>;
   onSelectChannel: (channel: SpaceChannel) => void;
   onAddChannel: (categoryId: string) => void;
   onOpenChannelSettings: (channel: SpaceChannel) => void;
+  onMuteChannel?: (channelId: string, duration: MuteDuration) => void;
 }
 
 export function CategoryGroup({
@@ -23,13 +25,16 @@ export function CategoryGroup({
   activeChannelId,
   canManageChannels,
   canManageRoles,
+  mutedChannelIds,
   onSelectChannel,
   onAddChannel,
   onOpenChannelSettings,
+  onMuteChannel,
 }: CategoryGroupProps) {
   const isCollapsed = useSpacesStore((s) => Boolean(s.collapsedCategories[category.id]));
   const toggleCategoryCollapsed = useSpacesStore((s) => s.toggleCategoryCollapsed);
   const unreadByChannel = useSpacesStore((s) => s.unreadByChannel);
+  const mentionsByChannel = useSpacesStore((s) => s.mentionsByChannel);
 
   return (
     <div className="space-y-0.5">
@@ -68,8 +73,11 @@ export function CategoryGroup({
               isActive={ch.id === activeChannelId}
               canManage={canManageChannels || canManageRoles}
               unreadCount={unreadByChannel[ch.id] || 0}
+              mentionCount={mentionsByChannel[ch.id] || 0}
+              isMuted={mutedChannelIds?.has(ch.id) || false}
               onSelect={onSelectChannel}
               onOpenSettings={onOpenChannelSettings}
+              onMuteChannel={onMuteChannel}
             />
           ))}
         </div>

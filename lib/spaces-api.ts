@@ -6,6 +6,7 @@ import {
   canCreateInvites,
   canManageChannels,
   canManageMessages,
+  canManageNicknames,
   canManageRoles,
   canManageSpace,
   canSend,
@@ -35,6 +36,7 @@ export {
   canCreateInvites,
   canManageChannels,
   canManageMessages,
+  canManageNicknames,
   canManageRoles,
   canManageSpace,
   canSend,
@@ -101,14 +103,49 @@ export interface SpaceRole {
   createdAt: string;
 }
 
+export interface MemberRoleSummary {
+  id: string;
+  name: string;
+  color: string | null;
+  position: number;
+}
+
 export interface SpaceMember {
   userId: string;
   spaceId: string;
-  roles: string[];
+  username?: string | null;
+  name?: string | null;
+  avatarUrl?: string | null;
+  verified?: boolean;
+  isPrivate?: boolean;
+  roles: MemberRoleSummary[] | string[];
+  roleIds?: string[];
+  topRole?: MemberRoleSummary | null;
+  online?: boolean;
   nickname: string | null;
   joinedAt: string;
   timeoutUntil: string | null;
   isOwner: boolean;
+}
+
+export type MuteDuration = 'hour' | '8hours' | 'week' | 'forever' | null;
+
+export interface SpaceMutesResponse {
+  spaceMutedUntil: string | null;
+  spaceMuted: boolean;
+  channelMutes: Array<{ channelId: string; mutedUntil: string | null }>;
+}
+
+export interface SpaceUnreadResponse {
+  channels: Array<{
+    channelId: string;
+    conversationId: string;
+    unreadCount: number;
+    hasMention: boolean;
+    lastMessageAt: string | null;
+  }>;
+  spaceUnreadCount: number;
+  spaceHasMention: boolean;
 }
 
 export interface SpaceInvite {
@@ -149,8 +186,15 @@ export interface SpaceDetailResponse {
 }
 
 export interface SpaceMembersResponse {
+  data?: SpaceMember[];
   members: SpaceMember[];
+  hasMore?: boolean;
   nextCursor: string | null;
+}
+
+export function getMemberRoleIds(member: SpaceMember): string[] {
+  if (Array.isArray(member.roleIds)) return member.roleIds;
+  return (member.roles || []).map((r) => (typeof r === 'string' ? r : r.id));
 }
 
 export interface SpacePermissionsResponse {
@@ -240,6 +284,12 @@ export const PERMISSION_GROUPS: PermissionGroupMeta[] = [
         bit: PermissionBits.BAN_MEMBERS,
         label: 'Ban Members',
         description: 'Allows permanently banning lower-ranked members and viewing ban list.',
+      },
+      {
+        key: 'MANAGE_NICKNAMES',
+        bit: PermissionBits.MANAGE_NICKNAMES,
+        label: 'Manage Nicknames',
+        description: 'Allows changing server nicknames of other members.',
       },
     ],
   },
@@ -697,5 +747,48 @@ export const spacesApi = {
     return apiFetch<SpacePermissionsResponse>(
       `/api/spaces/spaces/${spaceId}/channels/${chId}/permissions/${encodeURIComponent(userId)}`
     );
+  },
+
+  async muteSpace(spaceId: string, duration: MuteDuration): Promise<void> {
+    await apiFetch(`/api/spaces/spaces/${spaceId}/mutes/space`, {
+      method: 'POST',
+      body: JSON.stringify({ duration }),
+    });
+  },
+
+  async muteChannel(spaceId: string, chId: string, duration: MuteDuration): Promise<void> {
+    await apiFetch(`/api/spaces/spaces/${spaceId}/channels/${chId}/mutes`, {
+      method: 'POST',
+      body: JSON.stringify({ duration }),
+    });
+  },
+
+  async getMutes(spaceId: string): Promise<SpaceMutesResponse> {
+    return apiFetch<SpaceMutesResponse>(`/api/spaces/spaces/${spaceId}/mutes`);
+  },
+
+  async updateMyNickname(spaceId: string, nickname: string | null): Promise<void> {
+    await apiFetch(`/api/spaces/spaces/${spaceId}/members/me`, {
+      method: 'PATCH',
+      body: JSON.stringify({ nickname }),
+    });
+  },
+
+  async updateMemberNickname(
+    spaceId: string,
+    userId: string,
+    nickname: string | null
+  ): Promise<void> {
+    await apiFetch(
+      `/api/spaces/spaces/${spaceId}/members/${encodeURIComponent(userId)}/nickname`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ nickname }),
+      }
+    );
+  },
+
+  async getSpaceUnread(spaceId: string): Promise<SpaceUnreadResponse> {
+    return apiFetch<SpaceUnreadResponse>(`/api/spaces/spaces/${spaceId}/unread`);
   },
 };

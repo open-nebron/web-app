@@ -439,4 +439,43 @@ export const chatApi = {
       `/api/chat/users/me/mentions${qs ? `?${qs}` : ''}`
     );
   },
+
+  async pinMessage(conversationId: string, messageId: string): Promise<void> {
+    await apiFetch(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/pin`,
+      { method: 'POST' }
+    );
+  },
+
+  async unpinMessage(conversationId: string, messageId: string): Promise<void> {
+    await apiFetch(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/pin`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async listPinnedMessages(
+    conversationId: string,
+    params: { limit?: number; before?: string } = {}
+  ): Promise<{
+    data: import('./chat-types').ChatMessage[];
+    hasMore: boolean;
+    nextCursor?: string | null;
+  }> {
+    const qs = new URLSearchParams();
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.before) qs.set('before', params.before);
+    const q = qs.toString();
+    return apiFetch<{
+      data: import('./chat-types').ChatMessage[];
+      hasMore: boolean;
+      nextCursor?: string | null;
+    }>(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/pinned${q ? `?${q}` : ''}`
+    );
+  },
 };

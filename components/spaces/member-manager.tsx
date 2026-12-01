@@ -13,6 +13,7 @@ import {
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import {
   getHighestRolePosition,
+  getMemberRoleIds,
   getTopRoleColor,
   type SpaceMember,
   type SpaceRole,
@@ -72,22 +73,25 @@ function MemberRow({
   onOpenBan: (member: SpaceMember, displayName: string) => void;
 }) {
   const { data: user } = useUser(member.userId);
-  const displayName = user?.name || user?.username || member.userId.slice(0, 8);
-  const username = user?.username || member.userId.slice(0, 8);
+  const baseName = member.name || user?.name || member.username || user?.username || member.userId.slice(0, 8);
+  const displayName = member.nickname || baseName;
+  const username = member.username || user?.username || member.userId.slice(0, 8);
 
   if (searchQuery.trim()) {
     const q = searchQuery.toLowerCase();
     const match =
       displayName.toLowerCase().includes(q) ||
+      baseName.toLowerCase().includes(q) ||
       username.toLowerCase().includes(q) ||
       member.userId.toLowerCase().includes(q);
     if (!match) return null;
   }
 
+  const memberRoleIds = getMemberRoleIds(member);
   const customRoles = roles.filter((r) => !r.isDefault);
-  const memberRoleObjs = customRoles.filter((r) => member.roles.includes(r.id));
-  const topColor = getTopRoleColor(roles, member.roles);
-  const targetHighestPos = getHighestRolePosition(roles, member.roles);
+  const memberRoleObjs = customRoles.filter((r) => memberRoleIds.includes(r.id));
+  const topColor = member.topRole?.color || getTopRoleColor(roles, memberRoleIds);
+  const targetHighestPos = getHighestRolePosition(roles, memberRoleIds);
   const canActOnTarget =
     member.userId !== currentUserId &&
     !member.isOwner &&
@@ -160,7 +164,7 @@ function MemberRow({
                 Toggle Roles
               </p>
               {customRoles.map((role) => {
-                const assigned = member.roles.includes(role.id);
+                const assigned = memberRoleIds.includes(role.id);
                 const hierarchyAllowed = isCurrentOwner || role.position < actorHighestPos;
                 return (
                   <button
@@ -168,7 +172,7 @@ function MemberRow({
                     type="button"
                     data-testid={`role-option-${role.name}`}
                     disabled={!hierarchyAllowed}
-                    onClick={() => onToggleRole(member.userId, role.id, member.roles)}
+                    onClick={() => onToggleRole(member.userId, role.id, memberRoleIds)}
                     className="w-full flex items-center justify-between px-2 py-1.5 rounded text-xs hover:bg-accent disabled:opacity-40"
                   >
                     <span className="flex items-center gap-2 truncate">
@@ -251,7 +255,7 @@ export function MemberManager({
     [members, profile?.userId]
   );
   const actorHighestPos = actorMember
-    ? getHighestRolePosition(roles, actorMember.roles)
+    ? getHighestRolePosition(roles, getMemberRoleIds(actorMember))
     : 0;
 
   const handleToggleRole = async (
