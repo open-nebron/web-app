@@ -3,11 +3,12 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useFollow } from '@/hooks/useFollow';
 import { useProfile } from '@/hooks/use-profile';
 import type { FollowSourceType } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { UserPlus, UserCheck, UserX } from 'lucide-react';
+import { UserPlus, UserCheck, UserX, Clock } from 'lucide-react';
 
 interface FollowButtonProps {
   userId: string;
@@ -30,13 +31,16 @@ export function FollowButton({
 }: FollowButtonProps) {
   const { data: myProfile } = useProfile();
   const [isHovered, setIsHovered] = useState(false);
+  const [confirmWithdrawOpen, setConfirmWithdrawOpen] = useState(false);
 
-  const { isFollowing, followerCount, isLoading, toggleFollow } = useFollow(
-    userId,
-    initialIsFollowing,
-    initialFollowerCount,
-    followSource
-  );
+  const {
+    isFollowing,
+    hasPendingRequest,
+    followerCount,
+    isLoading,
+    toggleFollow,
+    withdrawRequest,
+  } = useFollow(userId, initialIsFollowing, initialFollowerCount, followSource);
 
   React.useEffect(() => {
     if (onFollowChange) {
@@ -44,7 +48,6 @@ export function FollowButton({
     }
   }, [isFollowing, followerCount, onFollowChange]);
 
-  // Don't show follow button for oneself
   if (myProfile?.userId && myProfile.userId === userId) {
     return null;
   }
@@ -54,6 +57,54 @@ export function FollowButton({
     e.preventDefault();
     toggleFollow();
   };
+
+  if (hasPendingRequest) {
+    return (
+      <Popover open={confirmWithdrawOpen} onOpenChange={setConfirmWithdrawOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="secondary"
+            size={size}
+            disabled={isLoading}
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+            className={cn('min-w-[105px]', className)}
+          >
+            <Clock className="w-4 h-4 mr-1.5" />
+            {isHovered ? 'Withdraw' : 'Requested'}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-56 p-3" onClick={(e) => e.stopPropagation()}>
+          <p className="text-xs font-medium mb-2">Cancel follow request?</p>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmWithdrawOpen(false)}
+            >
+              Keep
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={isLoading}
+              onClick={() => {
+                setConfirmWithdrawOpen(false);
+                withdrawRequest();
+              }}
+            >
+              Cancel request
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    );
+  }
 
   if (isFollowing) {
     return (

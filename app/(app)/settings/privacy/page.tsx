@@ -12,7 +12,8 @@ import { chatApi } from '@/lib/chat-api';
 import { coreApi } from '@/lib/api';
 import type { PrivacyVisibility, UserPrivacy } from '@/lib/types';
 import { toast } from '@/components/ui/use-toast';
-import { UserX, ChevronRight, Check, Eye, Clock, CheckCheck, Loader2 } from 'lucide-react';
+import { UserX, ChevronRight, Check, Eye, Clock, CheckCheck, Loader2, Lock } from 'lucide-react';
+import { useProfile } from '@/hooks/use-profile';
 import { cn } from '@/lib/utils';
 
 const VISIBILITY_OPTIONS: { value: PrivacyVisibility; title: string; description: string }[] = [
@@ -35,6 +36,25 @@ const VISIBILITY_OPTIONS: { value: PrivacyVisibility; title: string; description
 
 export default function PrivacySettingsPage() {
   const queryClient = useQueryClient();
+  const { data: myProfile } = useProfile();
+
+  const togglePrivateMutation = useMutation({
+    mutationFn: (nextPrivate: boolean) => coreApi.updateProfile({ isPrivate: nextPrivate }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['profile'], updated);
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      toast({
+        title: updated.isPrivate ? 'Account is now private' : 'Account is now public',
+      });
+    },
+    onError: (err: unknown) => {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to update account privacy',
+        description: err instanceof Error ? err.message : 'Could not update setting',
+      });
+    },
+  });
 
   const { data: blockedData } = useQuery({
     queryKey: ['blocked-users'],
@@ -141,6 +161,31 @@ export default function PrivacySettingsPage() {
       </Card>
 
       {/* Online Status Visibility */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Lock className="w-4 h-4 text-primary" /> Private Account
+              </CardTitle>
+              <CardDescription className="text-xs mt-1">
+                When your account is private, only people you approve can follow you and see your posts, reels, and stories.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant={myProfile?.isPrivate ? 'default' : 'outline'}
+              size="sm"
+              disabled={togglePrivateMutation.isPending}
+              onClick={() => togglePrivateMutation.mutate(!myProfile?.isPrivate)}
+            >
+              {togglePrivateMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+              {myProfile?.isPrivate ? 'Private' : 'Public'}
+            </Button>
+          </div>
+        </CardHeader>
+      </Card>
+
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">

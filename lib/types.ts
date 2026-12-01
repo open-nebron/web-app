@@ -50,6 +50,7 @@ export interface UserProfile {
   verified?: boolean;
   verifiedAt?: string | null;
   verificationCategory?: string | null;
+  isPrivate?: boolean;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -628,6 +629,41 @@ export interface SocialSearchResponse<T = Post | ReelItem> {
   query: string;
   type: SocialSearchType;
   items: T[];
+}
+
+export interface FollowActionResponse {
+  status: 'following' | 'requested';
+  requestId?: string;
+}
+
+export interface FollowStatusResponse {
+  isFollowing: boolean;
+  isPrivate: boolean;
+  hasPendingRequest: boolean;
+  pendingRequestId: string | null;
+  isFollowedByThem: boolean;
+}
+
+export interface FollowRequestUserSummary {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  verified: boolean;
+  followerCount: number;
+  isPrivate: boolean;
+}
+
+export interface IncomingFollowRequestItem {
+  id: string;
+  requester: FollowRequestUserSummary;
+  createdAt: string;
+}
+
+export interface OutgoingFollowRequestItem {
+  id: string;
+  target: FollowRequestUserSummary;
+  createdAt: string;
 }
 
 export interface DepthMetricCount {

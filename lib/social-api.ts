@@ -3,8 +3,12 @@ import { normalizeStorageUrl } from './utils';
 import type {
   Comment,
   CommentReactionSummary,
+  FollowActionResponse,
   FollowSourceType,
+  FollowStatusResponse,
   HashtagPostsResponse,
+  IncomingFollowRequestItem,
+  OutgoingFollowRequestItem,
   Post,
   PostImageConfirmResponse,
   PostImageUploadUrlResponse,
@@ -16,15 +20,65 @@ import type {
 } from './types';
 
 export const socialApi = {
-  async follow(userId: string, source?: FollowSourceType): Promise<void> {
-    return apiFetch<void>(`/api/core/users/${userId}/follow`, {
+  async follow(userId: string, source?: FollowSourceType): Promise<FollowActionResponse> {
+    const res = await apiFetch<FollowActionResponse | void>(`/api/core/users/${userId}/follow`, {
       method: 'POST',
       headers: source ? { 'X-Follow-Source': source } : undefined,
     });
+    if (res && typeof res === 'object' && 'status' in res) {
+      return res;
+    }
+    return { status: 'following' };
   },
 
   async unfollow(userId: string): Promise<void> {
     return apiFetch<void>(`/api/core/users/${userId}/follow`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getFollowStatus(userId: string): Promise<FollowStatusResponse> {
+    return apiFetch<FollowStatusResponse>(`/api/core/users/${userId}/follow-status`);
+  },
+
+  async listIncomingRequests(
+    params: { limit?: number; before?: string } = {}
+  ): Promise<{ data: IncomingFollowRequestItem[]; hasMore: boolean }> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiFetch<{ data: IncomingFollowRequestItem[]; hasMore: boolean }>(
+      `/api/core/users/me/follow-requests${q}`
+    );
+  },
+
+  async listOutgoingRequests(
+    params: { limit?: number; before?: string } = {}
+  ): Promise<{ data: OutgoingFollowRequestItem[]; hasMore: boolean }> {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.before) sp.set('before', params.before);
+    const q = sp.toString() ? `?${sp.toString()}` : '';
+    return apiFetch<{ data: OutgoingFollowRequestItem[]; hasMore: boolean }>(
+      `/api/core/users/me/follow-requests/sent${q}`
+    );
+  },
+
+  async approveFollowRequest(requestId: string): Promise<void> {
+    return apiFetch<void>(`/api/core/users/me/follow-requests/${requestId}/approve`, {
+      method: 'POST',
+    });
+  },
+
+  async cancelFollowRequest(requestId: string): Promise<void> {
+    return apiFetch<void>(`/api/core/users/me/follow-requests/${requestId}/cancel`, {
+      method: 'POST',
+    });
+  },
+
+  async withdrawFollowRequest(requestId: string): Promise<void> {
+    return apiFetch<void>(`/api/core/users/me/follow-requests/${requestId}`, {
       method: 'DELETE',
     });
   },
