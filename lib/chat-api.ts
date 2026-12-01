@@ -1,4 +1,5 @@
-import { apiFetch } from '@/lib/api';
+import { apiFetch, ApiError } from '@/lib/api';
+import { toast } from '@/components/ui/use-toast';
 import type {
   Conversation,
   ChatMessage,
@@ -65,7 +66,7 @@ export const chatApi = {
     requestState?: 'active' | 'pending' | 'rejected' | null;
     request_state?: 'active' | 'pending' | 'rejected' | null;
   }> {
-    const raw = await apiFetch<
+    let raw:
       | {
           conversationId?: string;
           id?: string;
@@ -79,11 +80,26 @@ export const chatApi = {
             requestState?: 'active' | 'pending' | 'rejected' | null;
             request_state?: 'active' | 'pending' | 'rejected' | null;
           };
-        }
-    >('/api/chat/conversations', {
-      method: 'POST',
-      body: JSON.stringify({ peerUserId }),
-    });
+        };
+    try {
+      raw = await apiFetch('/api/chat/conversations', {
+        method: 'POST',
+        body: JSON.stringify({ peerUserId }),
+      });
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 403 &&
+        (err.data as { error?: { code?: string } } | undefined)?.error?.code === 'dm_not_allowed'
+      ) {
+        toast({
+          variant: 'destructive',
+          title: 'Cannot start conversation',
+          description: 'This user only accepts messages from people they follow',
+        });
+      }
+      throw err;
+    }
     const payload = unwrapResponseData(raw);
     const requestState = payload.requestState ?? payload.request_state ?? null;
     return {
