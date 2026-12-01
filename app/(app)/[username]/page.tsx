@@ -13,6 +13,8 @@ import {
   Volume2,
   Flag,
   Loader2,
+  Lock,
+  Clock,
 } from 'lucide-react';
 import { usePublicProfile, useProfile } from '@/hooks/use-profile';
 import { useUserPosts, useMyLikedPosts } from '@/hooks/usePosts';
@@ -20,6 +22,10 @@ import { useAuthStore } from '@/lib/auth-store';
 import { AppHeader } from '@/components/layout/app-header';
 import { ProfileHeader } from '@/components/profile/profile-header';
 import { FollowButton } from '@/components/social/FollowButton';
+import { PrivateAccountLock } from '@/components/social/private-account-lock';
+import { VerifiedBadge } from '@/components/social/verified-badge';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { ApiError } from '@/lib/api';
 import { PostList } from '@/components/social/PostList';
 import { ReelGrid } from '@/components/reels/reel-grid';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -151,16 +157,27 @@ export default function PublicProfilePage() {
     },
   });
 
+  const [dmNotAllowed, setDmNotAllowed] = React.useState(false);
+
   const handleStartChat = async () => {
     if (!profile) return;
     try {
       setIsStartingChat(true);
+      setDmNotAllowed(false);
       const res = await chatApi.createDirect(profile.userId);
       if (!res.conversationId) {
         throw new Error('Could not resolve conversation ID');
       }
       router.push(`/chat/${res.conversationId}`);
     } catch (err: any) {
+      if (
+        err instanceof ApiError &&
+        err.status === 403 &&
+        (err.data as { error?: { code?: string } } | undefined)?.error?.code === 'dm_not_allowed'
+      ) {
+        setDmNotAllowed(true);
+        return;
+      }
       toast({
         variant: 'destructive',
         title: 'Could not open chat',
@@ -217,12 +234,100 @@ export default function PublicProfilePage() {
     );
   }
 
+  const isLockedPrivate = Boolean(
+    profile.isPrivate && !isSelf && !profile.isFollowedByViewer
+  );
+
+  if (isLockedPrivate) {
+    const display = profile.name || profile.username;
+    return (
+      <div>
+        <AppHeader title={`@${profile.username}`} />
+        <div className="h-44 w-full bg-gradient-to-r from-primary/15 via-muted to-primary/10 border-b" />
+        <div className="max-w-4xl mx-auto px-6 pb-10">
+          <div className="-mt-14 mb-4 flex items-end justify-between gap-4">
+            <Avatar className="h-28 w-28 border-4 border-background shadow-md">
+              <AvatarImage src={profile.avatarUrl || undefined} alt={profile.username} />
+              <AvatarFallback className="text-2xl font-bold">
+                {display.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex items-center gap-2 pb-1">
+              <FollowButton
+                userId={profile.userId}
+                initialIsFollowing={false}
+                initialFollowerCount={profile.followerCount}
+                followSource="profile"
+                size="sm"
+              />
+              <Button
+                onClick={handleStartChat}
+                disabled={isStartingChat || isBlocked}
+                size="sm"
+                variant="outline"
+                className="gap-2"
+              >
+                <MessageSquare className="h-4 w-4" />
+                {isStartingChat ? 'Opening...' : 'Send Message'}
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 mb-5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-2xl font-bold tracking-tight">{display}</h1>
+              <VerifiedBadge verified={profile.verified} category={profile.verificationCategory} />
+              <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-medium">
+                <Lock className="w-3 h-3" /> Private
+              </span>
+              {profile.hasPendingRequest && (
+                <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
+                  <Clock className="w-3 h-3" /> Request pending
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">@{profile.username}</p>
+            <div className="flex items-center gap-4 text-sm pt-1">
+              <span>
+                <strong className="font-semibold">{profile.followerCount ?? 0}</strong>{' '}
+                <span className="text-muted-foreground">followers</span>
+              </span>
+              <span>
+                <strong className="font-semibold">{profile.followingCount ?? 0}</strong>{' '}
+                <span className="text-muted-foreground">following</span>
+              </span>
+            </div>
+          </div>
+
+          {dmNotAllowed && (
+            <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-foreground">
+              You need to be followed by {display} to message them.
+            </div>
+          )}
+
+          <PrivateAccountLock />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <AppHeader title={`@${profile.username}`} />
-      <ProfileHeader profile={profile} isOwnProfile={false} />
+      <ProfileHeader profile={profile} isOwnProfile={isSelf} />
 
       <div id="profile-posts" className="max-w-4xl mx-auto px-6 py-6 space-y-6">
+        {isSelf && profile.isPrivate && (
+          <div className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground font-medium">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Private account</span>
+          </div>
+        )}
+        {dmNotAllowed && (
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-foreground">
+            You need to be followed by {profile.name || profile.username} to message them.
+          </div>
+        )}
         {/* Actions bar for other users */}
         {!isSelf && (
           <div className="flex flex-wrap items-center gap-2.5">

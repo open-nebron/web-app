@@ -15,9 +15,11 @@ import {
   KeyRound,
   CalendarClock,
   Hash,
+  UserPlus,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
+import { socialApi } from '@/lib/social-api';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
@@ -40,6 +42,13 @@ export function SettingsSidebar() {
 
   const blockedCount = blockedData?.blocked?.length ?? 0;
 
+  const { data: incomingReqData } = useQuery({
+    queryKey: ['incoming-follow-requests'],
+    queryFn: () => socialApi.listIncomingRequests({ limit: 30 }),
+    staleTime: 30 * 1000,
+  });
+  const pendingRequestsCount = incomingReqData?.data?.length ?? 0;
+
   const navItems: SettingsNavItem[] = [
     {
       href: '/settings/profile',
@@ -60,6 +69,16 @@ export function SettingsSidebar() {
       href: '/settings/privacy',
       label: 'Privacy',
       icon: Shield,
+    },
+    {
+      href: '/settings/follow-requests',
+      label: 'Follow requests',
+      icon: UserPlus,
+      badge: pendingRequestsCount > 0 ? (
+        <Badge variant="default" className="text-[10px] px-1.5 py-0 h-4 min-w-4 flex items-center justify-center font-semibold">
+          {pendingRequestsCount}
+        </Badge>
+      ) : null,
     },
     {
       href: '/settings/verification',

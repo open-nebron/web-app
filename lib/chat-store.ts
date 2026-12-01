@@ -21,6 +21,7 @@ export interface ChatState {
   starredMessageIds: Set<string>;
   replyingTo: import('./chat-types').ChatMessage | null;
   unreadMentionsCount: number;
+  pendingFollowRequestsCount: number;
 
   addTyping: (conversationId: string, userId: string) => void;
   clearTyping: (conversationId: string, userId: string) => void;
@@ -41,6 +42,9 @@ export interface ChatState {
   setStarredMessageIds: (ids: string[]) => void;
   setUnreadMentionsCount: (count: number) => void;
   incrementUnreadMentions: () => void;
+  setPendingFollowRequestsCount: (count: number) => void;
+  incrementPendingFollowRequests: () => void;
+  decrementPendingFollowRequests: () => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -54,6 +58,7 @@ export const useChatStore = create<ChatState>((set) => ({
   starredMessageIds: new Set<string>(),
   replyingTo: null,
   unreadMentionsCount: 0,
+  pendingFollowRequestsCount: 0,
 
   addTyping: (conversationId, userId) =>
     set((state) => {
@@ -191,6 +196,17 @@ export const useChatStore = create<ChatState>((set) => ({
 
   incrementUnreadMentions: () =>
     set((state) => ({ unreadMentionsCount: state.unreadMentionsCount + 1 })),
+
+  setPendingFollowRequestsCount: (count) =>
+    set({ pendingFollowRequestsCount: Math.max(0, count) }),
+
+  incrementPendingFollowRequests: () =>
+    set((state) => ({ pendingFollowRequestsCount: state.pendingFollowRequestsCount + 1 })),
+
+  decrementPendingFollowRequests: () =>
+    set((state) => ({
+      pendingFollowRequestsCount: Math.max(0, state.pendingFollowRequestsCount - 1),
+    })),
 }));
 
 // Auto-expiry interval for typing status (runs once in browser environment)

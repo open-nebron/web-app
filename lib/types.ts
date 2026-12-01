@@ -51,6 +51,8 @@ export interface UserProfile {
   verifiedAt?: string | null;
   verificationCategory?: string | null;
   isPrivate?: boolean;
+  hasPendingRequest?: boolean;
+  pendingRequestId?: string | null;
   createdAt: string;
   updatedAt: string | null;
 }

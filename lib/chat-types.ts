@@ -118,6 +118,10 @@ export interface PublicUser {
   avatarUrl: string | null;
   verified?: boolean;
   verificationCategory?: string | null;
+  isPrivate?: boolean;
+  isFollowingTarget?: boolean;
+  hasPendingRequest?: boolean;
+  pendingRequestId?: string | null;
   bannerUrl?: string | null;
   bio?: string | null;
   about?: string | null;

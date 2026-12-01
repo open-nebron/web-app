@@ -14,6 +14,14 @@ import type { PrivacyVisibility, UserPrivacy } from '@/lib/types';
 import { toast } from '@/components/ui/use-toast';
 import { UserX, ChevronRight, Check, Eye, Clock, CheckCheck, Loader2, Lock } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
 const VISIBILITY_OPTIONS: { value: PrivacyVisibility; title: string; description: string }[] = [
@@ -37,12 +45,15 @@ const VISIBILITY_OPTIONS: { value: PrivacyVisibility; title: string; description
 export default function PrivacySettingsPage() {
   const queryClient = useQueryClient();
   const { data: myProfile } = useProfile();
+  const [confirmTargetPrivate, setConfirmTargetPrivate] = React.useState<boolean | null>(null);
 
   const togglePrivateMutation = useMutation({
     mutationFn: (nextPrivate: boolean) => coreApi.updateProfile({ isPrivate: nextPrivate }),
     onSuccess: (updated) => {
       queryClient.setQueryData(['profile'], updated);
       queryClient.invalidateQueries({ queryKey: ['profile'] });
+      queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
+      setConfirmTargetPrivate(null);
       toast({
         title: updated.isPrivate ? 'Account is now private' : 'Account is now public',
       });
@@ -177,7 +188,7 @@ export default function PrivacySettingsPage() {
               variant={myProfile?.isPrivate ? 'default' : 'outline'}
               size="sm"
               disabled={togglePrivateMutation.isPending}
-              onClick={() => togglePrivateMutation.mutate(!myProfile?.isPrivate)}
+              onClick={() => setConfirmTargetPrivate(!myProfile?.isPrivate)}
             >
               {togglePrivateMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
               {myProfile?.isPrivate ? 'Private' : 'Public'}
@@ -185,6 +196,48 @@ export default function PrivacySettingsPage() {
           </div>
         </CardHeader>
       </Card>
+
+      <Dialog
+        open={confirmTargetPrivate !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmTargetPrivate(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {confirmTargetPrivate ? 'Switch to private account?' : 'Switch to public account?'}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmTargetPrivate
+                ? 'Only people you approve will be able to follow you and see your future posts, reels, and stories. Existing followers will stay.'
+                : 'Anyone will be able to follow you and view your content. All pending follow requests will be automatically approved.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmTargetPrivate(null)}
+              disabled={togglePrivateMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={togglePrivateMutation.isPending}
+              onClick={() => {
+                if (confirmTargetPrivate !== null) {
+                  togglePrivateMutation.mutate(confirmTargetPrivate);
+                }
+              }}
+            >
+              {togglePrivateMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader className="pb-3">

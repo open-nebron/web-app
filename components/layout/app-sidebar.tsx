@@ -27,6 +27,7 @@ import { useConversations } from '@/hooks/use-conversations';
 import { useSearchStore } from '@/lib/search-store';
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi } from '@/lib/chat-api';
+import { socialApi } from '@/lib/social-api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -48,6 +49,27 @@ export function AppSidebar() {
   const openSearch = useSearchStore((state) => state.openSearch);
   const unreadMentionsCount = useChatStore((state) => state.unreadMentionsCount);
   const setUnreadMentionsCount = useChatStore((state) => state.setUnreadMentionsCount);
+  const pendingFollowRequestsCount = useChatStore(
+    (state) => state.pendingFollowRequestsCount
+  );
+  const setPendingFollowRequestsCount = useChatStore(
+    (state) => state.setPendingFollowRequestsCount
+  );
+
+  React.useEffect(() => {
+    let cancelled = false;
+    socialApi
+      .listIncomingRequests({ limit: 30 })
+      .then((res) => {
+        if (!cancelled) {
+          setPendingFollowRequestsCount(res.data?.length ?? 0);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [setPendingFollowRequestsCount]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -287,14 +309,24 @@ export function AppSidebar() {
 
               <Link
                 href="/settings"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/settings')
                     ? 'bg-accent text-accent-foreground'
                     : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
                 }`}
               >
-                <Settings className="h-4 w-4" />
-                <span>Settings</span>
+                <div className="flex items-center space-x-3">
+                  <Settings className="h-4 w-4" />
+                  <span>Settings</span>
+                </div>
+                {pendingFollowRequestsCount > 0 && (
+                  <Badge
+                    variant="default"
+                    className="h-4 min-w-4 px-1.5 py-0 text-[10px] rounded-full flex items-center justify-center font-bold"
+                  >
+                    {pendingFollowRequestsCount > 99 ? '99+' : pendingFollowRequestsCount}
+                  </Badge>
+                )}
               </Link>
 
               {profile?.isAdmin && (

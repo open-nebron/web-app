@@ -23,6 +23,7 @@ import {
   Search,
   X,
   Loader2,
+  Lock,
   MessageSquare,
   ArrowRight,
   User,
@@ -349,7 +350,12 @@ export function SearchDialog() {
                           <AvatarFallback className="text-xs font-semibold">{initial}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">{displayName}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-medium text-foreground truncate">{displayName}</p>
+                            {u.isPrivate && (
+                              <Lock className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-label="Private account" />
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground truncate">@{u.username}</p>
                         </div>
                       </div>

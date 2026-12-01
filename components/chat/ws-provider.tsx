@@ -557,6 +557,90 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const handleFollowRequestCreated = (data: unknown) => {
+      const raw = data as {
+        payload?: {
+          requesterUsername?: string;
+          requesterName?: string;
+          username?: string;
+          targetId?: string;
+        };
+        requesterUsername?: string;
+        requesterName?: string;
+        username?: string;
+        targetId?: string;
+      };
+      const payload = raw?.payload ?? raw;
+      const currentUid = useAuthStore.getState().user?.userId;
+      if (payload?.targetId && currentUid && payload.targetId !== currentUid) {
+        return;
+      }
+      const actor = payload?.requesterUsername || payload?.username || payload?.requesterName || 'Someone';
+      useChatStore.getState().incrementPendingFollowRequests();
+      toast({
+        title: 'New follow request',
+        description: `${actor} requested to follow you`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
+    };
+
+    const unsubFollowRequestNew = client.on('follow_request.new', handleFollowRequestCreated);
+    const unsubCoreFollowRequestCreated = client.on('core.follow_request.created', handleFollowRequestCreated);
+
+    const handleFollowRequestApproved = (data: unknown) => {
+      const raw = data as {
+        payload?: {
+          targetName?: string;
+          targetUsername?: string;
+          name?: string;
+          requesterId?: string;
+        };
+        targetName?: string;
+        targetUsername?: string;
+        name?: string;
+        requesterId?: string;
+      };
+      const payload = raw?.payload ?? raw;
+      const currentUid = useAuthStore.getState().user?.userId;
+      if (payload?.requesterId && currentUid && payload.requesterId !== currentUid) {
+        return;
+      }
+      const actor = payload?.targetName || payload?.name || payload?.targetUsername || 'User';
+      toast({
+        title: 'Follow request approved',
+        description: `${actor} approved your request`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['follow-status'] });
+      queryClient.invalidateQueries({ queryKey: ['user'] });
+      queryClient.invalidateQueries({ queryKey: ['user-by-username'] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['outgoing-follow-requests'] });
+    };
+
+    const unsubFollowRequestApproved = client.on('follow_request.approved', handleFollowRequestApproved);
+    const unsubCoreFollowRequestApproved = client.on('core.follow_request.approved', handleFollowRequestApproved);
+
+    const unsubCoreFollowRequestWithdrawn = client.on('core.follow_request.withdrawn', (data: unknown) => {
+      const raw = data as {
+        payload?: { targetId?: string };
+        targetId?: string;
+      };
+      const payload = raw?.payload ?? raw;
+      const currentUid = useAuthStore.getState().user?.userId;
+      if (payload?.targetId && currentUid && payload.targetId !== currentUid) {
+        return;
+      }
+      useChatStore.getState().decrementPendingFollowRequests();
+      queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
+    });
+
+    const unsubCoreUserPrivacyChanged = client.on('core.user.privacy_changed', () => {
+      queryClient.invalidateQueries({ queryKey: ['user'] });
+      queryClient.invalidateQueries({ queryKey: ['user-by-username'] });
+      queryClient.invalidateQueries({ queryKey: ['follow-status'] });
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
+    });
+
     return () => {
       unsubStatus();
       unsubTyping();
@@ -589,6 +673,12 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubUserUnverified();
       unsubHashtagBanned();
       unsubMessageMentioned();
+      unsubFollowRequestNew();
+      unsubCoreFollowRequestCreated();
+      unsubFollowRequestApproved();
+      unsubCoreFollowRequestApproved();
+      unsubCoreFollowRequestWithdrawn();
+      unsubCoreUserPrivacyChanged();
       unsubCommentUnpinned();
       unsubPostEdited();
       unsubStoryCreated();
