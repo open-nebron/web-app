@@ -25,8 +25,17 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
     title: 'Navigation & Search',
     items: [
       { keys: ['⌘', 'K'], description: 'Quick search across conversations' },
-      { keys: ['⌘', '?'], description: 'Open keyboard shortcuts dialog' },
-      { keys: ['Esc'], description: 'Close dialog, menu, or search' },
+      { keys: ['?'], description: 'Open keyboard shortcuts dialog' },
+      { keys: ['Esc'], description: 'Clear focus or close dialog' },
+    ],
+  },
+  {
+    title: 'Home Feed',
+    items: [
+      { keys: ['J', 'K'], description: 'Focus next or previous post' },
+      { keys: ['L'], description: 'Like focused post' },
+      { keys: ['C'], description: 'Open comments on focused post' },
+      { keys: ['S'], description: 'Save or unsave focused post' },
     ],
   },
   {
@@ -53,8 +62,20 @@ export function KeyboardShortcutsDialog() {
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Trigger on Cmd+? or Ctrl+? (Shift+/ on standard QWERTY)
+      const target = e.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+      );
+
+      // Trigger on Cmd/Ctrl+? OR bare '?' when not typing in an input
       if ((e.metaKey || e.ctrlKey) && (e.key === '?' || (e.shiftKey && e.key === '/'))) {
+        e.preventDefault();
+        setIsOpen((prev) => !prev);
+      } else if (!isTyping && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '?') {
         e.preventDefault();
         setIsOpen((prev) => !prev);
       }

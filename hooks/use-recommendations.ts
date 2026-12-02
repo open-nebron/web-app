@@ -20,6 +20,7 @@ export function mapRecommendationItemToPost(item: RecommendationFeedItem): Post 
     body: content.body ?? content.caption ?? '',
     imageKey: content.imageKey ?? null,
     imageUrl: content.imageUrl ?? content.thumbnailUrl ?? null,
+    blurhash: content.blurhash ?? null,
     videoUrl: content.videoUrl ?? null,
     duration: content.duration,
     mentions: content.mentions ?? [],

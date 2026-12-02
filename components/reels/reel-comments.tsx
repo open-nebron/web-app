@@ -1,7 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { Loader2, Send } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Loader2, RefreshCw, Send } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Dialog,
   DialogContent,
@@ -16,6 +18,7 @@ import {
   useTokenComposerInput,
 } from '@/components/social/token-autocomplete';
 import { useCreateComment } from '@/hooks/useComments';
+import { cn } from '@/lib/utils';
 
 interface ReelCommentsProps {
   reelId: string;
@@ -30,8 +33,14 @@ export function ReelComments({
   open,
   onOpenChange,
 }: ReelCommentsProps) {
+  const shouldReduceMotion = useReducedMotion();
+  const queryClient = useQueryClient();
   const [body, setBody] = React.useState('');
+  const [isRefreshingComments, setIsRefreshingComments] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const listScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const sheetTouchStartY = React.useRef<number | null>(null);
+  const listTouchStartY = React.useRef<number | null>(null);
   const addComment = useCreateComment(reelId, 'reel');
 
   const submitReelComment = React.useCallback(async () => {
@@ -47,6 +56,16 @@ export function ReelComments({
     await submitReelComment();
   };
 
+  const handleRefreshComments = async () => {
+    setIsRefreshingComments(true);
+    try {
+      await queryClient.invalidateQueries({ queryKey: ['comments', 'reel', reelId] });
+      await queryClient.invalidateQueries({ queryKey: ['comments', reelId] });
+    } finally {
+      setTimeout(() => setIsRefreshingComments(false), 350);
+    }
+  };
+
   const autocomplete = useTokenComposerInput({
     value: body,
     setValue: setBody,
@@ -59,60 +78,113 @@ export function ReelComments({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="reel-comments-drawer"
-        className="sm:max-w-md max-h-[82vh] flex flex-col p-0 gap-0"
+        className="max-sm:left-0 max-sm:bottom-0 max-sm:top-auto max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-2xl max-sm:rounded-b-none sm:max-w-md max-h-[82vh] flex flex-col p-0 gap-0 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <DialogHeader className="px-4 py-3 border-b">
-          <DialogTitle className="text-base">Comments</DialogTitle>
-        </DialogHeader>
-
-        <div className="flex-1 overflow-y-auto px-4 py-2 min-h-[240px] max-h-[55vh]">
-          {open && (
-            <CommentList
-              postId={reelId}
-              postAuthorId={reelAuthorId}
-              targetType="reel"
-            />
-          )}
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-3 border-t flex items-center gap-2 bg-muted/20 relative">
-          <div className="relative flex-1">
-            <TokenAutocompleteDropdown
-              activeToken={autocomplete.activeToken}
-              options={autocomplete.options}
-              isLoading={autocomplete.isLoading}
-              highlightedIndex={autocomplete.highlightedIndex}
-              position="above"
-              onSelect={autocomplete.handleSelectOption}
-            />
-            <Input
-              ref={inputRef}
-              value={body}
-              onChange={autocomplete.handleInputChange}
-              onClick={autocomplete.handleCursorEvent}
-              onKeyUp={autocomplete.handleCursorEvent}
-              onBlur={autocomplete.clearAutocomplete}
-              onKeyDown={autocomplete.handleKeyDown}
-              maxLength={300}
-              placeholder="Add a comment..."
-              data-testid="reel-comment-input"
-              className="w-full"
-            />
-          </div>
-          <Button
-            type="submit"
-            size="icon"
-            disabled={!body.trim() || addComment.isPending}
-            data-testid="reel-comment-submit"
+        <motion.div
+          initial={shouldReduceMotion ? false : { y: 24, opacity: 0.9 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="flex flex-col max-h-[82vh] w-full"
+        >
+          {/* Swipe-down handle & header */}
+          <DialogHeader
+            className="px-4 py-3 border-b select-none touch-none"
+            onTouchStart={(e) => {
+              sheetTouchStartY.current = e.touches[0]?.clientY ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (sheetTouchStartY.current !== null) {
+                const dy = (e.changedTouches[0]?.clientY ?? 0) - sheetTouchStartY.current;
+                if (dy > 60) {
+                  onOpenChange(false);
+                }
+              }
+              sheetTouchStartY.current = null;
+            }}
           >
-            {addComment.isPending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4" />
+            <div className="w-10 h-1 rounded-full bg-muted-foreground/30 mx-auto mb-2 sm:hidden" />
+            <div className="flex items-center justify-between pr-6">
+              <DialogTitle className="text-base">Comments</DialogTitle>
+              <button
+                type="button"
+                onClick={() => void handleRefreshComments()}
+                aria-label="Refresh comments"
+                className="text-muted-foreground hover:text-foreground p-1 rounded"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', isRefreshingComments && 'animate-spin')} />
+              </button>
+            </div>
+          </DialogHeader>
+
+          <div
+            ref={listScrollRef}
+            onTouchStart={(e) => {
+              if ((listScrollRef.current?.scrollTop ?? 0) <= 0) {
+                listTouchStartY.current = e.touches[0]?.clientY ?? null;
+              }
+            }}
+            onTouchEnd={(e) => {
+              if (
+                listTouchStartY.current !== null &&
+                (listScrollRef.current?.scrollTop ?? 0) <= 0
+              ) {
+                const dy = (e.changedTouches[0]?.clientY ?? 0) - listTouchStartY.current;
+                if (dy > 60) {
+                  void handleRefreshComments();
+                }
+              }
+              listTouchStartY.current = null;
+            }}
+            className="flex-1 overflow-y-auto px-4 py-2 min-h-[240px] max-h-[55vh]"
+          >
+            {open && (
+              <CommentList
+                postId={reelId}
+                postAuthorId={reelAuthorId}
+                targetType="reel"
+              />
             )}
-          </Button>
-        </form>
+          </div>
+
+          <form onSubmit={handleSubmit} className="p-3 border-t flex items-center gap-2 bg-muted/20 relative">
+            <div className="relative flex-1">
+              <TokenAutocompleteDropdown
+                activeToken={autocomplete.activeToken}
+                options={autocomplete.options}
+                isLoading={autocomplete.isLoading}
+                highlightedIndex={autocomplete.highlightedIndex}
+                position="above"
+                onSelect={autocomplete.handleSelectOption}
+              />
+              <Input
+                ref={inputRef}
+                value={body}
+                onChange={autocomplete.handleInputChange}
+                onClick={autocomplete.handleCursorEvent}
+                onKeyUp={autocomplete.handleCursorEvent}
+                onBlur={autocomplete.clearAutocomplete}
+                onKeyDown={autocomplete.handleKeyDown}
+                maxLength={300}
+                placeholder="Add a comment..."
+                data-testid="reel-comment-input"
+                className="w-full"
+              />
+            </div>
+            <Button
+              type="submit"
+              size="icon"
+              disabled={!body.trim() || addComment.isPending}
+              data-testid="reel-comment-submit"
+            >
+              {addComment.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+            </Button>
+          </form>
+        </motion.div>
       </DialogContent>
     </Dialog>
   );

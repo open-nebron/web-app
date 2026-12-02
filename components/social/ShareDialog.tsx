@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import type { Post, ShareContentType } from '@/lib/types';
 import {
   Dialog,
@@ -53,6 +54,8 @@ export function ShareDialog({
   open,
   onOpenChange,
 }: ShareDialogProps) {
+  const shouldReduceMotion = useReducedMotion();
+  const touchStartYRef = React.useRef<number | null>(null);
   const queryClient = useQueryClient();
   const { data: conversations = [], isLoading: isLoadingConvs } = useConversations();
   const shareMutation = useShareContent();
@@ -179,11 +182,32 @@ export function ShareDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="sm:max-w-md"
+        className="max-sm:left-0 max-sm:bottom-0 max-sm:top-auto max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-2xl max-sm:rounded-b-none sm:max-w-md overflow-hidden"
         data-testid="share-dialog"
         onClick={(e) => e.stopPropagation()}
       >
-        <DialogHeader>
+        <motion.div
+          initial={shouldReduceMotion ? false : { y: 24, opacity: 0.9 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="space-y-4"
+        >
+        <DialogHeader
+          className="touch-none select-none"
+          onTouchStart={(e) => {
+            touchStartYRef.current = e.touches[0]?.clientY ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (touchStartYRef.current !== null) {
+              const dy = (e.changedTouches[0]?.clientY ?? 0) - touchStartYRef.current;
+              if (dy > 60) {
+                onOpenChange(false);
+              }
+            }
+            touchStartYRef.current = null;
+          }}
+        >
+          <div className="w-10 h-1 rounded-full bg-muted-foreground/30 mx-auto mb-1 sm:hidden" />
           <DialogTitle className="flex items-center gap-2">
             <Share2 className="w-4 h-4 text-primary" />
             {contentTitle}
@@ -364,6 +388,7 @@ export function ShareDialog({
             )}
           </Button>
         </DialogFooter>
+        </motion.div>
       </DialogContent>
     </Dialog>
   );

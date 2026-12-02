@@ -297,7 +297,9 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     const unsubPostCreated = client.on('core.post.created', () => {
       queryClient.invalidateQueries({ queryKey: ['posts'] });
       queryClient.invalidateQueries({ queryKey: ['profile'] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
+      if (typeof window === 'undefined' || window.scrollY <= 120) {
+        queryClient.invalidateQueries({ queryKey: ['feed'] });
+      }
     });
 
     const unsubPostDeleted = client.on('core.post.deleted', (data: unknown) => {

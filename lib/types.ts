@@ -126,6 +126,7 @@ export interface Post {
   body: string;
   imageKey?: string | null;
   imageUrl?: string | null;
+  blurhash?: string | null;
   videoUrl?: string | null;
   duration?: number;
   mentions?: string[];
@@ -330,6 +331,7 @@ export interface ReelItem {
   caption: string | null;
   videoUrl: string;
   thumbnailUrl: string | null;
+  blurhash?: string | null;
   duration: number;
   viewCount: number;
   likeCount: number;

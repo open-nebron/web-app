@@ -28,6 +28,7 @@ import { Lightbox } from './Lightbox';
 import { CommentSheet } from './CommentSheet';
 import { SharePostDialog } from './SharePostDialog';
 import { RichText } from './rich-text';
+import { BlurhashImage } from './blurhash-image';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import type { AnalyticsSource, Post } from '@/lib/types';
 import {
@@ -54,6 +55,7 @@ interface PostCardProps {
   disableCommentSheet?: boolean;
   impressionSource?: AnalyticsSource;
   showRecommendationReason?: boolean;
+  isFocused?: boolean;
 }
 
 export function PostCard({
@@ -63,6 +65,7 @@ export function PostCard({
   disableCommentSheet = false,
   impressionSource = 'feed',
   showRecommendationReason = true,
+  isFocused = false,
 }: PostCardProps) {
   const router = useRouter();
   const { data: myProfile } = useProfile();
@@ -79,6 +82,9 @@ export function PostCard({
   const [isCommentSheetOpen, setIsCommentSheetOpen] = useState(false);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   const [isReportDialogOpen, setIsReportDialogOpen] = useState(false);
+  const [isBodyExpanded, setIsBodyExpanded] = useState(false);
+  const [isBodyClamped, setIsBodyClamped] = useState(false);
+  const bodyRef = React.useRef<HTMLParagraphElement | null>(null);
 
   // Edit mode state
   const [isEditing, setIsEditing] = useState(false);
@@ -145,13 +151,7 @@ export function PostCard({
       e.stopPropagation();
       e.preventDefault();
     }
-    let url = `${window.location.origin}${contentPath}`;
-    try {
-      const tracked = await shareMutation.mutateAsync({ contentType, contentId: post.id });
-      if (tracked?.url) url = tracked.url;
-    } catch {
-      // Fallback to local URL
-    }
+    const url = `${window.location.origin}${contentPath}`;
     try {
       await navigator.clipboard.writeText(url);
       toast({
@@ -165,6 +165,18 @@ export function PostCard({
         variant: 'destructive',
       });
     }
+    shareMutation.mutate(
+      { contentType, contentId: post.id },
+      {
+        onError: () => {
+          toast({
+            variant: 'destructive',
+            title: 'Share sync failed',
+            description: 'Could not record share count.',
+          });
+        },
+      }
+    );
   };
 
   const handleToggleSave = (e: React.MouseEvent) => {
@@ -240,14 +252,25 @@ export function PostCard({
 
   const hasImage = Boolean(post.imageUrl) && !removeImage;
 
+  React.useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || isBodyExpanded) return;
+    const clampedByMeasure = el.scrollHeight > el.clientHeight + 2;
+    const clampedByLines = post.body.split('\n').length > 6 || post.body.length > 320;
+    setIsBodyClamped(clampedByMeasure || clampedByLines);
+  }, [post.body, isBodyExpanded]);
+
   return (
     <>
       <article
         ref={impressionRef}
+        data-post-id={post.id}
+        data-focused={isFocused ? 'true' : undefined}
         onClick={handleCardClick}
         className={cn(
-          'p-4 border rounded-xl bg-card transition-colors duration-150',
-          !isEditing && 'cursor-pointer hover:bg-accent/40',
+          'p-4 border rounded-xl bg-card shadow-sm transition-all duration-150',
+          !isEditing && 'cursor-pointer hover:bg-muted/20 hover:shadow-md',
+          isFocused && 'ring-2 ring-ring ring-offset-2',
           className
         )}
       >
@@ -430,18 +453,40 @@ export function PostCard({
               </form>
             ) : (
               <>
-                <p className="mt-2 text-sm text-foreground whitespace-pre-wrap break-words leading-relaxed">
-                  <RichText text={post.body} />
-                </p>
+                <div className="mt-2">
+                  <p
+                    ref={bodyRef}
+                    className={cn(
+                      'text-sm text-foreground whitespace-pre-wrap break-words leading-relaxed',
+                      !isBodyExpanded && 'line-clamp-6'
+                    )}
+                  >
+                    <RichText text={post.body} />
+                  </p>
+                  {isBodyClamped && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsBodyExpanded((prev) => !prev);
+                      }}
+                      data-testid={`post-see-more-${post.id}`}
+                      className="mt-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      {isBodyExpanded ? 'Show less' : 'See more'}
+                    </button>
+                  )}
+                </div>
 
                 {/* Reel Video / Thumbnail Preview */}
                 {isReel && (post.imageUrl || post.videoUrl) ? (
                   <div className="relative mt-3 overflow-hidden rounded-xl border border-border/50 bg-black flex items-center justify-center max-h-[400px]">
                     {post.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <BlurhashImage
                         src={normalizeStorageUrl(post.imageUrl)}
+                        blurhash={post.blurhash}
                         alt={post.body || 'Reel preview'}
+                        containerClassName="w-full max-h-[400px]"
                         className="max-h-[400px] w-full object-cover opacity-90 transition-transform hover:scale-[1.01]"
                         loading="lazy"
                       />
@@ -472,10 +517,11 @@ export function PostCard({
                       setIsLightboxOpen(true);
                     }}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <BlurhashImage
                       src={normalizeStorageUrl(post.imageUrl)}
+                      blurhash={post.blurhash}
                       alt="Post media"
+                      containerClassName="w-full min-h-[180px] max-h-[400px]"
                       className="max-h-[400px] w-full object-cover transition-transform hover:scale-[1.01]"
                       loading="lazy"
                     />
@@ -488,6 +534,8 @@ export function PostCard({
                     type="button"
                     onClick={toggleLike}
                     disabled={isLikeLoading}
+                    data-testid={`post-like-btn-${post.id}`}
+                    aria-label={liked ? 'Unlike post' : 'Like post'}
                     className={cn(
                       'flex items-center gap-1.5 text-xs transition-colors hover:text-rose-500 group',
                       liked && 'text-rose-500 font-semibold'
@@ -505,6 +553,8 @@ export function PostCard({
                   <button
                     type="button"
                     onClick={handleCommentClick}
+                    data-testid={`post-comment-btn-${post.id}`}
+                    aria-label="Open comments"
                     className="flex items-center gap-1.5 text-xs transition-colors hover:text-primary group"
                   >
                     <MessageCircle className="w-4 h-4 transition-transform group-hover:scale-110" />

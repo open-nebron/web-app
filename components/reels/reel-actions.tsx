@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Bookmark, Heart, MessageCircle, Share2, Eye, Trash2, Loader2 } from 'lucide-react';
 import { useToggleReelLike, useDeleteReel } from '@/hooks/useReels';
 import { useToggleReelSave } from '@/hooks/useSaved';
@@ -24,6 +25,7 @@ interface ReelActionsProps {
 }
 
 export function ReelActions({ reel, isOwn, onOpenComments }: ReelActionsProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
   const [shareOpen, setShareOpen] = React.useState(false);
   const toggleLike = useToggleReelLike();
@@ -70,12 +72,19 @@ export function ReelActions({ reel, isOwn, onOpenComments }: ReelActionsProps) {
             aria-label={reel.likedByMe ? 'Unlike reel' : 'Like reel'}
             className="p-2.5 rounded-full bg-black/45 hover:bg-black/65 transition-colors backdrop-blur-sm"
           >
-            <Heart
-              className={cn(
-                'w-6 h-6 transition-transform',
-                reel.likedByMe ? 'fill-red-500 text-red-500 scale-110' : 'text-white'
-              )}
-            />
+            <motion.div
+              key={reel.likedByMe ? 'liked' : 'unliked'}
+              initial={shouldReduceMotion ? false : { scale: 0.75 }}
+              animate={shouldReduceMotion ? undefined : { scale: reel.likedByMe ? [1.25, 1] : 1 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 18 }}
+            >
+              <Heart
+                className={cn(
+                  'w-6 h-6 transition-colors',
+                  reel.likedByMe ? 'fill-red-500 text-red-500' : 'text-white'
+                )}
+              />
+            </motion.div>
           </button>
           <span
             data-testid="reel-like-count"
@@ -130,12 +139,19 @@ export function ReelActions({ reel, isOwn, onOpenComments }: ReelActionsProps) {
             aria-label={isSaved ? 'Unsave reel' : 'Save reel'}
             className="p-2.5 rounded-full bg-black/45 hover:bg-black/65 transition-colors backdrop-blur-sm"
           >
-            <Bookmark
-              className={cn(
-                'w-6 h-6 transition-transform',
-                isSaved ? 'fill-primary text-primary scale-110' : 'text-white'
-              )}
-            />
+            <motion.div
+              key={isSaved ? 'saved' : 'unsaved'}
+              initial={shouldReduceMotion ? false : { scale: 0.75 }}
+              animate={shouldReduceMotion ? undefined : { scale: isSaved ? [1.25, 0.95, 1] : 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+            >
+              <Bookmark
+                className={cn(
+                  'w-6 h-6 transition-colors',
+                  isSaved ? 'fill-primary text-primary' : 'text-white'
+                )}
+              />
+            </motion.div>
           </button>
           <span
             data-testid="reel-save-count"

@@ -2,13 +2,17 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Heart } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
-import { normalizeStorageUrl } from '@/lib/utils';
+import { UserPopover } from '@/components/users/user-popover';
+import { cn, normalizeStorageUrl } from '@/lib/utils';
 import { VideoPlayer } from './video-player';
 import { ReelActions } from './reel-actions';
 import { ReelFollowButton } from './reel-follow-button';
 import { ReelComments } from './reel-comments';
+import { useToggleReelLike } from '@/hooks/useReels';
 import { useImpressionBeacon, useViewTracking } from '@/lib/beacons';
 import type { AnalyticsSource, ReelItem } from '@/lib/types';
 
@@ -17,8 +21,11 @@ interface ReelCardProps {
   index: number;
   isActive: boolean;
   shouldLoad: boolean;
+  preloadMode?: 'auto' | 'metadata';
   isMuted: boolean;
   onToggleMute: () => void;
+  onPrevReel?: () => void;
+  onNextReel?: () => void;
   currentUserId?: string;
   impressionSource?: AnalyticsSource;
 }
@@ -28,14 +35,22 @@ export function ReelCard({
   index,
   isActive,
   shouldLoad,
+  preloadMode = 'metadata',
   isMuted,
   onToggleMute,
+  onPrevReel,
+  onNextReel,
   currentUserId,
   impressionSource = 'feed',
 }: ReelCardProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [commentsOpen, setCommentsOpen] = React.useState(false);
   const [expandedCaption, setExpandedCaption] = React.useState(false);
+  const [captionOverflow, setCaptionOverflow] = React.useState(false);
+  const [showHeartBurst, setShowHeartBurst] = React.useState(false);
+  const captionRef = React.useRef<HTMLParagraphElement | null>(null);
   const loopsCountRef = React.useRef(0);
+  const toggleLike = useToggleReelLike();
 
   const isOwn = Boolean(currentUserId && currentUserId === reel.authorId);
 
@@ -54,6 +69,14 @@ export function ReelCard({
   React.useEffect(() => {
     loopsCountRef.current = 0;
   }, [reel.id, isActive]);
+
+  React.useEffect(() => {
+    const el = captionRef.current;
+    if (!el || expandedCaption) return;
+    setCaptionOverflow(
+      el.scrollHeight > el.clientHeight + 2 || (reel.caption?.length ?? 0) > 85
+    );
+  }, [reel.caption, expandedCaption]);
 
   const handleVideoProgress = React.useCallback(
     (currentTime: number, dur: number) => {
@@ -75,6 +98,14 @@ export function ReelCard({
     }
   }, [viewTracking]);
 
+  const handleDoubleTapLike = React.useCallback(() => {
+    setShowHeartBurst(true);
+    setTimeout(() => setShowHeartBurst(false), 750);
+    if (!reel.likedByMe) {
+      toggleLike.mutate({ reelId: reel.id, likedByMe: false });
+    }
+  }, [reel.id, reel.likedByMe, toggleLike]);
+
   return (
     <div
       ref={impressionRef}
@@ -86,16 +117,39 @@ export function ReelCard({
     >
       <div className="relative h-full w-full max-w-[430px] rounded-2xl overflow-hidden bg-black shadow-2xl border border-white/10">
         <VideoPlayer
+          reelId={reel.id}
           videoUrl={reel.videoUrl}
           thumbnailUrl={reel.thumbnailUrl}
+          blurhash={reel.blurhash}
           isActive={isActive}
           shouldLoad={shouldLoad}
+          preloadMode={preloadMode}
           isMuted={isMuted}
           onToggleMute={onToggleMute}
+          onPrevReel={onPrevReel}
+          onNextReel={onNextReel}
+          onDoubleTapLike={handleDoubleTapLike}
           onProgress={handleVideoProgress}
           onUserPauseChange={viewTracking.setPaused}
           onLoopComplete={handleLoopComplete}
         />
+
+        {/* Double-tap heart burst animation overlay */}
+        <AnimatePresence>
+          {showHeartBurst && (
+            <motion.div
+              key="heart-burst"
+              data-testid="reel-heart-burst"
+              initial={shouldReduceMotion ? { opacity: 0.9 } : { scale: 0.3, opacity: 0.95 }}
+              animate={shouldReduceMotion ? { opacity: 0 } : { scale: [1.3, 1.05, 1.2], opacity: [1, 1, 0] }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.65, ease: 'easeOut' }}
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+            >
+              <Heart className="w-20 h-20 fill-rose-500 text-rose-500 drop-shadow-2xl" />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Gradient legibility overlay at bottom */}
         <div className="absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none z-10" />
@@ -105,28 +159,37 @@ export function ReelCard({
           {/* Left side: author info & caption */}
           <div className="flex-1 min-w-0 text-white pointer-events-auto space-y-2.5 pr-2">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <Link
-                href={`/${reel.author.username}`}
-                onClick={(e) => e.stopPropagation()}
-                className="flex items-center gap-2 min-w-0 hover:opacity-90"
-              >
-                <Avatar className="h-9 w-9 border border-white/30">
-                  <AvatarImage
-                    src={
-                      reel.author.avatarUrl
-                        ? normalizeStorageUrl(reel.author.avatarUrl)
-                        : undefined
-                    }
-                  />
-                  <AvatarFallback className="bg-zinc-800 text-white text-xs">
-                    {(reel.author.name || reel.author.username || 'U')[0].toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <span className="text-sm font-semibold truncate drop-shadow inline-flex items-center gap-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <UserPopover userId={reel.authorId}>
+                  <button
+                    type="button"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`View @${reel.author.username} quick profile`}
+                    className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                  >
+                    <Avatar className="h-9 w-9 border border-white/30">
+                      <AvatarImage
+                        src={
+                          reel.author.avatarUrl
+                            ? normalizeStorageUrl(reel.author.avatarUrl)
+                            : undefined
+                        }
+                      />
+                      <AvatarFallback className="bg-zinc-800 text-white text-xs">
+                        {(reel.author.name || reel.author.username || 'U')[0].toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </UserPopover>
+                <Link
+                  href={`/${reel.author.username}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-sm font-semibold truncate drop-shadow inline-flex items-center gap-1 hover:underline"
+                >
                   @{reel.author.username}
                   <VerifiedBadge verified={reel.author.verified} size="sm" />
-                </span>
-              </Link>
+                </Link>
+              </div>
 
               {!isOwn && (
                 <ReelFollowButton
@@ -137,17 +200,30 @@ export function ReelCard({
             </div>
 
             {reel.caption && (
-              <p
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setExpandedCaption((prev) => !prev);
-                }}
-                className={`text-sm text-white/95 drop-shadow cursor-pointer ${
-                  expandedCaption ? 'whitespace-pre-line' : 'line-clamp-2'
-                }`}
-              >
-                {reel.caption}
-              </p>
+              <div className="space-y-0.5">
+                <p
+                  ref={captionRef}
+                  className={cn(
+                    'text-sm text-white/95 drop-shadow',
+                    expandedCaption ? 'whitespace-pre-line' : 'line-clamp-2'
+                  )}
+                >
+                  {reel.caption}
+                </p>
+                {captionOverflow && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpandedCaption((prev) => !prev);
+                    }}
+                    data-testid={`reel-caption-toggle-${reel.id}`}
+                    className="text-xs font-medium text-white/80 hover:text-white"
+                  >
+                    {expandedCaption ? 'less' : 'more'}
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

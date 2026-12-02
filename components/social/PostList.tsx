@@ -5,17 +5,19 @@ import { PostCard } from './PostCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { AnalyticsSource, Post } from '@/lib/types';
-import { MessageSquareOff, Loader2 } from 'lucide-react';
+import { CheckCircle2, MessageSquareOff, RefreshCw } from 'lucide-react';
 
 interface PostListProps {
   posts: Post[];
   isLoading?: boolean;
   hasNextPage?: boolean;
   isFetchingNextPage?: boolean;
+  isFetchNextPageError?: boolean;
   fetchNextPage?: () => void;
   emptyMessage?: string;
   emptyDescription?: string;
   impressionSource?: AnalyticsSource;
+  focusedIndex?: number;
   className?: string;
 }
 
@@ -24,12 +26,35 @@ export function PostList({
   isLoading = false,
   hasNextPage = false,
   isFetchingNextPage = false,
+  isFetchNextPageError = false,
   fetchNextPage,
   emptyMessage = 'No posts yet',
   emptyDescription = 'Posts will appear here once published.',
   impressionSource = 'feed',
+  focusedIndex = -1,
   className,
 }: PostListProps) {
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasNextPage || isFetchingNextPage || isFetchNextPageError || !fetchNextPage) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          fetchNextPage();
+        }
+      },
+      { rootMargin: '800px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+
   if (isLoading) {
     return (
       <div className="space-y-3">
@@ -62,29 +87,51 @@ export function PostList({
   return (
     <div className={className}>
       <div className="space-y-3">
-        {posts.map((post) => (
-          <PostCard key={post.id} post={post} impressionSource={impressionSource} />
+        {posts.map((post, idx) => (
+          <PostCard
+            key={post.id}
+            post={post}
+            impressionSource={impressionSource}
+            isFocused={focusedIndex === idx}
+          />
         ))}
       </div>
 
-      {hasNextPage && (
-        <div className="flex justify-center pt-4">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isFetchingNextPage}
-            onClick={() => fetchNextPage?.()}
-            className="w-full sm:w-auto"
-          >
-            {isFetchingNextPage ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Loading more...
-              </>
-            ) : (
-              'Load more posts'
-            )}
+      {/* IntersectionObserver sentinel 800px ahead of bottom */}
+      <div ref={sentinelRef} className="h-1" aria-hidden="true" />
+
+      {isFetchingNextPage && (
+        <div
+          className="flex items-center justify-center gap-1.5 py-6"
+          aria-label="Loading more posts"
+          data-testid="feed-loading-dots"
+        >
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:0ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:150ms]" />
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:300ms]" />
+        </div>
+      )}
+
+      {isFetchNextPageError && hasNextPage && !isFetchingNextPage && (
+        <div
+          data-testid="feed-next-page-error"
+          className="mt-4 flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm"
+        >
+          <span className="text-muted-foreground">Could not load more posts</span>
+          <Button variant="outline" size="sm" onClick={() => fetchNextPage?.()} className="gap-1.5">
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
           </Button>
+        </div>
+      )}
+
+      {!hasNextPage && posts.length > 0 && (
+        <div
+          data-testid="feed-end-banner"
+          className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground"
+        >
+          <CheckCircle2 className="w-4 h-4 text-muted-foreground/70" />
+          <span>You&apos;re all caught up</span>
         </div>
       )}
     </div>

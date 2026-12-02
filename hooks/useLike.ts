@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { socialApi } from '@/lib/social-api';
 import { reelsApi } from '@/lib/reels-api';
@@ -15,6 +15,7 @@ export function useLike(
   const queryClient = useQueryClient();
   const [liked, setLiked] = useState(initialLiked);
   const [likeCount, setLikeCount] = useState(initialCount);
+  const lastToggleRef = useRef(0);
 
   useEffect(() => {
     setLiked(initialLiked);
@@ -89,6 +90,14 @@ export function useLike(
       e.stopPropagation();
       e.preventDefault();
     }
+    if (likeMutation.isPending || unlikeMutation.isPending) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastToggleRef.current < 350) {
+      return;
+    }
+    lastToggleRef.current = now;
     if (liked) {
       unlikeMutation.mutate();
     } else {

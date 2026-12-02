@@ -9,6 +9,7 @@ import {
   formatSuggestionReasonLabel,
 } from '@/hooks/use-recommendations';
 import { useProfile } from '@/hooks/use-profile';
+import { useWsEvent } from '@/hooks/use-ws';
 import { AppHeader } from '@/components/layout/app-header';
 import { PostComposer } from '@/components/social/PostComposer';
 import { PostList } from '@/components/social/PostList';
@@ -21,16 +22,34 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { normalizeStorageUrl } from '@/lib/utils';
-import { Users, Sparkles, MessageSquareOff, X, UserPlus } from 'lucide-react';
+import { cn, normalizeStorageUrl } from '@/lib/utils';
+import { ArrowUp, MessageSquareOff, RefreshCw, Sparkles, UserPlus, Users, X } from 'lucide-react';
 
 const COLD_START_DISMISS_KEY = 'nebron:coldstart_banner_dismissed';
 const FIND_FRIENDS_BANNER_DISMISS_KEY = 'nebron:find_friends_banner_dismissed';
+const FEED_TAB_STORAGE_KEY = 'nebron:feed_tab';
+const SCROLL_RESTORE_MAX_AGE_MS = 5 * 60 * 1000;
+const PULL_THRESHOLD_PX = 60;
+const STAGGER_DELAY_CLASSES = [
+  '[animation-delay:0ms]',
+  '[animation-delay:100ms]',
+  '[animation-delay:200ms]',
+] as const;
 
 export default function HomePage() {
   const [feedMode, setFeedMode] = React.useState<'for_you' | 'following' | 'following_tags'>('for_you');
   const [coldStartDismissed, setColdStartDismissed] = React.useState(false);
   const [findFriendsDismissed, setFindFriendsDismissed] = React.useState(true);
+  const [newPostCount, setNewPostCount] = React.useState(0);
+  const [focusedPostIndex, setFocusedPostIndex] = React.useState(-1);
+
+  // Pull-to-refresh state (mobile)
+  const [pullPx, setPullPx] = React.useState(0);
+  const [isRefreshingPull, setIsRefreshingPull] = React.useState(false);
+  const [pullTimedOut, setPullTimedOut] = React.useState(false);
+  const touchStartYRef = React.useRef<number | null>(null);
+  const pullTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasRestoredScrollRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     try {
@@ -38,10 +57,26 @@ export default function HomePage() {
         setColdStartDismissed(true);
       }
       setFindFriendsDismissed(localStorage.getItem(FIND_FRIENDS_BANNER_DISMISS_KEY) === '1');
+      const savedTab = localStorage.getItem(FEED_TAB_STORAGE_KEY);
+      if (savedTab === 'for_you' || savedTab === 'following' || savedTab === 'following_tags') {
+        setFeedMode(savedTab);
+      }
     } catch {
       // ignore storage errors
     }
   }, []);
+
+  const handleTabChange = (nextTab: 'for_you' | 'following' | 'following_tags') => {
+    setFeedMode(nextTab);
+    setFocusedPostIndex(-1);
+    setNewPostCount(0);
+    hasRestoredScrollRef.current = null;
+    try {
+      localStorage.setItem(FEED_TAB_STORAGE_KEY, nextTab);
+    } catch {
+      // ignore
+    }
+  };
 
   const dismissFindFriendsBanner = () => {
     setFindFriendsDismissed(true);
@@ -79,14 +114,238 @@ export default function HomePage() {
   const isFetchingNextPage = isForYou
     ? recommended.isFetchingNextPage
     : chronological.isFetchingNextPage;
+  const isFetchNextPageError = isForYou
+    ? recommended.isFetchNextPageError
+    : chronological.isFetchNextPageError;
   const fetchNextPage = isForYou ? recommended.fetchNextPage : chronological.fetchNextPage;
 
   const isFollowingZero = (profile?.followingCount ?? 0) === 0;
   const { data: suggestions, isLoading: isSuggestionsLoading } = useRecommendedUsers(6);
 
+  // Scroll position restoration per tab (valid within 5 min)
+  React.useEffect(() => {
+    const saveScroll = () => {
+      try {
+        sessionStorage.setItem(
+          `feed-scroll-${feedMode}`,
+          JSON.stringify({ y: window.scrollY, savedAt: Date.now() })
+        );
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    const onScroll = () => saveScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      saveScroll();
+    };
+  }, [feedMode]);
+
+  React.useEffect(() => {
+    if (isFeedLoading || posts.length === 0) return;
+    if (hasRestoredScrollRef.current === feedMode) return;
+    hasRestoredScrollRef.current = feedMode;
+    try {
+      const raw = sessionStorage.getItem(`feed-scroll-${feedMode}`);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { y?: number; savedAt?: number };
+      if (
+        typeof parsed.y === 'number' &&
+        parsed.y > 0 &&
+        typeof parsed.savedAt === 'number' &&
+        Date.now() - parsed.savedAt <= SCROLL_RESTORE_MAX_AGE_MS
+      ) {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: parsed.y, behavior: 'auto' });
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }, [feedMode, isFeedLoading, posts.length]);
+
+  // WS core.post.created banner when scrolled up
+  useWsEvent('core.post.created', () => {
+    if (typeof window !== 'undefined' && window.scrollY > 120) {
+      setNewPostCount((c) => c + 1);
+    }
+  });
+
+  React.useEffect(() => {
+    if (newPostCount === 0) return;
+    const timer = setTimeout(() => setNewPostCount(0), 30_000);
+    return () => clearTimeout(timer);
+  }, [newPostCount]);
+
+  const handleManualRefresh = React.useCallback(async () => {
+    setNewPostCount(0);
+    setPullTimedOut(false);
+    setIsRefreshingPull(true);
+    try {
+      sessionStorage.removeItem(`feed-scroll-${feedMode}`);
+    } catch {
+      // ignore
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (pullTimeoutRef.current) clearTimeout(pullTimeoutRef.current);
+    pullTimeoutRef.current = setTimeout(() => {
+      setIsRefreshingPull(false);
+      setPullTimedOut(true);
+    }, 10_000);
+
+    try {
+      await refetchFeed();
+      if (pullTimeoutRef.current) clearTimeout(pullTimeoutRef.current);
+      setIsRefreshingPull(false);
+    } catch {
+      if (pullTimeoutRef.current) clearTimeout(pullTimeoutRef.current);
+      setIsRefreshingPull(false);
+      setPullTimedOut(true);
+    }
+  }, [feedMode, refetchFeed]);
+
+  React.useEffect(() => {
+    return () => {
+      if (pullTimeoutRef.current) clearTimeout(pullTimeoutRef.current);
+    };
+  }, []);
+
+  // Desktop keyboard navigation: j/k, l, c, s, Esc
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+      if (posts.length === 0) return;
+
+      if (e.key === 'j' || e.key === 'k') {
+        e.preventDefault();
+        setFocusedPostIndex((prev) => {
+          const next =
+            e.key === 'j'
+              ? Math.min(posts.length - 1, prev + 1)
+              : Math.max(0, prev <= 0 ? 0 : prev - 1);
+          const nextPost = posts[next];
+          if (nextPost) {
+            requestAnimationFrame(() => {
+              const card = document.querySelector<HTMLElement>(`[data-post-id="${nextPost.id}"]`);
+              card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+          }
+          return next;
+        });
+      } else if (e.key === 'Escape') {
+        setFocusedPostIndex(-1);
+      } else if (focusedPostIndex >= 0 && focusedPostIndex < posts.length) {
+        const focused = posts[focusedPostIndex];
+        if (!focused) return;
+        if (e.key === 'l') {
+          e.preventDefault();
+          document.querySelector<HTMLButtonElement>(`[data-testid="post-like-btn-${focused.id}"]`)?.click();
+        } else if (e.key === 'c') {
+          e.preventDefault();
+          document.querySelector<HTMLButtonElement>(`[data-testid="post-comment-btn-${focused.id}"]`)?.click();
+        } else if (e.key === 's') {
+          e.preventDefault();
+          document.querySelector<HTMLButtonElement>(`[data-testid="post-save-btn-${focused.id}"]`)?.click();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusedPostIndex, posts]);
+
   return (
-    <div>
+    <div
+      onTouchStart={(e) => {
+        if (window.scrollY <= 0 && !isRefreshingPull) {
+          touchStartYRef.current = e.touches[0]?.clientY ?? null;
+        }
+      }}
+      onTouchMove={(e) => {
+        if (touchStartYRef.current === null || isRefreshingPull) return;
+        const dy = (e.touches[0]?.clientY ?? 0) - touchStartYRef.current;
+        if (dy > 0 && window.scrollY <= 0) {
+          setPullPx(Math.min(84, dy));
+        } else {
+          setPullPx(0);
+        }
+      }}
+      onTouchEnd={() => {
+        if (touchStartYRef.current !== null && pullPx >= PULL_THRESHOLD_PX) {
+          void handleManualRefresh();
+        }
+        touchStartYRef.current = null;
+        setPullPx(0);
+      }}
+    >
       <AppHeader title="Home" />
+
+      {/* Mobile pull-to-refresh indicator & new content banner */}
+      {(pullPx > 12 || isRefreshingPull) && (
+        <div
+          data-testid="feed-pull-indicator"
+          className="flex items-center justify-center py-2 text-xs text-muted-foreground gap-2"
+        >
+          <RefreshCw
+            className={cn(
+              'w-4 h-4',
+              isRefreshingPull && 'animate-spin text-primary',
+              !isRefreshingPull && pullPx >= PULL_THRESHOLD_PX && 'text-primary'
+            )}
+          />
+          <span>
+            {isRefreshingPull
+              ? 'Refreshing feed...'
+              : pullPx >= PULL_THRESHOLD_PX
+                ? 'Release to refresh'
+                : 'Pull to refresh'}
+          </span>
+        </div>
+      )}
+
+      {pullTimedOut && (
+        <div className="flex justify-center pt-2 px-4">
+          <button
+            type="button"
+            onClick={() => void handleManualRefresh()}
+            data-testid="feed-refresh-timeout-retry"
+            className="text-xs text-destructive hover:underline"
+          >
+            Refresh timed out, tap to retry
+          </button>
+        </div>
+      )}
+
+      {newPostCount > 0 && (
+        <div className="sticky top-16 z-sticky flex justify-center pt-2 pointer-events-none">
+          <button
+            type="button"
+            onClick={() => void handleManualRefresh()}
+            data-testid="feed-new-posts-banner"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-primary text-primary-foreground px-3.5 py-1.5 text-xs font-medium shadow-md hover:bg-primary/90 transition-all"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+            <span>
+              {newPostCount} new {newPostCount === 1 ? 'post' : 'posts'}
+            </span>
+          </button>
+        </div>
+      )}
 
       <div className="max-w-5xl mx-auto px-4 md:px-6 py-6 flex gap-8 items-start justify-center">
         <div className="flex-1 max-w-2xl space-y-6">
@@ -140,7 +399,7 @@ export default function HomePage() {
           {/* Feed mode tabs */}
           <Tabs
             value={feedMode}
-            onValueChange={(v) => setFeedMode(v as 'for_you' | 'following' | 'following_tags')}
+            onValueChange={(v) => handleTabChange(v as 'for_you' | 'following' | 'following_tags')}
           >
             <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="for_you" data-testid="feed-tab-for-you">
@@ -183,16 +442,16 @@ export default function HomePage() {
           {/* Loading state */}
           {isFeedLoading ? (
             <div className="space-y-3">
-              {[1, 2, 3].map((i) => (
+              {[0, 1, 2].map((i) => (
                 <div key={i} className="p-4 border rounded-xl bg-card space-y-3">
                   <div className="flex items-center gap-3">
-                    <Skeleton className="w-10 h-10 rounded-full" />
+                    <Skeleton className={cn('w-10 h-10 rounded-full', STAGGER_DELAY_CLASSES[i])} />
                     <div className="space-y-1.5 flex-1">
-                      <Skeleton className="h-4 w-32" />
-                      <Skeleton className="h-3 w-20" />
+                      <Skeleton className={cn('h-4 w-32', STAGGER_DELAY_CLASSES[i])} />
+                      <Skeleton className={cn('h-3 w-20', STAGGER_DELAY_CLASSES[i])} />
                     </div>
                   </div>
-                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className={cn('h-12 w-full', STAGGER_DELAY_CLASSES[i])} />
                 </div>
               ))}
             </div>
@@ -214,7 +473,9 @@ export default function HomePage() {
               posts={posts}
               hasNextPage={hasNextPage}
               isFetchingNextPage={isFetchingNextPage}
+              isFetchNextPageError={isFetchNextPageError}
               fetchNextPage={fetchNextPage}
+              focusedIndex={focusedPostIndex}
               impressionSource={isForYou ? 'recommendations' : 'feed'}
             />
           ) : isFollowingZero || isForYou ? (

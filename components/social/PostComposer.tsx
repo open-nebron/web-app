@@ -24,6 +24,8 @@ interface PostComposerProps {
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
+const DRAFT_STORAGE_KEY = 'nebron:post_draft';
+const DRAFT_PROMPT_AGE_MS = 60 * 60 * 1000; // 1h
 
 export function PostComposer({
   placeholder = "What's on your mind?",
@@ -37,9 +39,13 @@ export function PostComposer({
   const [imageKey, setImageKey] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const [staleDraftPrompt, setStaleDraftPrompt] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
   const createPostMutation = useCreatePost();
 
   const maxChars = 500;
@@ -47,10 +53,45 @@ export function PostComposer({
   const isOverLimit = remainingChars < 0;
   const isEmpty = body.trim().length === 0;
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Restore saved draft on mount (auto-restore if <1h, prompt if >=1h)
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { body?: string; savedAt?: number };
+      if (!parsed.body || !parsed.body.trim()) return;
+      const age = Date.now() - (parsed.savedAt || 0);
+      if (age >= DRAFT_PROMPT_AGE_MS) {
+        setStaleDraftPrompt(parsed.body);
+      } else {
+        setBody(parsed.body);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
+  // Auto-save draft every 3s while user has text
+  React.useEffect(() => {
+    const interval = setInterval(() => {
+      try {
+        const text = bodyRef.current;
+        if (text.trim().length > 0) {
+          localStorage.setItem(
+            DRAFT_STORAGE_KEY,
+            JSON.stringify({ body: text, savedAt: Date.now() })
+          );
+        } else {
+          localStorage.removeItem(DRAFT_STORAGE_KEY);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const uploadSelectedFile = async (file: File) => {
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       toast({
         variant: 'destructive',
@@ -97,6 +138,39 @@ export function PostComposer({
     }
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadSelectedFile(file);
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (isUploading || imagePreview) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const pasted = item.getAsFile();
+        if (pasted) {
+          e.preventDefault();
+          await uploadSelectedFile(pasted);
+          break;
+        }
+      }
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingImage(false);
+    if (isUploading || imagePreview) return;
+    const dropped = e.dataTransfer?.files?.[0];
+    if (dropped && dropped.type.startsWith('image/')) {
+      await uploadSelectedFile(dropped);
+    }
+  };
+
   const handleRemoveImage = async () => {
     if (imageKey) {
       socialApi.deletePostImage(imageKey).catch(() => {});
@@ -111,8 +185,7 @@ export function PostComposer({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitPost = React.useCallback(() => {
     if (isEmpty || isOverLimit || createPostMutation.isPending || isUploading) return;
 
     createPostMutation.mutate(
@@ -126,26 +199,109 @@ export function PostComposer({
           setImageFile(null);
           setImagePreview(null);
           setImageKey(null);
+          setStaleDraftPrompt(null);
+          try {
+            localStorage.removeItem(DRAFT_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
           if (fileInputRef.current) fileInputRef.current.value = '';
           if (onSuccess) onSuccess();
         },
       }
     );
+  }, [body, createPostMutation, imageKey, isEmpty, isOverLimit, isUploading, onSuccess]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    submitPost();
   };
 
   const autocomplete = useTokenComposerInput({
     value: body,
     setValue: setBody,
     inputRef: textareaRef,
+    onSubmit: submitPost,
   });
+
+  const handleFormKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitPost();
+    }
+  };
+
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (autocomplete.activeToken) {
+      autocomplete.handleKeyDown(e);
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      submitPost();
+    }
+  };
+
+  const dynamicRows = Math.min(12, Math.max(3, body.split('\n').length));
 
   const authorInitials = (profile?.name || profile?.username || 'U')
     .slice(0, 2)
     .toUpperCase();
 
   return (
-    <div className={cn('p-4 border rounded-xl bg-card shadow-sm', className)}>
-      <form onSubmit={handleSubmit}>
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!imagePreview && !isUploading) setIsDraggingImage(true);
+      }}
+      onDragLeave={() => setIsDraggingImage(false)}
+      onDrop={handleDrop}
+      className={cn(
+        'p-4 border rounded-xl bg-card shadow-sm transition-colors',
+        isDraggingImage && 'border-primary ring-2 ring-primary/30 bg-primary/5',
+        className
+      )}
+    >
+      {staleDraftPrompt && (
+        <div
+          data-testid="post-restore-draft-banner"
+          className="mb-3 flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs"
+        >
+          <span className="text-muted-foreground">Restore unsaved draft?</span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              className="h-7 px-2.5 text-xs"
+              onClick={() => {
+                setBody(staleDraftPrompt);
+                setStaleDraftPrompt(null);
+              }}
+            >
+              Restore
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                setStaleDraftPrompt(null);
+                try {
+                  localStorage.removeItem(DRAFT_STORAGE_KEY);
+                } catch {
+                  // ignore
+                }
+              }}
+            >
+              Discard
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown}>
         <div className="flex gap-3">
           <Avatar className="w-10 h-10 shrink-0">
             <AvatarImage
@@ -170,10 +326,11 @@ export function PostComposer({
               onClick={autocomplete.handleCursorEvent}
               onKeyUp={autocomplete.handleCursorEvent}
               onBlur={autocomplete.clearAutocomplete}
-              onKeyDown={autocomplete.handleKeyDown}
+              onKeyDown={handleTextareaKeyDown}
+              onPaste={handlePaste}
               placeholder={placeholder}
-              rows={3}
-              className="resize-none border-none focus-visible:ring-0 p-0 text-base shadow-none bg-transparent placeholder:text-muted-foreground"
+              rows={dynamicRows}
+              className="resize-none border-none focus-visible:ring-0 p-0 text-base shadow-none bg-transparent placeholder:text-muted-foreground max-h-[300px] overflow-y-auto"
             />
 
             {/* Image Preview */}

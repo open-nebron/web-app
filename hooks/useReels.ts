@@ -14,6 +14,7 @@ import {
   hasViewedReelInSession,
   markReelViewedInSession,
 } from '@/lib/reels-api';
+import { exploreApi } from '@/lib/explore-api';
 import { captureAnalytics } from '@/lib/analytics';
 import { toast } from '@/components/ui/use-toast';
 import type {
@@ -34,6 +35,20 @@ export function useReelsFeed() {
     queryFn: ({ pageParam }) => reelsApi.getFeedReels(pageParam, 10),
     initialPageParam: undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useTrendingReelsFeed() {
+  return useQuery<ReelsFeedResponse>({
+    queryKey: ['reels-for-you'],
+    queryFn: async () => {
+      const res = await exploreApi.getTrending({ type: 'reels', period: '7d', limit: 20 });
+      return {
+        items: res.items ?? [],
+        nextCursor: null,
+      };
+    },
     staleTime: 30 * 1000,
   });
 }
@@ -123,6 +138,13 @@ export function useCreateReel() {
         return {
           ...old,
           pages: [{ ...first, items: [created, ...first.items] }, ...rest],
+        };
+      });
+      queryClient.setQueryData<ReelsFeedResponse>(['reels-for-you'], (old) => {
+        if (!old) return { items: [created], nextCursor: null };
+        return {
+          ...old,
+          items: [created, ...old.items.filter((i) => i.id !== created.id)],
         };
       });
       queryClient.invalidateQueries({ queryKey: ['user-reels', created.authorId] });
