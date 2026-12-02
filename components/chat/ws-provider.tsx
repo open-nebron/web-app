@@ -49,6 +49,10 @@ interface WsContextType {
   sendTyping: (conversationId: string, isTyping: boolean) => Promise<unknown>;
   subscribeChannel: (conversationId: string) => void;
   unsubscribeChannel: (conversationId: string) => void;
+  subscribeLive: (streamId: string) => Promise<any>;
+  unsubscribeLive: (streamId: string) => void;
+  sendLiveChat: (streamId: string, body: string) => Promise<any>;
+  sendLiveHeart: (streamId: string, count?: number) => void;
 }
 
 const WsContext = createContext<WsContextType | null>(null);
@@ -682,6 +686,17 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       queryClient.invalidateQueries({ queryKey: ['profile'] });
     });
 
+    const unsubLiveStarted = client.on('live.started', (data: unknown) => {
+      const p = (data as { payload?: { username?: string; title?: string } })?.payload;
+      queryClient.invalidateQueries({ queryKey: ['live-streams'] });
+      if (p?.username) {
+        toast({
+          title: `@${p.username} is live`,
+          description: p.title || 'Tune in to watch the live broadcast',
+        });
+      }
+    });
+
     return () => {
       unsubStatus();
       unsubTyping();
@@ -732,6 +747,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubCommentSaved();
       unsubCommentUnsaved();
       unsubContentShared();
+      unsubLiveStarted();
     };
   }, [client, queryClient, setWsStatus, addTyping, clearTyping, setPresence, batchSetPresence, starMessageId, unstarMessageId]);
 
@@ -775,6 +791,10 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     sendTyping: (convId, isTyping) => client.sendTyping(convId, isTyping),
     subscribeChannel: (convId) => client.subscribeChannel(convId),
     unsubscribeChannel: (convId) => client.unsubscribeChannel(convId),
+    subscribeLive: (streamId) => client.subscribeLive(streamId),
+    unsubscribeLive: (streamId) => client.unsubscribeLive(streamId),
+    sendLiveChat: (streamId, body) => client.sendLiveChat(streamId, body),
+    sendLiveHeart: (streamId, count) => client.sendLiveHeart(streamId, count),
   };
 
   return <WsContext.Provider value={value}>{children}</WsContext.Provider>;

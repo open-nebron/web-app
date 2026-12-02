@@ -1,0 +1,89 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import { Radio } from 'lucide-react';
+import { liveApi, type LiveStreamDTO } from '@/lib/live-api';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { VerifiedBadge } from '@/components/social/verified-badge';
+
+export function GoLiveBanner() {
+  const { data: streams = [] } = useQuery<LiveStreamDTO[]>({
+    queryKey: ['live-streams', 'banner'],
+    queryFn: () => liveApi.listStreams({ status: 'live', limit: 12 }),
+    refetchInterval: 20_000,
+    staleTime: 10_000,
+  });
+
+  if (streams.length === 0) return null;
+
+  // Prioritize streams from hosts followed by viewer, cap at 3 cards
+  const prioritized = [...streams]
+    .sort((a, b) => {
+      const aFollow = a.isFollowingHost ? 1 : 0;
+      const bFollow = b.isFollowingHost ? 1 : 0;
+      if (bFollow !== aFollow) return bFollow - aFollow;
+      return b.viewerCount - a.viewerCount;
+    })
+    .slice(0, 3);
+
+  return (
+    <div
+      data-testid="go-live-banner"
+      className="rounded-xl border bg-card/80 p-3.5 space-y-2.5 shadow-2xs"
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <Radio className="w-3.5 h-3.5 text-red-500 animate-pulse" />
+          <span>Live Now</span>
+        </div>
+        <Link href="/live" className="text-xs font-medium text-primary hover:underline">
+          View all
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {prioritized.map((stream) => {
+          const host = stream.host;
+          const label = host?.name || host?.username || 'User';
+          return (
+            <Link
+              key={stream.id}
+              href={`/live/${stream.id}`}
+              className="flex items-center justify-between gap-2.5 rounded-lg border bg-background/70 px-3 py-2 hover:border-primary/50 transition-colors"
+              data-testid={`live-strip-item-${stream.id}`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative shrink-0">
+                  <Avatar className="w-9 h-9 ring-2 ring-red-500">
+                    <AvatarImage src={host?.avatarUrl || undefined} alt={label} />
+                    <AvatarFallback className="text-xs font-semibold">
+                      {label.slice(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-red-600 px-1 text-[8px] font-bold uppercase text-white">
+                    LIVE
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-semibold truncate">
+                    <span className="truncate">{host?.username || label}</span>
+                    {host?.verified && <VerifiedBadge size="sm" />}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    {stream.title}
+                  </p>
+                </div>
+              </div>
+              <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-[11px] shrink-0">
+                Watch
+              </Button>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

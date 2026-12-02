@@ -13,6 +13,7 @@ import { AppHeader } from '@/components/layout/app-header';
 import { PostComposer } from '@/components/social/PostComposer';
 import { PostList } from '@/components/social/PostList';
 import { StoryBar } from '@/components/stories/story-bar';
+import { GoLiveBanner } from '@/components/live/go-live-banner';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -89,6 +90,9 @@ export default function HomePage() {
         <div className="flex-1 max-w-2xl space-y-6">
           {/* Stories bar at top of home feed */}
           <StoryBar />
+
+          {/* Active live streams strip (max 3, followed prioritized) */}
+          <GoLiveBanner />
 
           {/* Dismissible Find Friends banner for new users (first 7 days) */}
           {isWithinFirst7Days && !findFriendsDismissed && (

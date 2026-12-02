@@ -23,6 +23,7 @@ import {
   Layers,
   QrCode,
   UserPlus,
+  Radio,
 } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
 import { useAuth } from '@/hooks/use-auth';
@@ -194,6 +195,18 @@ export function AppSidebar() {
               >
                 <Play className="h-4 w-4" />
                 <span>Reels</span>
+              </Link>
+
+              <Link
+                href="/live"
+                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  pathname.startsWith('/live')
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                }`}
+              >
+                <Radio className="h-4 w-4 text-red-500" />
+                <span>Live</span>
               </Link>
 
               <Link

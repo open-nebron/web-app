@@ -12,6 +12,7 @@ interface StoryTileProps {
   isMine?: boolean;
   hasStories?: boolean;
   hasUnviewed?: boolean;
+  isLive?: boolean;
   onClick: () => void;
   onAddClick?: () => void;
 }
@@ -23,13 +24,16 @@ export function StoryTile({
   isMine = false,
   hasStories = false,
   hasUnviewed = false,
+  isLive = false,
   onClick,
   onAddClick,
 }: StoryTileProps) {
   const initials = (name || username || 'U').slice(0, 2).toUpperCase();
   const displayName = isMine ? 'Your story' : name || username;
 
-  const ringClass = hasStories
+  const ringClass = isLive
+    ? 'bg-gradient-to-tr from-red-600 via-rose-500 to-pink-500'
+    : hasStories
     ? hasUnviewed
       ? 'bg-gradient-to-tr from-blue-600 via-sky-500 to-cyan-400'
       : 'bg-muted-foreground/35'
@@ -62,6 +66,12 @@ export function StoryTile({
             </Avatar>
           </div>
         </button>
+
+        {isLive && (
+          <span className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-red-600 px-1.5 py-0.2 text-[9px] font-bold uppercase text-white border border-background shadow">
+            LIVE
+          </span>
+        )}
 
         {isMine && (
           <button

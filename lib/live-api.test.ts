@@ -1,0 +1,47 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import {
+  liveApi,
+  resolveLivekitPublicUrl,
+  StreamEndedError,
+  StreamFullError,
+} from './live-api';
+import * as apiModule from './api';
+
+describe('V6-6 Live Streaming API helpers', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('calls /live/streams endpoints and normalizes watch-token 429/410 errors', async () => {
+    const spy = vi
+      .spyOn(apiModule, 'apiFetch')
+      .mockResolvedValueOnce({
+        id: 'st_1',
+        roomName: 'live_st_1',
+        ingestType: 'rtmp',
+        rtmpUrl: 'rtmp://localhost:1935/live',
+        streamKey: 'sk_123',
+      })
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new apiModule.ApiError(429, 'Stream full'))
+      .mockRejectedValueOnce(new apiModule.ApiError(410, 'Ended'));
+
+    const created = await liveApi.createStream({
+      title: 'Test Stream',
+      category: 'gaming',
+      ingestType: 'rtmp',
+    });
+    expect(created.id).toBe('st_1');
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/core/live/streams');
+
+    await liveApi.goLive('st_1');
+    expect(spy.mock.calls[1]?.[0]).toBe('/api/core/live/streams/st_1/go-live');
+
+    await expect(liveApi.getWatchToken('st_1')).rejects.toBeInstanceOf(StreamFullError);
+    await expect(liveApi.getWatchToken('st_2')).rejects.toBeInstanceOf(StreamEndedError);
+  });
+
+  it('resolves LiveKit server URL cleanly on localhost', () => {
+    expect(resolveLivekitPublicUrl('ws://localhost:7880')).toBe('ws://localhost:7880');
+  });
+});

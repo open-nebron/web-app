@@ -109,6 +109,7 @@ export class WsClient {
   private pendingAcks: Map<string, PendingAck> = new Map();
   private messageQueue: QueuedFrame[] = [];
   private subscribedChannels: Set<string> = new Set();
+  private subscribedLiveStreams: Set<string> = new Set();
   private rateLimiter = new ClientRateLimiter();
   private isExplicitlyClosed = false;
   private hasTriedTokenRefreshOn4401 = false;
@@ -554,6 +555,52 @@ export class WsClient {
     this.subscribedChannels.delete(conversationId);
   }
 
+  public subscribeLive(streamId: string): Promise<any> {
+    if (!streamId) return Promise.resolve();
+    this.subscribedLiveStreams.add(streamId);
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      return this.send('live.subscribe', { streamId }).catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
+  public unsubscribeLive(streamId: string): void {
+    if (!streamId) return;
+    this.subscribedLiveStreams.delete(streamId);
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      try {
+        this.socket.send(
+          JSON.stringify({
+            type: 'live.unsubscribe',
+            payload: { streamId },
+            id: 'unsub-' + Math.random().toString(36).substring(2, 9),
+          })
+        );
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  public sendLiveChat(streamId: string, body: string): Promise<any> {
+    return this.send('live.chat', { streamId, body });
+  }
+
+  public sendLiveHeart(streamId: string, count = 1): void {
+    if (!streamId || !this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+    try {
+      this.socket.send(
+        JSON.stringify({
+          type: 'live.heart',
+          payload: { streamId, count },
+          id: 'heart-' + Math.random().toString(36).substring(2, 9),
+        })
+      );
+    } catch {
+      // Ignore
+    }
+  }
+
   private resubscribeChannels(): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
     this.subscribedChannels.forEach((conversationId) => {
@@ -568,6 +615,20 @@ export class WsClient {
         );
       } catch {
         // Ignore socket write error
+      }
+    });
+    this.subscribedLiveStreams.forEach((streamId) => {
+      const id = 'lsub-' + Math.random().toString(36).substring(2, 9);
+      try {
+        this.socket!.send(
+          JSON.stringify({
+            type: 'live.subscribe',
+            payload: { streamId },
+            id,
+          })
+        );
+      } catch {
+        // Ignore
       }
     });
   }
