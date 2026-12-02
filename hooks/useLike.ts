@@ -3,12 +3,14 @@
 import { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { socialApi } from '@/lib/social-api';
+import { reelsApi } from '@/lib/reels-api';
 import { toast } from '@/components/ui/use-toast';
 
 export function useLike(
   postId: string,
   initialLiked: boolean = false,
-  initialCount: number = 0
+  initialCount: number = 0,
+  contentType: 'post' | 'reel' = 'post'
 ) {
   const queryClient = useQueryClient();
   const [liked, setLiked] = useState(initialLiked);
@@ -22,8 +24,26 @@ export function useLike(
     setLikeCount(initialCount);
   }, [initialCount]);
 
+  const invalidateRelated = () => {
+    if (contentType === 'reel') {
+      queryClient.invalidateQueries({ queryKey: ['reel', postId] });
+      queryClient.invalidateQueries({ queryKey: ['reels'] });
+    } else {
+      queryClient.invalidateQueries({ queryKey: ['post', postId] });
+      queryClient.invalidateQueries({ queryKey: ['posts'] });
+    }
+    queryClient.invalidateQueries({ queryKey: ['feed'] });
+    queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+  };
+
   const likeMutation = useMutation({
-    mutationFn: () => socialApi.likePost(postId),
+    mutationFn: async () => {
+      if (contentType === 'reel') {
+        await reelsApi.likeReel(postId);
+      } else {
+        await socialApi.likePost(postId);
+      }
+    },
     onMutate: () => {
       setLiked(true);
       setLikeCount((prev) => prev + 1);
@@ -34,18 +54,20 @@ export function useLike(
       toast({
         variant: 'destructive',
         title: 'Like failed',
-        description: error.message || 'Could not like post',
+        description: error.message || `Could not like ${contentType}`,
       });
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['post', postId] });
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-    },
+    onSettled: invalidateRelated,
   });
 
   const unlikeMutation = useMutation({
-    mutationFn: () => socialApi.unlikePost(postId),
+    mutationFn: async () => {
+      if (contentType === 'reel') {
+        await reelsApi.unlikeReel(postId);
+      } else {
+        await socialApi.unlikePost(postId);
+      }
+    },
     onMutate: () => {
       setLiked(false);
       setLikeCount((prev) => Math.max(0, prev - 1));
@@ -56,14 +78,10 @@ export function useLike(
       toast({
         variant: 'destructive',
         title: 'Unlike failed',
-        description: error.message || 'Could not unlike post',
+        description: error.message || `Could not unlike ${contentType}`,
       });
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['post', postId] });
-      queryClient.invalidateQueries({ queryKey: ['posts'] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-    },
+    onSettled: invalidateRelated,
   });
 
   const toggleLike = (e?: React.MouseEvent) => {

@@ -17,9 +17,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useLike } from '@/hooks/useLike';
-import { useTogglePostSave, useShareContent } from '@/hooks/useSaved';
+import { useTogglePostSave, useToggleReelSave, useShareContent } from '@/hooks/useSaved';
 import { useProfile } from '@/hooks/use-profile';
 import { useDeletePost, useEditPost } from '@/hooks/usePosts';
+import { useDeleteReel } from '@/hooks/useReels';
 import { useImpressionBeacon } from '@/lib/beacons';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 import { toast } from '@/components/ui/use-toast';
@@ -31,8 +32,10 @@ import { ReportDialog } from '@/components/reports/ReportDialog';
 import type { AnalyticsSource, Post } from '@/lib/types';
 import {
   Bookmark,
+  Film,
   Heart,
   MessageCircle,
+  Play,
   Share2,
   Trash2,
   MoreHorizontal,
@@ -63,9 +66,14 @@ export function PostCard({
 }: PostCardProps) {
   const router = useRouter();
   const { data: myProfile } = useProfile();
+  const isReel = post.contentType === 'reel';
+  const contentType: 'post' | 'reel' = isReel ? 'reel' : 'post';
+  const contentPath = isReel ? `/reels/${post.id}` : `/posts/${post.id}`;
+
   const deleteMutation = useDeletePost();
+  const deleteReelMutation = useDeleteReel();
   const editMutation = useEditPost(post.id);
-  const impressionRef = useImpressionBeacon<HTMLElement>('post', post.id, impressionSource);
+  const impressionRef = useImpressionBeacon<HTMLElement>(contentType, post.id, impressionSource);
 
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [isCommentSheetOpen, setIsCommentSheetOpen] = useState(false);
@@ -80,9 +88,11 @@ export function PostCard({
   const { liked, likeCount, isLoading: isLikeLoading, toggleLike } = useLike(
     post.id,
     post.likedByViewer,
-    post.likeCount
+    post.likeCount,
+    contentType
   );
   const saveMutation = useTogglePostSave();
+  const reelSaveMutation = useToggleReelSave();
   const shareMutation = useShareContent();
 
   const isSaved = Boolean(post.savedByViewer);
@@ -115,13 +125,15 @@ export function PostCard({
     if (onPostClick) {
       onPostClick(post);
     } else {
-      router.push(`/posts/${post.id}`);
+      router.push(contentPath);
     }
   };
 
   const handleCommentClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (disableCommentSheet) {
+    if (isReel) {
+      router.push(contentPath);
+    } else if (disableCommentSheet) {
       handleCardClick(e);
     } else {
       setIsCommentSheetOpen(true);
@@ -133,9 +145,9 @@ export function PostCard({
       e.stopPropagation();
       e.preventDefault();
     }
-    let url = `${window.location.origin}/posts/${post.id}`;
+    let url = `${window.location.origin}${contentPath}`;
     try {
-      const tracked = await shareMutation.mutateAsync({ contentType: 'post', contentId: post.id });
+      const tracked = await shareMutation.mutateAsync({ contentType, contentId: post.id });
       if (tracked?.url) url = tracked.url;
     } catch {
       // Fallback to local URL
@@ -158,6 +170,11 @@ export function PostCard({
   const handleToggleSave = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    if (isReel) {
+      if (reelSaveMutation.isPending) return;
+      reelSaveMutation.mutate({ reelId: post.id, currentlySaved: isSaved });
+      return;
+    }
     if (saveMutation.isPending) return;
     saveMutation.mutate({ postId: post.id, currentlySaved: isSaved });
   };
@@ -170,6 +187,11 @@ export function PostCard({
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    if (isReel) {
+      if (!confirm('Are you sure you want to delete this reel?')) return;
+      deleteReelMutation.mutate(post.id);
+      return;
+    }
     if (!confirm('Are you sure you want to delete this post?')) return;
     deleteMutation.mutate(post.id);
   };
@@ -296,7 +318,7 @@ export function PostCard({
                     Share to chat
                   </DropdownMenuItem>
 
-                  {!isAuthor && (
+                  {!isAuthor && !isReel && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
@@ -312,16 +334,18 @@ export function PostCard({
                   {isAuthor && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={handleStartEdit}>
-                        <Pencil className="w-4 h-4 mr-2" />
-                        Edit post
-                      </DropdownMenuItem>
+                      {!isReel && (
+                        <DropdownMenuItem onClick={handleStartEdit}>
+                          <Pencil className="w-4 h-4 mr-2" />
+                          Edit post
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem
                         onClick={handleDelete}
                         className="text-destructive focus:text-destructive"
                       >
                         <Trash2 className="w-4 h-4 mr-2" />
-                        Delete post
+                        {isReel ? 'Delete reel' : 'Delete post'}
                       </DropdownMenuItem>
                     </>
                   )}
@@ -410,8 +434,37 @@ export function PostCard({
                   <RichText text={post.body} />
                 </p>
 
-                {/* Post Image */}
-                {hasImage && post.imageUrl && (
+                {/* Reel Video / Thumbnail Preview */}
+                {isReel && (post.imageUrl || post.videoUrl) ? (
+                  <div className="relative mt-3 overflow-hidden rounded-xl border border-border/50 bg-black flex items-center justify-center max-h-[400px]">
+                    {post.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={normalizeStorageUrl(post.imageUrl)}
+                        alt={post.body || 'Reel preview'}
+                        className="max-h-[400px] w-full object-cover opacity-90 transition-transform hover:scale-[1.01]"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <video
+                        src={normalizeStorageUrl(post.videoUrl)}
+                        preload="metadata"
+                        muted
+                        playsInline
+                        className="max-h-[400px] w-full object-cover opacity-90"
+                      />
+                    )}
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <span className="w-12 h-12 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-sm border border-white/20">
+                        <Play className="w-5 h-5 fill-white ml-0.5" />
+                      </span>
+                    </div>
+                    <span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
+                      <Film className="w-3 h-3" />
+                      Reel{typeof post.duration === 'number' && post.duration > 0 ? ` · ${Math.round(post.duration)}s` : ''}
+                    </span>
+                  </div>
+                ) : hasImage && post.imageUrl ? (
                   <div
                     className="mt-3 overflow-hidden rounded-xl border border-border/50 bg-muted/20"
                     onClick={(e) => {
@@ -427,7 +480,7 @@ export function PostCard({
                       loading="lazy"
                     />
                   </div>
-                )}
+                ) : null}
 
                 {/* Footer action buttons */}
                 <div className="flex items-center gap-6 mt-3.5 pt-1 text-muted-foreground">
@@ -474,9 +527,9 @@ export function PostCard({
                   <button
                     type="button"
                     onClick={handleToggleSave}
-                    disabled={saveMutation.isPending}
+                    disabled={saveMutation.isPending || reelSaveMutation.isPending}
                     data-testid={`post-save-btn-${post.id}`}
-                    aria-label={isSaved ? 'Unsave post' : 'Save post'}
+                    aria-label={isSaved ? `Unsave ${contentType}` : `Save ${contentType}`}
                     className={cn(
                       'ml-auto flex items-center gap-1.5 text-xs transition-colors hover:text-primary group',
                       isSaved && 'text-primary font-semibold'
@@ -511,8 +564,8 @@ export function PostCard({
         </div>
       </article>
 
-      {/* Lightbox Modal */}
-      {post.imageUrl && (
+      {/* Lightbox Modal (posts only) */}
+      {!isReel && post.imageUrl && (
         <Lightbox
           src={post.imageUrl}
           alt={`Image by ${post.author.username}`}
@@ -521,8 +574,8 @@ export function PostCard({
         />
       )}
 
-      {/* Comments Sheet */}
-      {!disableCommentSheet && (
+      {/* Comments Sheet (posts only) */}
+      {!isReel && !disableCommentSheet && (
         <CommentSheet
           post={post}
           isOpen={isCommentSheetOpen}
@@ -537,14 +590,16 @@ export function PostCard({
         onOpenChange={setIsShareDialogOpen}
       />
 
-      {/* Report Post Dialog */}
-      <ReportDialog
-        open={isReportDialogOpen}
-        onOpenChange={setIsReportDialogOpen}
-        targetType="post"
-        targetId={post.id}
-        targetTitle={post.body.slice(0, 50)}
-      />
+      {/* Report Post Dialog (posts only) */}
+      {!isReel && (
+        <ReportDialog
+          open={isReportDialogOpen}
+          onOpenChange={setIsReportDialogOpen}
+          targetType="post"
+          targetId={post.id}
+          targetTitle={post.body.slice(0, 50)}
+        />
+      )}
     </>
   );
 }

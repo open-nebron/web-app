@@ -13,7 +13,7 @@ interface SharePostDialogProps {
 export function SharePostDialog({ post, open, onOpenChange }: SharePostDialogProps) {
   return (
     <ShareDialog
-      contentType="post"
+      contentType={post?.contentType === 'reel' ? 'reel' : 'post'}
       contentId={post?.id ?? ''}
       previewText={post?.body}
       post={post}

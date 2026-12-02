@@ -122,9 +122,12 @@ export interface Comment {
 
 export interface Post {
   id: string;
+  contentType?: 'post' | 'reel';
   body: string;
   imageKey?: string | null;
   imageUrl?: string | null;
+  videoUrl?: string | null;
+  duration?: number;
   mentions?: string[];
   hashtags?: string[];
   likeCount: number;
@@ -864,6 +867,8 @@ export interface RecommendationFeedItem {
     caption?: string | null;
     videoUrl?: string;
     thumbnailUrl?: string | null;
+    duration?: number;
+    likedByMe?: boolean;
   };
   score: number;
   reason: RecommendationFeedReason;

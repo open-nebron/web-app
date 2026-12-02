@@ -6,10 +6,36 @@ import { socialApi } from '@/lib/social-api';
 import { toast } from '@/components/ui/use-toast';
 import type {
   Post,
+  RecommendationFeedItem,
   RecommendedUserItem,
   SimilarContentItem,
   UserSuggestionItem,
 } from '@/lib/types';
+
+export function mapRecommendationItemToPost(item: RecommendationFeedItem): Post {
+  const content = item.content;
+  return {
+    id: content.id,
+    contentType: item.contentType,
+    body: content.body ?? content.caption ?? '',
+    imageKey: content.imageKey ?? null,
+    imageUrl: content.imageUrl ?? content.thumbnailUrl ?? null,
+    videoUrl: content.videoUrl ?? null,
+    duration: content.duration,
+    mentions: content.mentions ?? [],
+    hashtags: content.hashtags ?? [],
+    likeCount: content.likeCount ?? 0,
+    commentCount: content.commentCount ?? 0,
+    saveCount: content.saveCount ?? 0,
+    shareCount: content.shareCount ?? 0,
+    likedByViewer: Boolean(content.likedByViewer ?? content.likedByMe),
+    savedByViewer: Boolean(content.savedByViewer),
+    createdAt: content.createdAt,
+    updatedAt: content.updatedAt ?? null,
+    author: content.author,
+    recommendationReason: item.reason,
+  };
+}
 
 interface FeedPageResult {
   data: Post[];
@@ -43,27 +69,7 @@ export function useRecommendedFeed(limit: number = 20) {
       try {
         const res = await socialApi.getRecommendedFeed(pageParam as string | undefined, limit);
         fallbackToastShownRef.current = false;
-        const mappedPosts: Post[] = (res.data ?? []).map((item) => {
-          const content = item.content;
-          return {
-            id: content.id,
-            body: content.body ?? content.caption ?? '',
-            imageKey: content.imageKey ?? null,
-            imageUrl: content.imageUrl ?? content.thumbnailUrl ?? null,
-            mentions: content.mentions ?? [],
-            hashtags: content.hashtags ?? [],
-            likeCount: content.likeCount ?? 0,
-            commentCount: content.commentCount ?? 0,
-            saveCount: content.saveCount ?? 0,
-            shareCount: content.shareCount ?? 0,
-            likedByViewer: Boolean(content.likedByViewer),
-            savedByViewer: Boolean(content.savedByViewer),
-            createdAt: content.createdAt,
-            updatedAt: content.updatedAt ?? null,
-            author: content.author,
-            recommendationReason: item.reason,
-          };
-        });
+        const mappedPosts: Post[] = (res.data ?? []).map(mapRecommendationItemToPost);
 
         return {
           data: mappedPosts,
