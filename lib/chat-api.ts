@@ -35,6 +35,14 @@ function unwrapResponseData<T>(res: T | { data: T }): T {
     : (res as T);
 }
 
+export interface MessageTranslationResult {
+  translatedText: string;
+  detectedLang: string;
+  sourceLang: string;
+  targetLang: string;
+  fromCache: boolean;
+}
+
 export const chatApi = {
   async listConversations(params: ListConversationsParams = {}): Promise<Conversation[]> {
     const query = new URLSearchParams();
@@ -576,6 +584,19 @@ export const chatApi = {
       {
         method: 'POST',
         body: JSON.stringify(input),
+      }
+    );
+  },
+
+  async translateMessage(
+    messageId: string,
+    targetLang?: string
+  ): Promise<MessageTranslationResult> {
+    const qs = targetLang ? `?lang=${encodeURIComponent(targetLang)}` : '';
+    return apiFetch<MessageTranslationResult>(
+      `/api/chat/messages/${encodeURIComponent(messageId)}/translate${qs}`,
+      {
+        method: 'POST',
       }
     );
   },

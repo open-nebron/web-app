@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import type { ChatMessage } from '@/lib/chat-types';
 import { MessageStatusIcon } from './message-status';
@@ -8,6 +8,7 @@ import { UserPopover } from '@/components/users/user-popover';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import {
   Dialog,
   DialogContent,
@@ -18,10 +19,12 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/use-toast';
 import { useUser } from '@/hooks/use-user';
+import { useProfile } from '@/hooks/use-profile';
 import { cn } from '@/lib/utils';
-import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus } from 'lucide-react';
+import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus, Languages } from 'lucide-react';
 import { useChatStore } from '@/lib/chat-store';
-import { chatApi } from '@/lib/chat-api';
+import { chatApi, type MessageTranslationResult } from '@/lib/chat-api';
+import { useAutoTranslatePreference } from '@/lib/translation-prefs';
 import { MessageReactions } from './message-reactions';
 import { EmojiPicker } from './emoji-picker';
 import { ForwardDialog } from './forward-dialog';
@@ -120,10 +123,59 @@ export function MessageRow({
 }: MessageRowProps) {
   const isSystem = message.kind === 'system';
   const { data: sender } = useUser(!isSelf && !isSystem && message.senderId ? message.senderId : undefined);
+  const { data: myProfile } = useProfile();
+  const [autoTranslateEnabled] = useAutoTranslatePreference();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showForwardDialog, setShowForwardDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [translation, setTranslation] = useState<MessageTranslationResult | null>(null);
+  const [translationHidden, setTranslationHidden] = useState(false);
+  const [isTranslating, setIsTranslating] = useState(false);
+  const autoTranslatedKeyRef = useRef<string | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const preferredLang = myProfile?.language || 'en';
+  const canTranslate =
+    !isSystem &&
+    !message.deleted &&
+    message.kind !== 'call_invite' &&
+    Boolean(message.id) &&
+    Boolean(message.body?.trim()) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id || '');
+
+  useEffect(() => {
+    if (!autoTranslateEnabled || isSelf || !canTranslate || !message.id) return;
+    const key = `${message.id}:${message.body}:${preferredLang}`;
+    if (autoTranslatedKeyRef.current === key) return;
+    autoTranslatedKeyRef.current = key;
+
+    let cancelled = false;
+    setIsTranslating(true);
+    chatApi
+      .translateMessage(message.id, preferredLang)
+      .then((res) => {
+        if (cancelled) return;
+        const srcBase = res.detectedLang?.toLowerCase().split('-')[0];
+        const dstBase = preferredLang.toLowerCase().split('-')[0];
+        if (srcBase && dstBase && srcBase === dstBase && res.translatedText.trim() === message.body?.trim()) {
+          return;
+        }
+        setTranslation(res);
+        setTranslationHidden(false);
+      })
+      .catch(() => {
+        // Silent fallback on background auto-translate
+      })
+      .finally(() => {
+        if (!cancelled) setIsTranslating(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [autoTranslateEnabled, isSelf, canTranslate, message.id, message.body, preferredLang]);
 
   const { setEditingMessage, setReplyingTo, starredMessageIds, starMessageId, unstarMessageId } = useChatStore();
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
@@ -205,6 +257,43 @@ export function MessageRow({
 
   const handleEdit = () => {
     setEditingMessage(message);
+  };
+
+  const handleTranslate = async () => {
+    if (!message.id || isTranslating) return;
+    setContextMenuOpen(false);
+    if (translation && !translationHidden) {
+      setTranslationHidden(true);
+      return;
+    }
+    if (translation && translationHidden) {
+      setTranslationHidden(false);
+      return;
+    }
+    try {
+      setIsTranslating(true);
+      const res = await chatApi.translateMessage(message.id, preferredLang);
+      setTranslation(res);
+      setTranslationHidden(false);
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Translation failed',
+        description: err instanceof Error ? err.message : 'Could not translate message',
+      });
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const handleCopyTranslation = async () => {
+    if (!translation?.translatedText) return;
+    try {
+      await navigator.clipboard.writeText(translation.translatedText);
+      toast({ title: 'Translation copied' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Could not copy translation' });
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -322,6 +411,32 @@ export function MessageRow({
                 aria-label="Copy message"
               >
                 <Copy className="w-3.5 h-3.5" />
+              </Button>
+            )}
+
+            {/* Translate button */}
+            {canTranslate && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  'h-7 w-7 rounded-full',
+                  translation && !translationHidden
+                    ? 'text-primary hover:text-primary/80'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+                onClick={handleTranslate}
+                disabled={isTranslating}
+                aria-label={translation && !translationHidden ? 'Hide translation' : 'Translate message'}
+                title={translation && !translationHidden ? 'Hide translation' : 'Translate message'}
+                data-testid="msg-translate-btn"
+              >
+                {isTranslating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Languages className="w-3.5 h-3.5" />
+                )}
               </Button>
             )}
 
@@ -468,78 +583,200 @@ export function MessageRow({
               </div>
             </div>
           ) : (
-            <div
-              className={cn(
-                'relative px-3.5 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap leading-relaxed shadow-sm transition-colors',
-                isSelf
-                  ? 'bg-primary text-primary-foreground rounded-br-xs'
-                  : 'bg-muted text-foreground rounded-bl-xs',
-                mentionsMe && !isSelf && 'ring-1 ring-primary/40 bg-primary/10'
-              )}
-            >
-              {/* Forwarded from indicator */}
-              {message.forwardedFrom && (
+            <Popover open={contextMenuOpen} onOpenChange={setContextMenuOpen}>
+              <PopoverAnchor asChild>
                 <div
+                  onContextMenu={(e) => {
+                    if (!canTranslate && !message.body) return;
+                    e.preventDefault();
+                    setContextMenuOpen(true);
+                  }}
+                  onTouchStart={() => {
+                    if (!canTranslate) return;
+                    longPressTimerRef.current = setTimeout(() => {
+                      setContextMenuOpen(true);
+                    }, 500);
+                  }}
+                  onTouchEnd={() => {
+                    if (longPressTimerRef.current) {
+                      clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                    }
+                  }}
+                  onTouchMove={() => {
+                    if (longPressTimerRef.current) {
+                      clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                    }
+                  }}
                   className={cn(
-                    'flex items-center gap-1 text-[11px] mb-1 font-medium select-none',
-                    isSelf ? 'text-primary-foreground/80' : 'text-muted-foreground'
-                  )}
-                >
-                  <Forward className="w-3 h-3" />
-                  <span>Forwarded from @{forwardSenderName}</span>
-                </div>
-              )}
-
-              {/* Reply-to quote block */}
-              {message.replyTo && (
-                <div
-                  onClick={() => handleJumpToMessage(message.replyTo?.id)}
-                  className={cn(
-                    'text-xs px-2.5 py-1 mb-1.5 rounded-lg border-l-2 cursor-pointer transition-colors select-none text-left',
+                    'relative px-3.5 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap leading-relaxed shadow-sm transition-colors',
                     isSelf
-                      ? 'bg-primary-foreground/15 border-primary-foreground/70 hover:bg-primary-foreground/25 text-primary-foreground'
-                      : 'bg-background/60 border-primary hover:bg-background/90 text-muted-foreground'
+                      ? 'bg-primary text-primary-foreground rounded-br-xs'
+                      : 'bg-muted text-foreground rounded-bl-xs',
+                    mentionsMe && !isSelf && 'ring-1 ring-primary/40 bg-primary/10'
                   )}
                 >
-                  <div className="font-semibold text-[11px] flex items-center gap-1">
-                    <Reply className="w-3 h-3 rotate-180" />
-                    <span>{replySenderName}</span>
-                  </div>
-                  <div className="line-clamp-1 italic text-[11px]">
-                    {message.replyTo.deleted ? '(original message deleted)' : message.replyTo.body}
+                  {/* Forwarded from indicator */}
+                  {message.forwardedFrom && (
+                    <div
+                      className={cn(
+                        'flex items-center gap-1 text-[11px] mb-1 font-medium select-none',
+                        isSelf ? 'text-primary-foreground/80' : 'text-muted-foreground'
+                      )}
+                    >
+                      <Forward className="w-3 h-3" />
+                      <span>Forwarded from @{forwardSenderName}</span>
+                    </div>
+                  )}
+
+                  {/* Reply-to quote block */}
+                  {message.replyTo && (
+                    <div
+                      onClick={() => handleJumpToMessage(message.replyTo?.id)}
+                      className={cn(
+                        'text-xs px-2.5 py-1 mb-1.5 rounded-lg border-l-2 cursor-pointer transition-colors select-none text-left',
+                        isSelf
+                          ? 'bg-primary-foreground/15 border-primary-foreground/70 hover:bg-primary-foreground/25 text-primary-foreground'
+                          : 'bg-background/60 border-primary hover:bg-background/90 text-muted-foreground'
+                      )}
+                    >
+                      <div className="font-semibold text-[11px] flex items-center gap-1">
+                        <Reply className="w-3 h-3 rotate-180" />
+                        <span>{replySenderName}</span>
+                      </div>
+                      <div className="line-clamp-1 italic text-[11px]">
+                        {message.replyTo.deleted ? '(original message deleted)' : message.replyTo.body}
+                      </div>
+                    </div>
+                  )}
+
+                  {message.body ? (
+                    <MentionText
+                      body={message.body}
+                      mentions={message.mentions}
+                      isSelf={isSelf}
+                      nicknameMap={nicknameMap}
+                      customEmojis={customEmojis}
+                    />
+                  ) : message.forwardedFrom ? (
+                    <span className="italic text-xs opacity-70">(Forwarded message)</span>
+                  ) : null}
+
+                  {/* Ephemeral translation block */}
+                  {translation && !translationHidden && (
+                    <div
+                      data-testid="msg-translation-block"
+                      className={cn(
+                        'mt-2 pt-1.5 border-t space-y-1',
+                        isSelf ? 'border-primary-foreground/25' : 'border-border/70'
+                      )}
+                    >
+                      <p
+                        className={cn(
+                          'text-xs italic leading-relaxed',
+                          isSelf ? 'text-primary-foreground/90' : 'text-foreground/90'
+                        )}
+                      >
+                        {translation.translatedText}
+                      </p>
+                      <div
+                        className={cn(
+                          'flex items-center justify-between gap-2 text-[10px]',
+                          isSelf ? 'text-primary-foreground/75' : 'text-muted-foreground'
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setTranslationHidden(true)}
+                          className="hover:underline text-left"
+                          title="Click to hide translation"
+                          data-testid="msg-hide-translation-btn"
+                        >
+                          Translated from {translation.detectedLang}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyTranslation}
+                          aria-label="Copy translation"
+                          title="Copy translation"
+                          className="p-0.5 rounded hover:bg-background/20"
+                          data-testid="msg-copy-translation-btn"
+                        >
+                          <Copy className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Timestamp & Status footer */}
+                  <div
+                    className={cn(
+                      'flex items-center gap-1 justify-end mt-1 text-[10px] select-none',
+                      isSelf ? 'text-primary-foreground/75' : 'text-muted-foreground'
+                    )}
+                  >
+                    {isStarred && (
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
+                    )}
+                    {message.editedAt && (
+                      <span className="text-[10px] opacity-80">(edited)</span>
+                    )}
+                    <span>{time}</span>
+                    {!hideReadReceipts && isSelf && <MessageStatusIcon status={message.status} />}
                   </div>
                 </div>
-              )}
+              </PopoverAnchor>
 
-              {message.body ? (
-                <MentionText
-                  body={message.body}
-                  mentions={message.mentions}
-                  isSelf={isSelf}
-                  nicknameMap={nicknameMap}
-                  customEmojis={customEmojis}
-                />
-              ) : message.forwardedFrom ? (
-                <span className="italic text-xs opacity-70">(Forwarded message)</span>
-              ) : null}
-
-              {/* Timestamp & Status footer */}
-              <div
-                className={cn(
-                  'flex items-center gap-1 justify-end mt-1 text-[10px] select-none',
-                  isSelf ? 'text-primary-foreground/75' : 'text-muted-foreground'
-                )}
+              <PopoverContent
+                align={isSelf ? 'end' : 'start'}
+                className="w-44 p-1"
+                onOpenAutoFocus={(e) => e.preventDefault()}
               >
-                {isStarred && (
-                  <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
-                )}
-                {message.editedAt && (
-                  <span className="text-[10px] opacity-80">(edited)</span>
-                )}
-                <span>{time}</span>
-                {!hideReadReceipts && isSelf && <MessageStatusIcon status={message.status} />}
-              </div>
-            </div>
+                <div className="space-y-0.5" role="menu">
+                  {canTranslate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleTranslate}
+                      data-testid="msg-context-translate-item"
+                      className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                    >
+                      <Languages className="w-3.5 h-3.5" />
+                      <span>
+                        {translation && !translationHidden ? 'Hide translation' : 'Translate'}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setContextMenuOpen(false);
+                      setReplyingTo(message);
+                    }}
+                    className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                  >
+                    <Reply className="w-3.5 h-3.5" />
+                    <span>Reply</span>
+                  </button>
+                  {message.body && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setContextMenuOpen(false);
+                        void handleCopy();
+                      }}
+                      className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy</span>
+                    </button>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
           )}
 
           {/* Reaction pills row */}
