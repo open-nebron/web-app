@@ -187,6 +187,7 @@ export interface UserFollowItem {
   name: string | null;
   avatarUrl: string | null;
   verified?: boolean;
+  isPrivate?: boolean;
   followerCount?: number;
   isFollowingViewer: boolean;
   isFollowedByViewer?: boolean;
@@ -599,7 +600,8 @@ export interface AudienceAnalyticsResponse {
 }
 
 export type ExploreTrendingType = 'posts' | 'reels';
-export type ExploreTrendingPeriod = '24h' | '7d';
+export type ExploreTrendingPeriod = '24h' | '7d' | '30d';
+export type HashtagFeedTab = 'top' | 'recent' | 'media';
 export type ExploreSuggestionReason = 'friends_of_friends' | 'similar_interests' | 'popular';
 
 export interface ExploreTrendingResponse<T = Post | ReelItem> {

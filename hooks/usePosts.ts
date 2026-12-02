@@ -158,11 +158,11 @@ export function useMyLikedPosts(enabled: boolean = true) {
   };
 }
 
-export function useHashtagPosts(tag: string) {
+export function useHashtagPosts(tag: string, tab: 'top' | 'recent' | 'media' = 'recent') {
   const normalizedTag = tag.replace(/^#/, '').trim().toLowerCase();
 
   const query = useInfiniteQuery<HashtagPostsResponse>({
-    queryKey: ['hashtag-posts', normalizedTag],
+    queryKey: ['hashtag-posts', normalizedTag, tab],
     queryFn: async ({ pageParam }) => {
       if (!normalizedTag) {
         return { tag: '', postCount: 0, data: [], hasMore: false };
@@ -170,6 +170,7 @@ export function useHashtagPosts(tag: string) {
       return socialApi.getHashtagPosts(normalizedTag, {
         limit: 20,
         before: pageParam as string | undefined,
+        tab,
       });
     },
     initialPageParam: undefined as string | undefined,

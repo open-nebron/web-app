@@ -311,12 +311,13 @@ export const socialApi = {
 
   async getHashtagPosts(
     tag: string,
-    params: { limit?: number; before?: string } = {}
+    params: { limit?: number; before?: string; tab?: 'top' | 'recent' | 'media' } = {}
   ): Promise<HashtagPostsResponse> {
     const normalized = tag.replace(/^#/, '').trim().toLowerCase();
     const sp = new URLSearchParams();
     if (params.limit) sp.set('limit', String(params.limit));
     if (params.before) sp.set('before', params.before);
+    if (params.tab) sp.set('tab', params.tab);
     const query = sp.toString() ? `?${sp.toString()}` : '';
     return apiFetch<HashtagPostsResponse>(
       `/api/core/hashtags/${encodeURIComponent(normalized)}/posts${query}`
