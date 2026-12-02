@@ -71,6 +71,8 @@ export function ConversationItem({
     : 'No messages yet';
   if (lastMsgSnippet.startsWith('{') && lastMsgSnippet.includes('"stickerId"')) {
     lastMsgSnippet = '[Sticker]';
+  } else if (lastMsgSnippet.startsWith('{') && lastMsgSnippet.includes('"shareId"')) {
+    lastMsgSnippet = '[Location]';
   }
 
   return (

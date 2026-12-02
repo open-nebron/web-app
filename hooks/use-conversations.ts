@@ -36,7 +36,15 @@ export function useConversations(params: ListConversationsParams = {}) {
   // Handle incoming new messages to update conversation preview and order
   useWsEvent('message.new', (payload: WSMessageNewPayload) => {
     if (!payload?.message) return;
-    const { conversationId, body, id, senderId, createdAt } = payload.message;
+    const { conversationId, body, id, senderId, createdAt, kind } = payload.message;
+    const previewBody =
+      kind === 'location_live'
+        ? '[Live Location]'
+        : kind === 'location_static'
+        ? '[Location]'
+        : kind === 'sticker'
+        ? '[Sticker]'
+        : body;
 
     queryClient.setQueriesData<Conversation[]>(
       { queryKey: ['conversations'] },
@@ -55,7 +63,7 @@ export function useConversations(params: ListConversationsParams = {}) {
             ...existing,
             lastMessage: {
               id,
-              body,
+              body: previewBody,
               senderId,
               createdAt,
             },

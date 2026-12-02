@@ -3,11 +3,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { useQueryClient } from '@tanstack/react-query';
-import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker } from 'lucide-react';
+import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { LocationPicker } from '@/components/location/location-picker';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useChatStore } from '@/lib/chat-store';
 import { useStartTyping } from '@/hooks/use-typing';
 import { chatApi } from '@/lib/chat-api';
@@ -47,6 +53,8 @@ export function MessageComposer({
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
   const [pendingSticker, setPendingSticker] = useState<StickerItem | null>(null);
   const [sendingSticker, setSendingSticker] = useState(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+  const [locationShareMode, setLocationShareMode] = useState<'static' | 'live'>('static');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [mentionQuery, setMentionQuery] = useState<{ start: number; end: number; query: string } | null>(null);
@@ -356,6 +364,10 @@ export function MessageComposer({
             <span className="truncate italic text-muted-foreground">
               {replyingTo.kind === 'sticker'
                 ? '[Sticker]'
+                : replyingTo.kind === 'location_live'
+                ? '[Live Location]'
+                : replyingTo.kind === 'location_static'
+                ? '[Location]'
                 : replyingTo.body
                 ? replyingTo.body.substring(0, 80)
                 : 'message'}
@@ -414,24 +426,55 @@ export function MessageComposer({
       )}
 
       <div className="flex items-end gap-2 bg-muted/50 rounded-2xl border px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all">
-        {/* Attachment placeholder button */}
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                disabled
-                className="text-muted-foreground/60 hover:text-muted-foreground p-1.5 rounded-full cursor-not-allowed mb-0.5 shrink-0"
-                aria-label="Attach file"
-              >
-                <Paperclip className="w-5 h-5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top">
-              <p>File attachments coming in v2</p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        {/* Attachment / Location menu button */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              disabled={disabled || isEditing}
+              className="text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed p-1.5 rounded-full mb-0.5 shrink-0 transition-colors"
+              aria-label="Share attachment or location"
+              title="Share location"
+              data-testid="composer-attach-btn"
+            >
+              <Paperclip className="w-5 h-5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-52">
+            <DropdownMenuItem
+              onClick={() => {
+                setLocationShareMode('static');
+                setLocationPickerOpen(true);
+              }}
+              data-testid="composer-location-static-item"
+            >
+              <MapPin className="w-4 h-4 mr-2 text-primary" />
+              Send current location
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setLocationShareMode('live');
+                setLocationPickerOpen(true);
+              }}
+              data-testid="composer-location-live-item"
+            >
+              <Navigation className="w-4 h-4 mr-2 text-emerald-500" />
+              Share live location
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <LocationPicker
+          open={locationPickerOpen}
+          onOpenChange={setLocationPickerOpen}
+          mode="chat"
+          conversationId={conversationId}
+          initialShareType={locationShareMode}
+          onChatShared={() => {
+            queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+            queryClient.invalidateQueries({ queryKey: ['conversations'] });
+          }}
+        />
 
         {/* Textarea */}
         <TextareaAutosize

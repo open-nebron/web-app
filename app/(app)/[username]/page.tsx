@@ -33,6 +33,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ProfileMap } from '@/components/location/profile-map';
 import {
   Dialog,
   DialogContent,
@@ -447,7 +448,8 @@ export default function PublicProfilePage() {
             </TabsContent>
           )}
 
-          <TabsContent value="about">
+          <TabsContent value="about" className="space-y-6">
+            <ProfileMap userId={profile.userId} />
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">About</CardTitle>

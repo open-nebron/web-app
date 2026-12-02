@@ -29,6 +29,7 @@ import { useAutoTranslatePreference } from '@/lib/translation-prefs';
 import type { StickerItem } from '@/lib/stickers-api';
 import { StickerMessage } from '@/components/stickers/sticker-message';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
+import { LocationMessage } from '@/components/location/location-message';
 import { MessageReactions } from './message-reactions';
 import { EmojiPicker } from './emoji-picker';
 import { ForwardDialog } from './forward-dialog';
@@ -130,6 +131,7 @@ export function MessageRow({
   const queryClient = useQueryClient();
   const isSystem = message.kind === 'system';
   const isSticker = message.kind === 'sticker';
+  const isLocation = message.kind === 'location_static' || message.kind === 'location_live';
   const { data: sender } = useUser(!isSelf && !isSystem && message.senderId ? message.senderId : undefined);
   const { data: myProfile } = useProfile();
   const [autoTranslateEnabled] = useAutoTranslatePreference();
@@ -149,6 +151,7 @@ export function MessageRow({
   const canTranslate =
     !isSystem &&
     !isSticker &&
+    !isLocation &&
     !message.deleted &&
     message.kind !== 'call_invite' &&
     Boolean(message.id) &&
@@ -428,7 +431,7 @@ export function MessageRow({
             </Button>
 
             {/* Forward */}
-            {message.kind !== 'call_invite' && !isSticker && (
+            {message.kind !== 'call_invite' && !isSticker && !isLocation && (
               <Button
                 type="button"
                 variant="ghost"
@@ -442,7 +445,7 @@ export function MessageRow({
             )}
 
             {/* Copy button */}
-            {message.body && message.kind !== 'call_invite' && !isSticker && (
+            {message.body && message.kind !== 'call_invite' && !isSticker && !isLocation && (
               <Button
                 type="button"
                 variant="ghost"
@@ -552,7 +555,7 @@ export function MessageRow({
             )}
 
             {/* Edit (own messages only) */}
-            {isSelf && message.kind !== 'call_invite' && !isSticker && (
+            {isSelf && message.kind !== 'call_invite' && !isSticker && !isLocation && (
               <Button
                 type="button"
                 variant="ghost"
@@ -666,6 +669,27 @@ export function MessageRow({
                     });
                   }
                 }}
+              />
+              <div
+                className={cn(
+                  'flex items-center gap-1 mt-0.5 text-[10px] select-none text-muted-foreground',
+                  isSelf && 'self-end'
+                )}
+              >
+                {isStarred && (
+                  <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
+                )}
+                <span>{time}</span>
+                {!hideReadReceipts && isSelf && <MessageStatusIcon status={message.status} />}
+              </div>
+            </div>
+          ) : isLocation ? (
+            <div className="flex flex-col w-full">
+              <LocationMessage
+                body={message.body}
+                isLiveHint={message.kind === 'location_live'}
+                isSelf={isSelf}
+                senderLabel={isSelf ? 'You' : sender?.name || sender?.username || undefined}
               />
               <div
                 className={cn(

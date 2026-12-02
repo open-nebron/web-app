@@ -4,8 +4,11 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, X, AlertCircle } from 'lucide-react';
+import { Check, X, AlertCircle, MapPin } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfile, useUpdateProfile, useUpdateUsername } from '@/hooks/use-profile';
+import { locationApi } from '@/lib/location-api';
+import { LocationPicker } from '@/components/location/location-picker';
 import { useMeta } from '@/hooks/use-meta';
 import { coreApi } from '@/lib/api';
 import { profileEditSchema, type ProfileEditFormData } from '@/lib/schemas';
@@ -35,10 +38,19 @@ import { toast } from '@/components/ui/use-toast';
 
 export function ProfileEditForm() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: profile } = useProfile();
   const { data: meta } = useMeta();
   const updateProfile = useUpdateProfile();
   const updateUsername = useUpdateUsername();
+  const [locationPickerOpen, setLocationPickerOpen] = React.useState(false);
+
+  const { data: profileLocation } = useQuery({
+    queryKey: ['profile-location', profile?.userId],
+    enabled: Boolean(profile?.userId),
+    retry: false,
+    queryFn: () => locationApi.getProfileLocation(profile!.userId),
+  });
 
   const [usernameAvailability, setUsernameAvailability] = React.useState<{
     checking: boolean;
@@ -354,6 +366,52 @@ export function ProfileEditForm() {
               />
             </CardContent>
           </Card>
+
+          {/* Opt-in Profile Location */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-primary" />
+                Location
+              </CardTitle>
+              <CardDescription>
+                Share an approximate location (~100m rounded) on your profile page.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm text-muted-foreground">
+                {profileLocation ? (
+                  <span className="text-foreground font-medium">
+                    {[profileLocation.city, profileLocation.country].filter(Boolean).join(', ') ||
+                      `${profileLocation.lat.toFixed(3)}, ${profileLocation.lng.toFixed(3)}`}
+                  </span>
+                ) : (
+                  'No profile location set'
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLocationPickerOpen(true)}
+                data-testid="edit-profile-location-btn"
+              >
+                {profileLocation ? 'Update location' : 'Add location'}
+              </Button>
+            </CardContent>
+          </Card>
+
+          <LocationPicker
+            open={locationPickerOpen}
+            onOpenChange={setLocationPickerOpen}
+            mode="profile"
+            initialProfileLocation={profileLocation}
+            onProfileUpdated={(loc) => {
+              if (profile?.userId) {
+                queryClient.setQueryData(['profile-location', profile.userId], loc);
+              }
+            }}
+          />
 
           {/* Action buttons */}
           <div className="flex items-center justify-end gap-3 pt-2">
