@@ -20,6 +20,7 @@ import {
   Shield,
   SmilePlus,
   Sparkles,
+  Sticker,
   Trash2,
   UserCheck,
   Users,
@@ -74,6 +75,7 @@ import { JoinRequestsTab } from '@/components/spaces/join-requests-tab';
 import { AuditLogTab } from '@/components/spaces/audit-log-tab';
 import { AnalyticsTab } from '@/components/spaces/analytics-tab';
 import { EmojiManagerTab } from '@/components/spaces/emoji-manager-tab';
+import { StickerPackManager } from '@/components/stickers/sticker-pack-manager';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export default function SpaceSettingsPage() {
@@ -252,6 +254,9 @@ export default function SpaceSettingsPage() {
             </TabsTrigger>
             <TabsTrigger value="emojis" className="gap-1.5">
               <SmilePlus className="w-3.5 h-3.5" /> Emoji
+            </TabsTrigger>
+            <TabsTrigger value="stickers" className="gap-1.5">
+              <Sticker className="w-3.5 h-3.5" /> Stickers
             </TabsTrigger>
             <TabsTrigger value="audit-log" className="gap-1.5" disabled={!permsCanManageSpace}>
               <History className="w-3.5 h-3.5" /> Audit Log
@@ -866,6 +871,11 @@ export default function SpaceSettingsPage() {
           {/* EMOJI TAB */}
           <TabsContent value="emojis">
             <EmojiManagerTab spaceId={spaceId} canManageSpace={permsCanManageSpace} />
+          </TabsContent>
+
+          {/* STICKERS TAB */}
+          <TabsContent value="stickers">
+            <StickerPackManager spaceId={spaceId} canManage={permsCanManageSpace} />
           </TabsContent>
 
           {/* AUDIT LOG TAB */}

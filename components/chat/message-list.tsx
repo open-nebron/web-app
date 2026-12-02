@@ -16,6 +16,7 @@ interface MessageListProps {
   hideReadReceipts?: boolean;
   nicknameMap?: Record<string, string>;
   customEmojis?: Record<string, string>;
+  spaceId?: string | null;
   canPin?: boolean;
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
@@ -43,6 +44,7 @@ export function MessageList({
   hideReadReceipts = false,
   nicknameMap,
   customEmojis,
+  spaceId,
   canPin = false,
   onPinToggle,
   canOpenThread = false,
@@ -233,6 +235,7 @@ export function MessageList({
               hideReadReceipts={hideReadReceipts}
               nicknameMap={nicknameMap}
               customEmojis={customEmojis}
+              spaceId={spaceId}
               canPin={canPin}
               onPinToggle={onPinToggle}
               canOpenThread={canOpenThread}

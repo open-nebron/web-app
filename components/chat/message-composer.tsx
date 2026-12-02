@@ -2,14 +2,17 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
-import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
+import { StickerPicker } from '@/components/stickers/sticker-picker';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useChatStore } from '@/lib/chat-store';
 import { useStartTyping } from '@/hooks/use-typing';
 import { chatApi } from '@/lib/chat-api';
-import type { PublicUser } from '@/lib/chat-types';
+import type { ChatMessage, PublicUser } from '@/lib/chat-types';
+import type { StickerItem } from '@/lib/stickers-api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { toast } from '@/components/ui/use-toast';
@@ -17,6 +20,8 @@ import { toast } from '@/components/ui/use-toast';
 interface MessageComposerProps {
   conversationId: string;
   onSend: (text: string, replyToId?: string) => void;
+  onSendSticker?: (sticker: StickerItem, replyToId?: string) => Promise<void> | void;
+  spaceId?: string | null;
   disabled?: boolean;
   placeholder?: string;
   slowModeSeconds?: number;
@@ -27,15 +32,21 @@ interface MessageComposerProps {
 export function MessageComposer({
   conversationId,
   onSend,
+  onSendSticker,
+  spaceId,
   disabled = false,
   placeholder,
   slowModeSeconds = 0,
   cooldownSeconds = 0,
   customEmojis,
 }: MessageComposerProps) {
+  const queryClient = useQueryClient();
   const { drafts, setDraft, clearDraft, editingMessage, clearEditingMessage, replyingTo, clearReplyingTo } = useChatStore();
   const initialDraft = drafts[conversationId] || '';
   const [text, setText] = useState(initialDraft);
+  const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
+  const [pendingSticker, setPendingSticker] = useState<StickerItem | null>(null);
+  const [sendingSticker, setSendingSticker] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [mentionQuery, setMentionQuery] = useState<{ start: number; end: number; query: string } | null>(null);
@@ -145,8 +156,58 @@ export function MessageComposer({
     setText(drafts[conversationId] || '');
   };
 
+  const handleSendSticker = async () => {
+    if (!pendingSticker || disabled || (cooldownSeconds > 0 && !isEditing) || sendingSticker) return;
+    const stickerToSend = pendingSticker;
+    const replyTargetId = !isEditing ? replyingTo?.id : undefined;
+    setSendingSticker(true);
+    try {
+      if (onSendSticker) {
+        await onSendSticker(stickerToSend, replyTargetId);
+      } else {
+        const sentMsg = await chatApi.sendStickerMessage(conversationId, stickerToSend.id, replyTargetId);
+        queryClient.setQueryData<any>(['messages', conversationId], (old: any) => {
+          if (!old?.pages || old.pages.length === 0) {
+            return {
+              pages: [{ data: [sentMsg], hasMore: false }],
+              pageParams: [undefined],
+            };
+          }
+          const exists = old.pages.some((p: any) =>
+            (p.data || []).some((m: ChatMessage) => m.id === sentMsg.id)
+          );
+          if (exists) return old;
+          const firstPage = old.pages[0];
+          return {
+            ...old,
+            pages: [
+              { ...firstPage, data: [sentMsg, ...(firstPage.data || [])] },
+              ...old.pages.slice(1),
+            ],
+          };
+        });
+      }
+      setPendingSticker(null);
+      if (replyTargetId) clearReplyingTo();
+      stopTypingImmediately();
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not send sticker',
+        description: err instanceof Error ? err.message : 'Failed to send sticker',
+      });
+    } finally {
+      setSendingSticker(false);
+    }
+  };
+
   const handleSend = async () => {
-    if (!text.trim() || disabled || (cooldownSeconds > 0 && !isEditing)) return;
+    if (disabled || (cooldownSeconds > 0 && !isEditing)) return;
+    if (pendingSticker && !text.trim() && !isEditing) {
+      await handleSendSticker();
+      return;
+    }
+    if (!text.trim()) return;
     const bodyToSend = text.trim();
 
     if (isEditing && editingMessage) {
@@ -293,7 +354,11 @@ export function MessageComposer({
             <Reply className="w-3.5 h-3.5 text-primary shrink-0" />
             <span className="font-medium shrink-0">Replying to:</span>
             <span className="truncate italic text-muted-foreground">
-              {replyingTo.body ? replyingTo.body.substring(0, 80) : 'message'}
+              {replyingTo.kind === 'sticker'
+                ? '[Sticker]'
+                : replyingTo.body
+                ? replyingTo.body.substring(0, 80)
+                : 'message'}
             </span>
           </div>
           <button
@@ -304,6 +369,47 @@ export function MessageComposer({
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {pendingSticker && !isEditing && (
+        <div
+          data-testid="composer-sticker-preview"
+          className="flex items-center justify-between gap-2 px-3 py-2 mb-1.5 rounded-xl border bg-muted/40"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={pendingSticker.fileUrl}
+              alt={pendingSticker.name}
+              className="w-12 h-12 object-contain rounded-lg bg-background p-1 border shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-medium truncate">:{pendingSticker.name}:</p>
+              <p className="text-[11px] text-muted-foreground">Ready to send sticker</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 text-xs"
+              disabled={sendingSticker || (cooldownSeconds > 0 && !isEditing)}
+              onClick={handleSendSticker}
+            >
+              Send sticker
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 rounded-full"
+              onClick={() => setPendingSticker(null)}
+              aria-label="Remove selected sticker"
+            >
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
       )}
 
@@ -345,6 +451,28 @@ export function MessageComposer({
           className="flex-1 bg-transparent border-0 resize-none text-sm placeholder:text-muted-foreground focus:outline-none py-1.5 max-h-32 overflow-y-auto leading-relaxed disabled:opacity-60 disabled:cursor-not-allowed"
         />
 
+        {!disabled && !isEditing && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setStickerPickerOpen(true)}
+              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground shrink-0 mb-0.5"
+              aria-label="Send sticker"
+              data-testid="composer-sticker-btn"
+            >
+              <Sticker className="w-4 h-4" />
+            </Button>
+            <StickerPicker
+              open={stickerPickerOpen}
+              onOpenChange={setStickerPickerOpen}
+              spaceId={spaceId}
+              onSelectSticker={(sticker) => setPendingSticker(sticker)}
+            />
+          </>
+        )}
+
         {!disabled && (
           <EmojiPicker
             customEmojis={customEmojis}
@@ -373,7 +501,7 @@ export function MessageComposer({
         <Button
           type="button"
           size="icon"
-          disabled={!text.trim() || disabled || (cooldownSeconds > 0 && !isEditing)}
+          disabled={(!text.trim() && !(pendingSticker && !isEditing)) || disabled || (cooldownSeconds > 0 && !isEditing) || sendingSticker}
           onClick={handleSend}
           className="h-8 w-8 rounded-full shrink-0 mb-0.5"
           aria-label="Send message"

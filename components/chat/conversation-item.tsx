@@ -66,9 +66,12 @@ export function ConversationItem({
   }
 
   // Format last message preview
-  const lastMsgSnippet = conversation.lastMessage
+  let lastMsgSnippet = conversation.lastMessage
     ? conversation.lastMessage.body
     : 'No messages yet';
+  if (lastMsgSnippet.startsWith('{') && lastMsgSnippet.includes('"stickerId"')) {
+    lastMsgSnippet = '[Sticker]';
+  }
 
   return (
     <div

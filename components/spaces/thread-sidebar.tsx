@@ -21,6 +21,7 @@ import { normalizeStorageUrl } from '@/lib/utils';
 interface ThreadSidebarProps {
   thread: SpaceThread;
   parentConversationId: string;
+  spaceId?: string | null;
   parentMessage?: {
     id: string;
     body: string;
@@ -43,6 +44,7 @@ interface ThreadSidebarProps {
 export function ThreadSidebar({
   thread,
   parentConversationId,
+  spaceId,
   parentMessage,
   canSendMessages,
   canManageMessages,
@@ -230,6 +232,7 @@ export function ThreadSidebar({
             hideReadReceipts={true}
             canDeleteAny={canManageMessages}
             nicknameMap={nicknameMap}
+            spaceId={spaceId}
             isLoadingMore={isFetchingNextPage}
             hasMore={hasNextPage}
             onLoadMore={() => fetchNextPage()}
@@ -266,6 +269,7 @@ export function ThreadSidebar({
       ) : canSendMessages ? (
         <MessageComposer
           conversationId={threadConvId}
+          spaceId={spaceId}
           onSend={(text, replyToId) => {
             if (slowModeSeconds > 0 && cooldownSeconds === 0) {
               setCooldownSeconds(slowModeSeconds);

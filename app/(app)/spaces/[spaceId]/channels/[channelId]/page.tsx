@@ -633,6 +633,7 @@ export default function SpaceChannelPage() {
                 canDeleteAny={permsCanManageMessages}
                 nicknameMap={nicknameMap}
                 customEmojis={customEmojiMap}
+                spaceId={spaceId}
                 canPin={permsCanManageMessages}
                 onPinToggle={handlePinToggle}
                 canOpenThread={channel.kind === 'text' && permsCanSend}
@@ -652,6 +653,7 @@ export default function SpaceChannelPage() {
             {permsCanSend ? (
               <MessageComposer
                 conversationId={conversationId}
+                spaceId={spaceId}
                 customEmojis={normalizedSpaceEmojis}
                 onSend={(text, replyToId) => {
                   if (slowModeSeconds > 0 && cooldownSeconds === 0) {
@@ -685,6 +687,7 @@ export default function SpaceChannelPage() {
         <ThreadSidebar
           thread={activeThread.thread}
           parentConversationId={conversationId}
+          spaceId={spaceId}
           parentMessage={activeThread.parentMessage}
           canSendMessages={permsCanSend}
           canManageMessages={permsCanManageMessages}

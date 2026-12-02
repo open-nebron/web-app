@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
+import { useQueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '@/lib/chat-types';
 import { MessageStatusIcon } from './message-status';
 import { UserPopover } from '@/components/users/user-popover';
@@ -21,10 +22,13 @@ import { toast } from '@/components/ui/use-toast';
 import { useUser } from '@/hooks/use-user';
 import { useProfile } from '@/hooks/use-profile';
 import { cn } from '@/lib/utils';
-import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus, Languages } from 'lucide-react';
+import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus, Languages, Sticker } from 'lucide-react';
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi, type MessageTranslationResult } from '@/lib/chat-api';
 import { useAutoTranslatePreference } from '@/lib/translation-prefs';
+import type { StickerItem } from '@/lib/stickers-api';
+import { StickerMessage } from '@/components/stickers/sticker-message';
+import { StickerPicker } from '@/components/stickers/sticker-picker';
 import { MessageReactions } from './message-reactions';
 import { EmojiPicker } from './emoji-picker';
 import { ForwardDialog } from './forward-dialog';
@@ -42,6 +46,7 @@ interface MessageRowProps {
   hideReadReceipts?: boolean;
   nicknameMap?: Record<string, string>;
   customEmojis?: Record<string, string>;
+  spaceId?: string | null;
   canPin?: boolean;
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
@@ -114,6 +119,7 @@ export function MessageRow({
   hideReadReceipts = false,
   nicknameMap,
   customEmojis,
+  spaceId,
   canPin = false,
   onPinToggle,
   canOpenThread = false,
@@ -121,13 +127,16 @@ export function MessageRow({
   onRetry,
   onDelete,
 }: MessageRowProps) {
+  const queryClient = useQueryClient();
   const isSystem = message.kind === 'system';
+  const isSticker = message.kind === 'sticker';
   const { data: sender } = useUser(!isSelf && !isSystem && message.senderId ? message.senderId : undefined);
   const { data: myProfile } = useProfile();
   const [autoTranslateEnabled] = useAutoTranslatePreference();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showForwardDialog, setShowForwardDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
+  const [stickerReactOpen, setStickerReactOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [translation, setTranslation] = useState<MessageTranslationResult | null>(null);
@@ -139,6 +148,7 @@ export function MessageRow({
   const preferredLang = myProfile?.language || 'en';
   const canTranslate =
     !isSystem &&
+    !isSticker &&
     !message.deleted &&
     message.kind !== 'call_invite' &&
     Boolean(message.id) &&
@@ -374,6 +384,37 @@ export function MessageRow({
               </Button>
             </EmojiPicker>
 
+            {/* React with sticker */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setStickerReactOpen(true)}
+              className="h-7 w-7 text-muted-foreground hover:text-foreground rounded-full"
+              aria-label="React with sticker"
+              data-testid="msg-react-sticker-btn"
+            >
+              <Sticker className="w-3.5 h-3.5" />
+            </Button>
+            <StickerPicker
+              open={stickerReactOpen}
+              onOpenChange={setStickerReactOpen}
+              spaceId={spaceId}
+              title="React with Sticker"
+              onSelectSticker={async (sticker) => {
+                if (!message.id || !message.conversationId) return;
+                try {
+                  await chatApi.addStickerReaction(message.conversationId, message.id, sticker.id);
+                } catch (err: unknown) {
+                  toast({
+                    variant: 'destructive',
+                    title: 'Could not add sticker reaction',
+                    description: err instanceof Error ? err.message : 'Action failed',
+                  });
+                }
+              }}
+            />
+
             {/* Reply */}
             <Button
               type="button"
@@ -387,7 +428,7 @@ export function MessageRow({
             </Button>
 
             {/* Forward */}
-            {message.kind !== 'call_invite' && (
+            {message.kind !== 'call_invite' && !isSticker && (
               <Button
                 type="button"
                 variant="ghost"
@@ -401,7 +442,7 @@ export function MessageRow({
             )}
 
             {/* Copy button */}
-            {message.body && message.kind !== 'call_invite' && (
+            {message.body && message.kind !== 'call_invite' && !isSticker && (
               <Button
                 type="button"
                 variant="ghost"
@@ -511,7 +552,7 @@ export function MessageRow({
             )}
 
             {/* Edit (own messages only) */}
-            {isSelf && message.kind !== 'call_invite' && (
+            {isSelf && message.kind !== 'call_invite' && !isSticker && (
               <Button
                 type="button"
                 variant="ghost"
@@ -580,6 +621,63 @@ export function MessageRow({
                   <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
                 )}
                 <span>{time}</span>
+              </div>
+            </div>
+          ) : isSticker ? (
+            <div className="flex flex-col w-full">
+              <StickerMessage
+                body={message.body}
+                spaceId={spaceId}
+                replyTo={
+                  message.replyTo
+                    ? {
+                        id: message.replyTo.id,
+                        body: message.replyTo.body,
+                        senderName: replySenderName,
+                        deleted: message.replyTo.deleted,
+                      }
+                    : undefined
+                }
+                onJumpToReply={() => handleJumpToMessage(message.replyTo?.id)}
+                onSendStickerBack={async (sticker: StickerItem) => {
+                  if (!message.conversationId) return;
+                  try {
+                    const sent = await chatApi.sendStickerMessage(message.conversationId, sticker.id);
+                    queryClient.setQueryData<any>(['messages', message.conversationId], (old: any) => {
+                      if (!old?.pages || old.pages.length === 0) return old;
+                      const exists = old.pages.some((p: any) =>
+                        (p.data || []).some((m: ChatMessage) => m.id === sent.id)
+                      );
+                      if (exists) return old;
+                      const firstPage = old.pages[0];
+                      return {
+                        ...old,
+                        pages: [
+                          { ...firstPage, data: [sent, ...(firstPage.data || [])] },
+                          ...old.pages.slice(1),
+                        ],
+                      };
+                    });
+                  } catch (err: unknown) {
+                    toast({
+                      variant: 'destructive',
+                      title: 'Could not send sticker',
+                      description: err instanceof Error ? err.message : 'Action failed',
+                    });
+                  }
+                }}
+              />
+              <div
+                className={cn(
+                  'flex items-center gap-1 mt-0.5 text-[10px] select-none text-muted-foreground',
+                  isSelf && 'self-end'
+                )}
+              >
+                {isStarred && (
+                  <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
+                )}
+                <span>{time}</span>
+                {!hideReadReceipts && isSelf && <MessageStatusIcon status={message.status} />}
               </div>
             </div>
           ) : (
@@ -785,6 +883,7 @@ export function MessageRow({
               conversationId={message.conversationId}
               messageId={message.id}
               reactions={message.reactions}
+              spaceId={spaceId}
             />
           )}
 

@@ -600,4 +600,50 @@ export const chatApi = {
       }
     );
   },
+
+  async sendStickerMessage(
+    conversationId: string,
+    stickerId: string,
+    replyToId?: string
+  ): Promise<import('./chat-types').ChatMessage> {
+    const res = await apiFetch<{ data: import('./chat-types').ChatMessage }>(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/sticker`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          stickerId,
+          ...(replyToId ? { replyToId } : {}),
+        }),
+      }
+    );
+    return res.data;
+  },
+
+  async addStickerReaction(
+    conversationId: string,
+    messageId: string,
+    stickerId: string
+  ): Promise<{ reactions: import('./chat-types').ReactionSummary[] }> {
+    const res = await apiFetch<{ data: { reactions: import('./chat-types').ReactionSummary[] } }>(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/reactions/sticker/${encodeURIComponent(stickerId)}`,
+      { method: 'PUT' }
+    );
+    return res.data;
+  },
+
+  async removeStickerReaction(
+    conversationId: string,
+    messageId: string,
+    stickerId: string
+  ): Promise<{ reactions: import('./chat-types').ReactionSummary[] }> {
+    const res = await apiFetch<{ data: { reactions: import('./chat-types').ReactionSummary[] } }>(
+      `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(
+        messageId
+      )}/reactions/sticker/${encodeURIComponent(stickerId)}`,
+      { method: 'DELETE' }
+    );
+    return res.data;
+  },
 };

@@ -165,12 +165,28 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
                     const newUserIds = hasUser ? existing.userIds : [...existing.userIds, payload.userId];
                     const newCount = hasUser ? existing.count : existing.count + 1;
                     updatedReactions = currentReactions.map((r, idx) =>
-                      idx === existingIdx ? { ...r, count: newCount, userIds: newUserIds } : r
+                      idx === existingIdx
+                        ? {
+                            ...r,
+                            count: newCount,
+                            userIds: newUserIds,
+                            ...(payload.stickerId ? { stickerId: payload.stickerId } : {}),
+                            ...(payload.stickerUrl ? { stickerUrl: payload.stickerUrl } : {}),
+                            ...(payload.stickerName ? { stickerName: payload.stickerName } : {}),
+                          }
+                        : r
                     );
                   } else {
                     updatedReactions = [
                       ...currentReactions,
-                      { emoji: payload.emoji, count: 1, userIds: [payload.userId] },
+                      {
+                        emoji: payload.emoji,
+                        count: 1,
+                        userIds: [payload.userId],
+                        ...(payload.stickerId ? { stickerId: payload.stickerId } : {}),
+                        ...(payload.stickerUrl ? { stickerUrl: payload.stickerUrl } : {}),
+                        ...(payload.stickerName ? { stickerName: payload.stickerName } : {}),
+                      },
                     ];
                   }
                   return { ...m, reactions: updatedReactions };

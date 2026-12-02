@@ -1,22 +1,26 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { ReactionSummary } from '@/lib/chat-types';
 import { useAuthStore } from '@/lib/auth-store';
 import { useUser } from '@/hooks/use-user';
 import { chatApi } from '@/lib/chat-api';
+import { normalizeStorageUrl } from '@/lib/utils';
 import { toast } from '@/components/ui/use-toast';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { EmojiPicker } from './emoji-picker';
+import { StickerPicker } from '@/components/stickers/sticker-picker';
+import type { StickerItem } from '@/lib/stickers-api';
 import { cn } from '@/lib/utils';
-import { Plus } from 'lucide-react';
+import { Plus, Sticker } from 'lucide-react';
 
 interface MessageReactionsProps {
   conversationId: string;
   messageId: string;
   reactions?: ReactionSummary[];
   disabled?: boolean;
+  spaceId?: string | null;
 }
 
 function ReactionUserRow({ userId }: { userId: string }) {
@@ -43,21 +47,34 @@ export function MessageReactions({
   messageId,
   reactions = [],
   disabled = false,
+  spaceId,
 }: MessageReactionsProps) {
   const currentUserId = useAuthStore((s) => s.user?.userId);
+  const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
 
   if (!reactions || reactions.length === 0) {
     return null;
   }
 
-  const handleToggle = async (emoji: string, hasReacted: boolean) => {
+  const handleToggle = async (r: ReactionSummary, hasReacted: boolean) => {
     if (disabled || !conversationId || !messageId) return;
 
     try {
+      const isSticker = r.emoji.startsWith('sticker:');
+      const stickerId = r.stickerId || (isSticker ? r.emoji.slice('sticker:'.length) : undefined);
+
       if (hasReacted) {
-        await chatApi.removeReaction(conversationId, messageId, emoji);
+        if (isSticker && stickerId) {
+          await chatApi.removeStickerReaction(conversationId, messageId, stickerId);
+        } else {
+          await chatApi.removeReaction(conversationId, messageId, r.emoji);
+        }
       } else {
-        await chatApi.addReaction(conversationId, messageId, emoji);
+        if (isSticker && stickerId) {
+          await chatApi.addStickerReaction(conversationId, messageId, stickerId);
+        } else {
+          await chatApi.addReaction(conversationId, messageId, r.emoji);
+        }
       }
     } catch (err: unknown) {
       toast({
@@ -81,6 +98,19 @@ export function MessageReactions({
     }
   };
 
+  const handleAddStickerReaction = async (sticker: StickerItem) => {
+    if (disabled || !conversationId || !messageId) return;
+    try {
+      await chatApi.addStickerReaction(conversationId, messageId, sticker.id);
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not add sticker reaction',
+        description: err instanceof Error ? err.message : 'Action failed',
+      });
+    }
+  };
+
   return (
     <TooltipProvider delayDuration={200}>
       <div className="flex flex-wrap items-center gap-1 mt-1 select-none">
@@ -89,13 +119,15 @@ export function MessageReactions({
           const maxVisibleUsers = 5;
           const visibleUserIds = r.userIds.slice(0, maxVisibleUsers);
           const overflowCount = r.count - visibleUserIds.length;
+          const isSticker = r.emoji.startsWith('sticker:') || Boolean(r.stickerUrl);
+          const stickerImgUrl = r.stickerUrl ? normalizeStorageUrl(r.stickerUrl) : '';
 
           return (
             <Tooltip key={r.emoji}>
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  onClick={() => handleToggle(r.emoji, hasReacted)}
+                  onClick={() => handleToggle(r, hasReacted)}
                   disabled={disabled}
                   className={cn(
                     'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border transition-all cursor-pointer',
@@ -103,9 +135,22 @@ export function MessageReactions({
                       ? 'bg-primary/15 border-primary/50 text-primary font-semibold hover:bg-primary/25 shadow-xs'
                       : 'bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted'
                   )}
-                  aria-label={`Reaction ${r.emoji}, count ${r.count}`}
+                  aria-label={
+                    isSticker
+                      ? `Sticker reaction ${r.stickerName || 'sticker'}, count ${r.count}`
+                      : `Reaction ${r.emoji}, count ${r.count}`
+                  }
                 >
-                  <span className="text-sm leading-none">{r.emoji}</span>
+                  {isSticker && stickerImgUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={stickerImgUrl}
+                      alt={r.stickerName || 'sticker'}
+                      className="w-4 h-4 object-contain"
+                    />
+                  ) : (
+                    <span className="text-sm leading-none">{isSticker ? '🏷️' : r.emoji}</span>
+                  )}
                   <span className="text-[11px] tabular-nums font-medium">{r.count}</span>
                 </button>
               </TooltipTrigger>
@@ -116,7 +161,16 @@ export function MessageReactions({
               >
                 <div className="text-[11px] font-semibold text-muted-foreground mb-1 pb-1 border-b flex items-center justify-between">
                   <span>Reactions</span>
-                  <span className="text-sm leading-none">{r.emoji}</span>
+                  {isSticker && stickerImgUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={stickerImgUrl}
+                      alt={r.stickerName || 'sticker'}
+                      className="w-4 h-4 object-contain"
+                    />
+                  ) : (
+                    <span className="text-sm leading-none">{r.emoji}</span>
+                  )}
                 </div>
                 <div className="space-y-0.5">
                   {visibleUserIds.map((uId) => (
@@ -133,7 +187,7 @@ export function MessageReactions({
           );
         })}
 
-        {/* Plus reaction button */}
+        {/* Plus emoji reaction button */}
         {!disabled && (
           <EmojiPicker onSelect={handleAddReaction}>
             <button
@@ -144,6 +198,28 @@ export function MessageReactions({
               <Plus className="w-3.5 h-3.5" />
             </button>
           </EmojiPicker>
+        )}
+
+        {/* Sticker reaction button */}
+        {!disabled && (
+          <>
+            <button
+              type="button"
+              onClick={() => setStickerPickerOpen(true)}
+              className="inline-flex items-center justify-center h-6 w-6 rounded-full border border-dashed border-border text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors"
+              aria-label="React with sticker"
+              data-testid="react-sticker-pill-btn"
+            >
+              <Sticker className="w-3.5 h-3.5" />
+            </button>
+            <StickerPicker
+              open={stickerPickerOpen}
+              onOpenChange={setStickerPickerOpen}
+              onSelectSticker={handleAddStickerReaction}
+              spaceId={spaceId}
+              title="React with Sticker"
+            />
+          </>
         )}
       </div>
     </TooltipProvider>

@@ -33,6 +33,9 @@ export interface ReactionSummary {
   emoji: string;
   count: number;
   userIds: string[];
+  stickerId?: string;
+  stickerUrl?: string;
+  stickerName?: string;
 }
 
 export interface MessagePreview {
@@ -309,6 +312,9 @@ export interface WSReactionAddedPayload {
   emoji: string;
   userId: string;
   createdAt: string;
+  stickerId?: string;
+  stickerUrl?: string;
+  stickerName?: string;
 }
 
 export interface WSReactionRemovedPayload {

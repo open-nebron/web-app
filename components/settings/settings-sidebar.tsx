@@ -17,6 +17,7 @@ import {
   Hash,
   Mic,
   UserPlus,
+  Sticker,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -125,6 +126,11 @@ export function SettingsSidebar() {
       href: '/settings/followed-hashtags',
       label: 'Followed Hashtags',
       icon: Hash,
+    },
+    {
+      href: '/settings/stickers',
+      label: 'Stickers',
+      icon: Sticker,
     },
   ];
 
