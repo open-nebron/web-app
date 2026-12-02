@@ -6,9 +6,11 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   Ban,
+  BarChart3,
   Check,
   Copy,
   Hash,
+  History,
   Link2,
   Loader2,
   Megaphone,
@@ -16,8 +18,10 @@ import {
   Plus,
   Settings,
   Shield,
+  SmilePlus,
   Sparkles,
   Trash2,
+  UserCheck,
   Users,
   Volume2,
 } from 'lucide-react';
@@ -33,6 +37,7 @@ import {
   spacesApi,
   type SpaceChannel,
   type SpaceChannelKind,
+  type SpaceVisibility,
 } from '@/lib/spaces-api';
 import {
   useCreateCategory,
@@ -65,6 +70,10 @@ import { toast } from '@/components/ui/use-toast';
 import { RolesPanel } from '@/components/spaces/roles-panel';
 import { MemberManager } from '@/components/spaces/member-manager';
 import { ChannelSettingsDialog } from '@/components/spaces/channel-settings-dialog';
+import { JoinRequestsTab } from '@/components/spaces/join-requests-tab';
+import { AuditLogTab } from '@/components/spaces/audit-log-tab';
+import { AnalyticsTab } from '@/components/spaces/analytics-tab';
+import { EmojiManagerTab } from '@/components/spaces/emoji-manager-tab';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export default function SpaceSettingsPage() {
@@ -88,6 +97,8 @@ export default function SpaceSettingsPage() {
   const [description, setDescription] = useState('');
   const [iconKey, setIconKey] = useState('');
   const [bannerKey, setBannerKey] = useState('');
+  const [visibility, setVisibility] = useState<SpaceVisibility>('unlisted');
+  const [category, setCategory] = useState<string>('none');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [editingChannel, setEditingChannel] = useState<SpaceChannel | null>(null);
   const [newChannelName, setNewChannelName] = useState('');
@@ -110,6 +121,8 @@ export default function SpaceSettingsPage() {
     setDescription(detail.space.description || '');
     setIconKey(detail.space.iconKey || '');
     setBannerKey(detail.space.bannerKey || '');
+    setVisibility((detail.space.visibility as SpaceVisibility) || 'unlisted');
+    setCategory(detail.space.category || 'none');
     setAfkChannelId(detail.space.afkChannelId || 'none');
     setAfkTimeoutSeconds(String(detail.space.afkTimeoutSeconds ?? 300));
     const ws = detail.space.welcomeScreen;
@@ -163,6 +176,8 @@ export default function SpaceSettingsPage() {
         description: description.trim() || null,
         iconKey: iconKey.trim() || null,
         bannerKey: bannerKey.trim() || null,
+        visibility,
+        category: category === 'none' ? null : category,
       });
       toast({ title: 'Space settings saved' });
     } catch (err: unknown) {
@@ -226,11 +241,23 @@ export default function SpaceSettingsPage() {
             <TabsTrigger value="members" className="gap-1.5">
               <Users className="w-3.5 h-3.5" /> Members
             </TabsTrigger>
+            <TabsTrigger value="join-requests" className="gap-1.5" disabled={!permsCanManageSpace}>
+              <UserCheck className="w-3.5 h-3.5" /> Join Requests
+            </TabsTrigger>
             <TabsTrigger value="invites" className="gap-1.5">
               <Link2 className="w-3.5 h-3.5" /> Invites
             </TabsTrigger>
             <TabsTrigger value="channels" className="gap-1.5">
               <Hash className="w-3.5 h-3.5" /> Channels
+            </TabsTrigger>
+            <TabsTrigger value="emojis" className="gap-1.5">
+              <SmilePlus className="w-3.5 h-3.5" /> Emoji
+            </TabsTrigger>
+            <TabsTrigger value="audit-log" className="gap-1.5" disabled={!permsCanManageSpace}>
+              <History className="w-3.5 h-3.5" /> Audit Log
+            </TabsTrigger>
+            <TabsTrigger value="analytics" className="gap-1.5" disabled={!permsCanManageSpace}>
+              <BarChart3 className="w-3.5 h-3.5" /> Analytics
             </TabsTrigger>
             <TabsTrigger value="bans" className="gap-1.5" disabled={!permsCanBan}>
               <Ban className="w-3.5 h-3.5" /> Bans
@@ -267,6 +294,47 @@ export default function SpaceSettingsPage() {
                       disabled={!permsCanManageSpace}
                       rows={3}
                     />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Visibility</Label>
+                      <Select
+                        value={visibility}
+                        onValueChange={(v) => setVisibility(v as SpaceVisibility)}
+                        disabled={!permsCanManageSpace}
+                      >
+                        <SelectTrigger data-testid="settings-visibility-select">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="public">Public (Listed in Directory)</SelectItem>
+                          <SelectItem value="unlisted">Unlisted (Invite Link Only)</SelectItem>
+                          <SelectItem value="private">Private (Invite or Approval)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Category</Label>
+                      <Select
+                        value={category}
+                        onValueChange={setCategory}
+                        disabled={!permsCanManageSpace}
+                      >
+                        <SelectTrigger data-testid="settings-category-select">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No Category</SelectItem>
+                          <SelectItem value="gaming">Gaming</SelectItem>
+                          <SelectItem value="community">Community</SelectItem>
+                          <SelectItem value="study">Study</SelectItem>
+                          <SelectItem value="team">Team</SelectItem>
+                          <SelectItem value="tech">Tech</SelectItem>
+                          <SelectItem value="creative">Creative</SelectItem>
+                          <SelectItem value="general">General</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -553,13 +621,18 @@ export default function SpaceSettingsPage() {
             />
           </TabsContent>
 
+          {/* JOIN REQUESTS TAB */}
+          <TabsContent value="join-requests">
+            <JoinRequestsTab spaceId={spaceId} canManageSpace={permsCanManageSpace} />
+          </TabsContent>
+
           {/* INVITES TAB */}
           <TabsContent value="invites" className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-semibold text-base">Invites</h3>
                 <p className="text-xs text-muted-foreground">
-                  Manage invite codes for joining this space.
+                  Manage invite codes, usage history, and revocations for this space.
                 </p>
               </div>
               {permsCanCreateInvites && (
@@ -578,29 +651,48 @@ export default function SpaceSettingsPage() {
               <p className="text-sm text-muted-foreground">
                 Requires Manage Space permission to view all space invites.
               </p>
-            ) : invites.filter((i) => !i.revokedAt).length === 0 ? (
-              <p className="text-sm text-muted-foreground">No active invite links yet.</p>
+            ) : invites.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No invite links created yet.</p>
             ) : (
               <div className="border rounded-xl divide-y bg-card">
-                {invites
-                  .filter((i) => !i.revokedAt)
-                  .map((inv) => {
-                    const url =
-                      typeof window !== 'undefined'
-                        ? `${window.location.origin}/spaces/join/${inv.code}`
-                        : `/spaces/join/${inv.code}`;
-                    return (
-                      <div
-                        key={inv.code}
-                        className="flex items-center justify-between gap-3 p-3 text-sm"
-                      >
-                        <div className="min-w-0">
+                {invites.map((inv) => {
+                  const url =
+                    typeof window !== 'undefined'
+                      ? `${window.location.origin}/spaces/join/${inv.code}`
+                      : `/spaces/join/${inv.code}`;
+                  return (
+                    <div
+                      key={inv.code}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 text-sm"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <code className="font-mono font-semibold text-xs">{inv.code}</code>
-                          <p className="text-xs text-muted-foreground">
-                            {inv.uses} uses {inv.maxUses ? `(max ${inv.maxUses})` : ''}
-                          </p>
+                          {inv.revokedAt ? (
+                            <Badge variant="destructive" className="text-[10px]">
+                              Revoked
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Active
+                            </Badge>
+                          )}
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <p className="text-xs text-muted-foreground">
+                          {inv.uses} uses {inv.maxUses ? `(max ${inv.maxUses})` : ''}
+                          {inv.expiresAt ? ` · Expires ${new Date(inv.expiresAt).toLocaleDateString()}` : ''}
+                        </p>
+                        {inv.usedBy && inv.usedBy.length > 0 && (
+                          <p className="text-[11px] text-muted-foreground">
+                            Joined by:{' '}
+                            {inv.usedBy
+                              .map((u) => u.username || u.userId.slice(0, 8))
+                              .join(', ')}
+                          </p>
+                        )}
+                      </div>
+                      {!inv.revokedAt && (
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <Button
                             type="button"
                             size="sm"
@@ -628,9 +720,10 @@ export default function SpaceSettingsPage() {
                             Revoke
                           </Button>
                         </div>
-                      </div>
-                    );
-                  })}
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </TabsContent>
@@ -768,6 +861,21 @@ export default function SpaceSettingsPage() {
                 </div>
               ))}
             </div>
+          </TabsContent>
+
+          {/* EMOJI TAB */}
+          <TabsContent value="emojis">
+            <EmojiManagerTab spaceId={spaceId} canManageSpace={permsCanManageSpace} />
+          </TabsContent>
+
+          {/* AUDIT LOG TAB */}
+          <TabsContent value="audit-log">
+            <AuditLogTab spaceId={spaceId} canManageSpace={permsCanManageSpace} />
+          </TabsContent>
+
+          {/* ANALYTICS TAB */}
+          <TabsContent value="analytics">
+            <AnalyticsTab spaceId={spaceId} canManageSpace={permsCanManageSpace} />
           </TabsContent>
 
           {/* BANS TAB */}

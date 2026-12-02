@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
-import { Send, Paperclip, Pencil, X, Reply, Clock } from 'lucide-react';
+import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { EmojiPicker } from './emoji-picker';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useChatStore } from '@/lib/chat-store';
 import { useStartTyping } from '@/hooks/use-typing';
@@ -20,6 +21,7 @@ interface MessageComposerProps {
   placeholder?: string;
   slowModeSeconds?: number;
   cooldownSeconds?: number;
+  customEmojis?: Array<{ id?: string; name: string; imageUrl: string }>;
 }
 
 export function MessageComposer({
@@ -29,6 +31,7 @@ export function MessageComposer({
   placeholder,
   slowModeSeconds = 0,
   cooldownSeconds = 0,
+  customEmojis,
 }: MessageComposerProps) {
   const { drafts, setDraft, clearDraft, editingMessage, clearEditingMessage, replyingTo, clearReplyingTo } = useChatStore();
   const initialDraft = drafts[conversationId] || '';
@@ -341,6 +344,30 @@ export function MessageComposer({
           maxRows={6}
           className="flex-1 bg-transparent border-0 resize-none text-sm placeholder:text-muted-foreground focus:outline-none py-1.5 max-h-32 overflow-y-auto leading-relaxed disabled:opacity-60 disabled:cursor-not-allowed"
         />
+
+        {!disabled && (
+          <EmojiPicker
+            customEmojis={customEmojis}
+            onSelect={(val) => {
+              const insertion = `${text && !text.endsWith(' ') ? ' ' : ''}${val} `;
+              const next = `${text}${insertion}`;
+              setText(next);
+              if (!isEditing) setDraft(conversationId, next);
+              setTimeout(() => textareaRef.current?.focus(), 0);
+            }}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground shrink-0 mb-0.5"
+              aria-label="Insert emoji"
+              data-testid="composer-emoji-btn"
+            >
+              <SmilePlus className="w-4 h-4" />
+            </Button>
+          </EmojiPicker>
+        )}
 
         {/* Send button */}
         <Button

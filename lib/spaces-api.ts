@@ -61,12 +61,57 @@ export interface WelcomeScreenConfig {
   questions: string[];
 }
 
+export type SpaceVisibility = 'public' | 'unlisted' | 'private';
+export type SpaceTemplateId = 'gaming' | 'community' | 'study' | 'team';
+
+export interface SpaceTemplatePreview {
+  id: SpaceTemplateId;
+  label: string;
+  description: string;
+  channels: string[];
+  roles: string[];
+}
+
+export const SPACE_TEMPLATE_CATALOG: SpaceTemplatePreview[] = [
+  {
+    id: 'gaming',
+    label: 'Gaming Squad',
+    description: 'Squad comms, highlights, announcements, and multiple voice lobbies.',
+    channels: ['#general', '#announcements', '#clips', '#memes', 'General Voice', 'Gaming 1', 'Gaming 2'],
+    roles: ['@everyone', '@moderator', '@admin'],
+  },
+  {
+    id: 'community',
+    label: 'Community Hub',
+    description: 'Introductions, announcements, casual hangouts, and contributors.',
+    channels: ['#general', '#introductions', '#announcements', '#random', 'Community Voice'],
+    roles: ['@everyone', '@contributor', '@moderator'],
+  },
+  {
+    id: 'study',
+    label: 'Study Group',
+    description: 'Resources, Q&A discussions, mentors, and quiet study voice.',
+    channels: ['#general', '#resources', '#questions', 'Study Voice'],
+    roles: ['@everyone', '@mentor'],
+  },
+  {
+    id: 'team',
+    label: 'Project Team',
+    description: 'Releases, daily async standups, team leads, and voice syncs.',
+    channels: ['#general', '#announcements', '#standup', 'Team Voice'],
+    roles: ['@everyone', '@lead'],
+  },
+];
+
 export interface Space {
   id: string;
   name: string;
   iconKey: string | null;
   bannerKey: string | null;
   description: string | null;
+  visibility?: SpaceVisibility;
+  category?: string | null;
+  verified?: boolean;
   ownerId: string;
   memberCount: number;
   defaultRoleId: string;
@@ -75,6 +120,84 @@ export interface Space {
   afkTimeoutSeconds?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DiscoverSpaceItem {
+  id: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  bannerUrl: string | null;
+  memberCount: number;
+  onlineCount: number;
+  verified: boolean;
+  category: string | null;
+  visibility: SpaceVisibility;
+  joined: boolean;
+  pendingRequest?: boolean;
+}
+
+export interface SpaceJoinRequest {
+  id: string;
+  spaceId: string;
+  userId: string;
+  user: {
+    userId: string;
+    username: string | null;
+    name: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+  };
+  status: 'pending' | 'accepted' | 'rejected';
+  createdAt: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  rejectionReason: string | null;
+}
+
+export interface SpaceAuditLogEntry {
+  id: string;
+  actor: {
+    userId: string;
+    username: string | null;
+    name: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+  };
+  action: string;
+  target: string;
+  targetId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface SpaceAnalyticsResponse {
+  memberGrowth: Array<{ date: string; total: number; joined: number; left: number }>;
+  messageActivity: Array<{ date: string; count: number }>;
+  channelBreakdown: Array<{
+    channelId: string;
+    name: string;
+    messageCount: number;
+    uniqueAuthors: number;
+  }>;
+  voiceMinutes: Array<{ date: string; minutes: number }>;
+  peakHours: Array<{ hour: number; avgActive: number }>;
+  retentionCohorts: Array<{
+    week: string;
+    cohortSize: number;
+    retained7d: number;
+    retained30d: number;
+  }>;
+}
+
+export interface SpaceCustomEmoji {
+  id: string;
+  spaceId: string;
+  name: string;
+  imageKey: string;
+  imageUrl: string;
+  uploadedBy: string;
+  createdAt: string;
 }
 
 export interface SpaceCategory {
@@ -168,10 +291,12 @@ export interface SpaceUnreadResponse {
 
 export interface SpaceInvite {
   code: string;
+  url?: string;
   spaceId: string;
   createdBy: string;
   maxUses: number | null;
   uses: number;
+  usedBy?: Array<{ userId: string; username: string | null; joinedAt: string }>;
   expiresAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -538,8 +663,25 @@ export const spacesApi = {
     return res.spaces || [];
   },
 
-  async createSpace(input: { name: string; description?: string | null }): Promise<SpaceCreateResponse> {
+  async createSpace(input: {
+    name: string;
+    description?: string | null;
+    visibility?: SpaceVisibility;
+    category?: string | null;
+  }): Promise<SpaceCreateResponse> {
     return apiFetch<SpaceCreateResponse>('/api/spaces/spaces', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async createFromTemplate(input: {
+    templateId: SpaceTemplateId;
+    name: string;
+    description?: string | null;
+    visibility?: SpaceVisibility;
+  }): Promise<SpaceCreateResponse> {
+    return apiFetch<SpaceCreateResponse>('/api/spaces/spaces/from-template', {
       method: 'POST',
       body: JSON.stringify(input),
     });
@@ -556,6 +698,8 @@ export const spacesApi = {
       description?: string | null;
       iconKey?: string | null;
       bannerKey?: string | null;
+      visibility?: SpaceVisibility;
+      category?: string | null;
     }
   ): Promise<Space> {
     const res = await apiFetch<{ space: Space }>(`/api/spaces/spaces/${spaceId}`, {
@@ -944,5 +1088,140 @@ export const spacesApi = {
       method: 'PATCH',
       body: JSON.stringify(patch),
     });
+  },
+
+  async discoverSpaces(params?: {
+    q?: string;
+    category?: string;
+    limit?: number;
+    before?: string;
+  }): Promise<{ data: DiscoverSpaceItem[]; hasMore: boolean; nextCursor: string | null }> {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set('q', params.q);
+    if (params?.category && params.category !== 'all') qs.set('category', params.category);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.before) qs.set('before', params.before);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch(`/api/spaces/spaces/discover${suffix}`);
+  },
+
+  async getSpacePreview(spaceId: string): Promise<DiscoverSpaceItem> {
+    return apiFetch<DiscoverSpaceItem>(`/api/spaces/spaces/${spaceId}/preview`);
+  },
+
+  async requestJoinSpace(spaceId: string): Promise<{
+    status: 'joined' | 'already_member' | 'pending';
+    joined: boolean;
+    alreadyMember: boolean;
+    space?: Space;
+    request?: { id: string; status: string };
+  }> {
+    return apiFetch(`/api/spaces/spaces/${spaceId}/request-join`, {
+      method: 'POST',
+    });
+  },
+
+  async listJoinRequests(
+    spaceId: string,
+    params?: { status?: 'pending' | 'accepted' | 'rejected'; limit?: number; before?: string }
+  ): Promise<{ data: SpaceJoinRequest[]; hasMore: boolean; nextCursor: string | null }> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.before) qs.set('before', params.before);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch(`/api/spaces/spaces/${spaceId}/join-requests${suffix}`);
+  },
+
+  async approveJoinRequest(spaceId: string, requestId: string): Promise<{ approved: boolean }> {
+    return apiFetch(`/api/spaces/spaces/${spaceId}/join-requests/${requestId}/approve`, {
+      method: 'POST',
+    });
+  },
+
+  async rejectJoinRequest(
+    spaceId: string,
+    requestId: string,
+    reason?: string | null
+  ): Promise<{ rejected: boolean }> {
+    return apiFetch(`/api/spaces/spaces/${spaceId}/join-requests/${requestId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(reason ? { reason } : {}),
+    });
+  },
+
+  async getAuditLog(
+    spaceId: string,
+    params?: { limit?: number; before?: string; actorId?: string; action?: string }
+  ): Promise<{ data: SpaceAuditLogEntry[]; hasMore: boolean; nextCursor: string | null }> {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.before) qs.set('before', params.before);
+    if (params?.actorId) qs.set('actorId', params.actorId);
+    if (params?.action && params.action !== 'all') qs.set('action', params.action);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch(`/api/spaces/spaces/${spaceId}/audit-log${suffix}`);
+  },
+
+  async getAnalytics(
+    spaceId: string,
+    period: '7d' | '30d' | '90d' = '30d'
+  ): Promise<SpaceAnalyticsResponse> {
+    return apiFetch<SpaceAnalyticsResponse>(
+      `/api/spaces/spaces/${spaceId}/analytics?period=${encodeURIComponent(period)}`
+    );
+  },
+
+  async bulkUpdateRoles(
+    spaceId: string,
+    input: { userIds: string[]; addRoles?: string[]; removeRoles?: string[] }
+  ): Promise<void> {
+    await apiFetch<void>(`/api/spaces/spaces/${spaceId}/members/bulk-roles`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async getEmojiUploadUrl(
+    spaceId: string,
+    input: { contentType: 'image/png' | 'image/gif'; contentLength?: number }
+  ): Promise<{
+    uploadUrl: string;
+    fields: Record<string, string>;
+    objectKey: string;
+    expiresAt: string;
+    maxBytes: number;
+  }> {
+    return apiFetch(`/api/spaces/spaces/${spaceId}/emojis/upload-url`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async confirmEmoji(
+    spaceId: string,
+    input: { name: string; objectKey: string }
+  ): Promise<SpaceCustomEmoji> {
+    const res = await apiFetch<{ emoji: SpaceCustomEmoji }>(
+      `/api/spaces/spaces/${spaceId}/emojis/confirm`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    );
+    return res.emoji;
+  },
+
+  async deleteEmoji(spaceId: string, emojiId: string): Promise<void> {
+    await apiFetch<void>(`/api/spaces/spaces/${spaceId}/emojis/${emojiId}/delete`, {
+      method: 'POST',
+    });
+  },
+
+  async listEmojis(spaceId: string): Promise<SpaceCustomEmoji[]> {
+    const res = await apiFetch<{ emojis: SpaceCustomEmoji[] }>(
+      `/api/spaces/spaces/${spaceId}/emojis`
+    );
+    return res.emojis || [];
   },
 };

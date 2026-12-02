@@ -38,6 +38,7 @@ interface MessageRowProps {
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
   nicknameMap?: Record<string, string>;
+  customEmojis?: Record<string, string>;
   canPin?: boolean;
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
@@ -109,6 +110,7 @@ export function MessageRow({
   canDeleteAny = false,
   hideReadReceipts = false,
   nicknameMap,
+  customEmojis,
   canPin = false,
   onPinToggle,
   canOpenThread = false,
@@ -515,6 +517,7 @@ export function MessageRow({
                   mentions={message.mentions}
                   isSelf={isSelf}
                   nicknameMap={nicknameMap}
+                  customEmojis={customEmojis}
                 />
               ) : message.forwardedFrom ? (
                 <span className="italic text-xs opacity-70">(Forwarded message)</span>

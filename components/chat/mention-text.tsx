@@ -8,6 +8,49 @@ import { UserPopover } from '@/components/users/user-popover';
 import { cn } from '@/lib/utils';
 
 const MENTION_REGEX = /(?<![a-z0-9_])@([a-z0-9_]{3,20})(?![a-z0-9_-])/gi;
+const CUSTOM_EMOJI_REGEX = /:([a-z0-9_]{2,32}):/g;
+
+function renderTextWithCustomEmojis(
+  segment: string,
+  customEmojis?: Record<string, string>,
+  keyPrefix = 'seg'
+): React.ReactNode {
+  if (!segment || !customEmojis || Object.keys(customEmojis).length === 0) {
+    return segment;
+  }
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  CUSTOM_EMOJI_REGEX.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = CUSTOM_EMOJI_REGEX.exec(segment)) !== null) {
+    const token = m[0];
+    const name = (m[1] || '').toLowerCase();
+    const url = customEmojis[name];
+    if (m.index > cursor) {
+      nodes.push(segment.slice(cursor, m.index));
+    }
+    if (url) {
+      nodes.push(
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={`${keyPrefix}-${m.index}-${name}`}
+          src={url}
+          alt={token}
+          title={token}
+          data-testid={`inline-custom-emoji-${name}`}
+          className="inline-block w-5 h-5 align-text-bottom object-contain mx-0.5"
+        />
+      );
+    } else {
+      nodes.push(token);
+    }
+    cursor = m.index + token.length;
+  }
+  if (cursor < segment.length) {
+    nodes.push(segment.slice(cursor));
+  }
+  return nodes.length > 0 ? nodes : segment;
+}
 
 interface ResolvedMentionInfo {
   exists: boolean;
@@ -22,9 +65,10 @@ interface MentionTextProps {
   mentions?: string[];
   isSelf?: boolean;
   nicknameMap?: Record<string, string>;
+  customEmojis?: Record<string, string>;
 }
 
-export function MentionText({ body, mentions, isSelf = false, nicknameMap }: MentionTextProps) {
+export function MentionText({ body, mentions, isSelf = false, nicknameMap, customEmojis }: MentionTextProps) {
   const [, setTick] = useState(0);
 
   const tokens = useMemo(() => {
@@ -76,7 +120,7 @@ export function MentionText({ body, mentions, isSelf = false, nicknameMap }: Men
 
   if (!body) return null;
   if (!hasKnownMentions || tokens.length === 0) {
-    return <>{body}</>;
+    return <>{renderTextWithCustomEmojis(body, customEmojis, 'plain')}</>;
   }
 
   const parts: React.ReactNode[] = [];
@@ -90,7 +134,11 @@ export function MentionText({ body, mentions, isSelf = false, nicknameMap }: Men
     const lower = rawToken.toLowerCase();
 
     if (match.index > lastIdx) {
-      parts.push(body.slice(lastIdx, match.index));
+      parts.push(
+        <React.Fragment key={`txt-${lastIdx}`}>
+          {renderTextWithCustomEmojis(body.slice(lastIdx, match.index), customEmojis, `pre-${lastIdx}`)}
+        </React.Fragment>
+      );
     }
 
     const info = mentionCache.get(lower);
@@ -132,7 +180,11 @@ export function MentionText({ body, mentions, isSelf = false, nicknameMap }: Men
   }
 
   if (lastIdx < body.length) {
-    parts.push(body.slice(lastIdx));
+    parts.push(
+      <React.Fragment key={`tail-${lastIdx}`}>
+        {renderTextWithCustomEmojis(body.slice(lastIdx), customEmojis, `tail-${lastIdx}`)}
+      </React.Fragment>
+    );
   }
 
   return <>{parts}</>;

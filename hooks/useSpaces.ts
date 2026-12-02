@@ -6,6 +6,8 @@ import {
   type ChannelPermissionOverride,
   type MuteDuration,
   type SpaceChannelKind,
+  type SpaceTemplateId,
+  type SpaceVisibility,
   type WelcomeScreenConfig,
 } from '@/lib/spaces-api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -22,6 +24,14 @@ export const spacesQueryKeys = {
   welcome: (spaceId: string) => ['spaces', 'welcome', spaceId] as const,
   voiceState: (spaceId: string, chId: string) => ['spaces', 'voice-state', spaceId, chId] as const,
   voicePrefs: ['spaces', 'voice-prefs'] as const,
+  discover: (q?: string, category?: string) => ['spaces', 'discover', q || '', category || ''] as const,
+  preview: (spaceId: string) => ['spaces', 'preview', spaceId] as const,
+  joinRequests: (spaceId: string, status?: string) =>
+    ['spaces', 'join-requests', spaceId, status || 'pending'] as const,
+  auditLog: (spaceId: string, action?: string, actorId?: string) =>
+    ['spaces', 'audit-log', spaceId, action || '', actorId || ''] as const,
+  analytics: (spaceId: string, period: string) => ['spaces', 'analytics', spaceId, period] as const,
+  emojis: (spaceId: string) => ['spaces', 'emojis', spaceId] as const,
   channelPermissions: (spaceId: string, chId: string, userId: string) =>
     ['spaces', 'channel-perms', spaceId, chId, userId] as const,
 };
@@ -97,8 +107,12 @@ export function useChannelPermissions(
 export function useCreateSpace() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; description?: string | null }) =>
-      spacesApi.createSpace(input),
+    mutationFn: (input: {
+      name: string;
+      description?: string | null;
+      visibility?: SpaceVisibility;
+      category?: string | null;
+    }) => spacesApi.createSpace(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: spacesQueryKeys.mySpaces });
     },
@@ -113,6 +127,8 @@ export function useEditSpace(spaceId: string) {
       description?: string | null;
       iconKey?: string | null;
       bannerKey?: string | null;
+      visibility?: SpaceVisibility;
+      category?: string | null;
     }) => spacesApi.editSpace(spaceId, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: spacesQueryKeys.mySpaces });
@@ -490,6 +506,135 @@ export function useUpdateVoicePreferences() {
       spacesApi.updateVoicePreferences(patch),
     onSuccess: (prefs) => {
       queryClient.setQueryData(spacesQueryKeys.voicePrefs, prefs);
+    },
+  });
+}
+
+export function useCreateFromTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      templateId: SpaceTemplateId;
+      name: string;
+      description?: string | null;
+      visibility?: SpaceVisibility;
+    }) => spacesApi.createFromTemplate(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.mySpaces });
+    },
+  });
+}
+
+export function useDiscoverSpaces(params: { q?: string; category?: string }) {
+  return useQuery({
+    queryKey: spacesQueryKeys.discover(params.q, params.category),
+    queryFn: () => spacesApi.discoverSpaces({ ...params, limit: 24 }),
+    staleTime: 20 * 1000,
+  });
+}
+
+export function useRequestJoinSpace() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (spaceId: string) => spacesApi.requestJoinSpace(spaceId),
+    onSuccess: (_, spaceId) => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.mySpaces });
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.preview(spaceId) });
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
+      queryClient.invalidateQueries({ queryKey: ['spaces', 'discover'] });
+    },
+  });
+}
+
+export function useSpaceJoinRequests(
+  spaceId: string | undefined,
+  status: 'pending' | 'accepted' | 'rejected' = 'pending',
+  enabled = true
+) {
+  return useQuery({
+    queryKey: spacesQueryKeys.joinRequests(spaceId || '', status),
+    queryFn: () => spacesApi.listJoinRequests(spaceId!, { status }),
+    enabled: Boolean(spaceId) && enabled,
+    staleTime: 10 * 1000,
+  });
+}
+
+export function useApproveJoinRequest(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requestId: string) => spacesApi.approveJoinRequest(spaceId, requestId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['spaces', 'join-requests', spaceId] });
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.members(spaceId) });
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
+    },
+  });
+}
+
+export function useRejectJoinRequest(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, reason }: { requestId: string; reason?: string | null }) =>
+      spacesApi.rejectJoinRequest(spaceId, requestId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['spaces', 'join-requests', spaceId] });
+    },
+  });
+}
+
+export function useSpaceAuditLog(
+  spaceId: string | undefined,
+  filters: { action?: string; actorId?: string },
+  enabled = true
+) {
+  return useQuery({
+    queryKey: spacesQueryKeys.auditLog(spaceId || '', filters.action, filters.actorId),
+    queryFn: () => spacesApi.getAuditLog(spaceId!, { ...filters, limit: 50 }),
+    enabled: Boolean(spaceId) && enabled,
+    staleTime: 10 * 1000,
+  });
+}
+
+export function useSpaceAnalytics(
+  spaceId: string | undefined,
+  period: '7d' | '30d' | '90d',
+  enabled = true
+) {
+  return useQuery({
+    queryKey: spacesQueryKeys.analytics(spaceId || '', period),
+    queryFn: () => spacesApi.getAnalytics(spaceId!, period),
+    enabled: Boolean(spaceId) && enabled,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useBulkUpdateRoles(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { userIds: string[]; addRoles?: string[]; removeRoles?: string[] }) =>
+      spacesApi.bulkUpdateRoles(spaceId, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.members(spaceId) });
+      queryClient.invalidateQueries({ queryKey: ['spaces', 'audit-log', spaceId] });
+    },
+  });
+}
+
+export function useSpaceEmojis(spaceId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: spacesQueryKeys.emojis(spaceId || ''),
+    queryFn: () => spacesApi.listEmojis(spaceId!),
+    enabled: Boolean(spaceId) && enabled,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useDeleteSpaceEmoji(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (emojiId: string) => spacesApi.deleteEmoji(spaceId, emojiId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.emojis(spaceId) });
     },
   });
 }

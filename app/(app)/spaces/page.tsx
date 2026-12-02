@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMySpaces } from '@/hooks/useSpaces';
 import { normalizeStorageUrl } from '@/lib/utils';
-import { ArrowRight, Layers, Plus } from 'lucide-react';
+import { ArrowRight, Compass, Layers, Plus } from 'lucide-react';
 
 export default function SpacesIndexPage() {
   const { data: spaces = [], isLoading } = useMySpaces();
@@ -20,15 +20,23 @@ export default function SpacesIndexPage() {
       <AppHeader
         title="Spaces"
         actions={
-          <Button
-            size="sm"
-            onClick={() => setDialogOpen(true)}
-            data-testid="spaces-page-create-btn"
-            className="gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            Create or Join Space
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/explore/spaces" data-testid="spaces-discover-link">
+                <Compass className="w-4 h-4" />
+                Discover
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setDialogOpen(true)}
+              data-testid="spaces-page-create-btn"
+              className="gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              Create or Join Space
+            </Button>
+          </div>
         }
       />
 

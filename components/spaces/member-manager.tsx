@@ -21,6 +21,7 @@ import {
 import {
   useAssignMemberRoles,
   useBanMember,
+  useBulkUpdateRoles,
   useKickMember,
   useSpaceMembers,
   useSpaceRoles,
@@ -55,6 +56,8 @@ function MemberRow({
   canManageRoles,
   canKick,
   canBan,
+  selected,
+  onToggleSelect,
   onToggleRole,
   onKick,
   onOpenBan,
@@ -68,6 +71,8 @@ function MemberRow({
   canManageRoles: boolean;
   canKick: boolean;
   canBan: boolean;
+  selected: boolean;
+  onToggleSelect: (userId: string) => void;
   onToggleRole: (userId: string, roleId: string, currentRoleIds: string[]) => void;
   onKick: (userId: string) => void;
   onOpenBan: (member: SpaceMember, displayName: string) => void;
@@ -103,6 +108,15 @@ function MemberRow({
       className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition-colors"
     >
       <div className="flex items-center gap-3 min-w-0">
+        {canManageRoles && (isCurrentOwner || !member.isOwner) && (
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => onToggleSelect(member.userId)}
+            aria-label={`Select ${displayName}`}
+            className="rounded border-border h-4 w-4 shrink-0"
+          />
+        )}
         <Avatar className="w-9 h-9 border shrink-0">
           {user?.avatarUrl && (
             <AvatarImage src={normalizeStorageUrl(user.avatarUrl)} alt={displayName} />
@@ -242,12 +256,41 @@ export function MemberManager({
   const { data: roles = [] } = useSpaceRoles(spaceId);
 
   const assignMutation = useAssignMemberRoles(spaceId);
+  const bulkRolesMutation = useBulkUpdateRoles(spaceId);
   const kickMutation = useKickMember(spaceId);
   const banMutation = useBanMember(spaceId);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkRoleId, setBulkRoleId] = useState<string>('');
   const [banTarget, setBanTarget] = useState<{ member: SpaceMember; name: string } | null>(null);
   const [banReason, setBanReason] = useState('');
+
+  const toggleSelect = (userId: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId].slice(0, 100)
+    );
+  };
+
+  const handleBulkAction = async (mode: 'add' | 'remove') => {
+    if (!bulkRoleId || selectedIds.length === 0) return;
+    try {
+      await bulkRolesMutation.mutateAsync({
+        userIds: selectedIds,
+        ...(mode === 'add' ? { addRoles: [bulkRoleId] } : { removeRoles: [bulkRoleId] }),
+      });
+      toast({
+        title: mode === 'add' ? 'Role added to selected members' : 'Role removed from selected members',
+      });
+      setSelectedIds([]);
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Bulk action failed',
+        description: err instanceof Error ? err.message : 'Unable to apply bulk role change',
+      });
+    }
+  };
 
   const members = useMemo(() => membersData?.members || [], [membersData?.members]);
   const actorMember = useMemo(
@@ -326,6 +369,64 @@ export function MemberManager({
         <span className="text-xs text-muted-foreground">{members.length} members loaded</span>
       </div>
 
+      {canManageRoles && selectedIds.length > 0 && (
+        <div
+          data-testid="bulk-roles-bar"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/5 px-3.5 py-2.5 text-sm"
+        >
+          <div className="flex items-center gap-2">
+            <Badge variant="default">{selectedIds.length} selected</Badge>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 text-xs"
+              onClick={() => setSelectedIds([])}
+            >
+              Clear
+            </Button>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={bulkRoleId}
+              onChange={(e) => setBulkRoleId(e.target.value)}
+              className="h-8 rounded-md border bg-background px-2 text-xs"
+              data-testid="bulk-role-select"
+            >
+              <option value="">Choose role...</option>
+              {roles
+                .filter((r) => !r.isDefault)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+            </select>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 text-xs"
+              disabled={!bulkRoleId || bulkRolesMutation.isPending}
+              onClick={() => handleBulkAction('add')}
+              data-testid="bulk-add-role-btn"
+            >
+              Add Role
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs"
+              disabled={!bulkRoleId || bulkRolesMutation.isPending}
+              onClick={() => handleBulkAction('remove')}
+              data-testid="bulk-remove-role-btn"
+            >
+              Remove Role
+            </Button>
+          </div>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="p-6 text-sm text-muted-foreground flex items-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" /> Loading members...
@@ -344,6 +445,8 @@ export function MemberManager({
               canManageRoles={canManageRoles}
               canKick={canKick}
               canBan={canBan}
+              selected={selectedIds.includes(m.userId)}
+              onToggleSelect={toggleSelect}
               onToggleRole={handleToggleRole}
               onKick={handleKick}
               onOpenBan={(member, name) => setBanTarget({ member, name })}

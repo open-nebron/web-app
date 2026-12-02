@@ -11,6 +11,7 @@ interface MessageGroupProps {
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
   nicknameMap?: Record<string, string>;
+  customEmojis?: Record<string, string>;
   canPin?: boolean;
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
@@ -26,6 +27,7 @@ export function MessageGroup({
   canDeleteAny = false,
   hideReadReceipts = false,
   nicknameMap,
+  customEmojis,
   canPin = false,
   onPinToggle,
   canOpenThread = false,
@@ -53,6 +55,7 @@ export function MessageGroup({
             canDeleteAny={canDeleteAny}
             hideReadReceipts={hideReadReceipts}
             nicknameMap={nicknameMap}
+            customEmojis={customEmojis}
             canPin={canPin}
             onPinToggle={onPinToggle}
             canOpenThread={canOpenThread}

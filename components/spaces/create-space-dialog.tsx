@@ -15,9 +15,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useCreateSpace, useJoinInvite } from '@/hooks/useSpaces';
+import { useCreateFromTemplate, useCreateSpace, useJoinInvite } from '@/hooks/useSpaces';
+import { SPACE_TEMPLATE_CATALOG, type SpaceTemplateId } from '@/lib/spaces-api';
 import { toast } from '@/components/ui/use-toast';
-import { Loader2, PlusCircle, Link2 } from 'lucide-react';
+import { Loader2, PlusCircle, Link2, LayoutTemplate } from 'lucide-react';
 
 interface CreateSpaceDialogProps {
   open: boolean;
@@ -35,9 +36,11 @@ export function extractInviteCode(raw: string): string {
 export function CreateSpaceDialog({ open, onOpenChange }: CreateSpaceDialogProps) {
   const router = useRouter();
   const createMutation = useCreateSpace();
+  const templateMutation = useCreateFromTemplate();
   const joinMutation = useJoinInvite();
 
   const [tab, setTab] = useState<'create' | 'join'>('create');
+  const [templateId, setTemplateId] = useState<SpaceTemplateId | 'blank'>('blank');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [inviteInput, setInviteInput] = useState('');
@@ -55,10 +58,17 @@ export function CreateSpaceDialog({ open, onOpenChange }: CreateSpaceDialogProps
     }
 
     try {
-      const created = await createMutation.mutateAsync({
-        name: trimmed,
-        ...(description.trim() ? { description: description.trim() } : {}),
-      });
+      const created =
+        templateId !== 'blank'
+          ? await templateMutation.mutateAsync({
+              templateId,
+              name: trimmed,
+              ...(description.trim() ? { description: description.trim() } : {}),
+            })
+          : await createMutation.mutateAsync({
+              name: trimmed,
+              ...(description.trim() ? { description: description.trim() } : {}),
+            });
       setName('');
       setDescription('');
       onOpenChange(false);
@@ -137,6 +147,34 @@ export function CreateSpaceDialog({ open, onOpenChange }: CreateSpaceDialogProps
 
           <TabsContent value="create" className="pt-3">
             <form onSubmit={handleCreate} className="space-y-4">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1.5">
+                  <LayoutTemplate className="w-3.5 h-3.5 text-muted-foreground" /> Template
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={templateId === 'blank' ? 'default' : 'outline'}
+                    className="h-7 text-xs"
+                    onClick={() => setTemplateId('blank')}
+                  >
+                    Blank
+                  </Button>
+                  {SPACE_TEMPLATE_CATALOG.map((tpl) => (
+                    <Button
+                      key={tpl.id}
+                      type="button"
+                      size="sm"
+                      variant={templateId === tpl.id ? 'default' : 'outline'}
+                      className="h-7 text-xs capitalize"
+                      onClick={() => setTemplateId(tpl.id)}
+                    >
+                      {tpl.id}
+                    </Button>
+                  ))}
+                </div>
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="create-space-name">Space Name</Label>
                 <Input

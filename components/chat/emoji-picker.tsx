@@ -17,8 +17,15 @@ interface EmojiItem {
   shortcodes?: string;
 }
 
+interface CustomEmojiOption {
+  id?: string;
+  name: string;
+  imageUrl: string;
+}
+
 interface EmojiPickerProps {
   onSelect: (emoji: string) => void;
+  customEmojis?: CustomEmojiOption[];
   children?: React.ReactNode;
   align?: 'start' | 'center' | 'end';
   side?: 'top' | 'right' | 'bottom' | 'left';
@@ -67,6 +74,7 @@ export function saveRecentEmoji(emoji: string): void {
 
 export function EmojiPicker({
   onSelect,
+  customEmojis,
   children,
   align = 'center',
   side = 'top',
@@ -105,7 +113,33 @@ export function EmojiPicker({
         side={side}
         className="w-auto p-0 border-none shadow-xl bg-transparent"
       >
-        <div className="bg-popover rounded-xl border overflow-hidden shadow-lg">
+        <div className="bg-popover rounded-xl border overflow-hidden shadow-lg max-w-[352px]">
+          {customEmojis && customEmojis.length > 0 && (
+            <div className="p-2 border-b bg-muted/20 space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-1">
+                Space Custom Emojis
+              </div>
+              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                {customEmojis.map((ce) => (
+                  <button
+                    key={ce.id || ce.name}
+                    type="button"
+                    title={`:${ce.name}:`}
+                    onClick={() => handleSelect(`:${ce.name}:`)}
+                    className="p-1 rounded hover:bg-muted transition-colors"
+                    data-testid={`picker-custom-emoji-${ce.name}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={ce.imageUrl}
+                      alt={`:${ce.name}:`}
+                      className="w-5 h-5 object-contain"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {/* Quick reactions bar */}
           <div className="flex items-center gap-1 p-2 border-b bg-muted/40">
             {recentEmojis.slice(0, 6).map((emoji) => (

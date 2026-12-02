@@ -42,6 +42,7 @@ import {
   useChannelPermissions,
   useKickMember,
   useSpaceDetail,
+  useSpaceEmojis,
   useSpaceMembers,
   useUpdateMemberNickname,
 } from '@/hooks/useSpaces';
@@ -295,6 +296,24 @@ export default function SpaceChannelPage() {
   const permsCanVideo = isOwner || canVideo(effectivePerms);
   const permsCanMuteMembers = isOwner || canMuteMembers(effectivePerms);
   const permsCanDeafenMembers = isOwner || canDeafenMembers(effectivePerms);
+
+  const { data: spaceEmojis = [] } = useSpaceEmojis(spaceId, Boolean(spaceId));
+  const customEmojiMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const e of spaceEmojis) {
+      map[e.name.toLowerCase()] = normalizeStorageUrl(e.imageUrl);
+    }
+    return map;
+  }, [spaceEmojis]);
+  const normalizedSpaceEmojis = useMemo(
+    () =>
+      spaceEmojis.map((e) => ({
+        id: e.id,
+        name: e.name,
+        imageUrl: normalizeStorageUrl(e.imageUrl),
+      })),
+    [spaceEmojis]
+  );
 
   const nicknameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -613,6 +632,7 @@ export default function SpaceChannelPage() {
                 hideReadReceipts={true}
                 canDeleteAny={permsCanManageMessages}
                 nicknameMap={nicknameMap}
+                customEmojis={customEmojiMap}
                 canPin={permsCanManageMessages}
                 onPinToggle={handlePinToggle}
                 canOpenThread={channel.kind === 'text' && permsCanSend}
@@ -632,6 +652,7 @@ export default function SpaceChannelPage() {
             {permsCanSend ? (
               <MessageComposer
                 conversationId={conversationId}
+                customEmojis={normalizedSpaceEmojis}
                 onSend={(text, replyToId) => {
                   if (slowModeSeconds > 0 && cooldownSeconds === 0) {
                     setCooldownSeconds(slowModeSeconds);
