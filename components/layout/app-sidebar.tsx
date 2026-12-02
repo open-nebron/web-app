@@ -22,6 +22,7 @@ import {
   AtSign,
   Layers,
   QrCode,
+  UserPlus,
 } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
 import { useAuth } from '@/hooks/use-auth';
@@ -435,6 +436,12 @@ export function AppSidebar() {
                 <Link href="/profile" className="cursor-pointer">
                   <User className="mr-2 h-4 w-4" />
                   <span>View Profile</span>
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/find-friends" className="cursor-pointer">
+                  <UserPlus className="mr-2 h-4 w-4" />
+                  <span>Find friends</span>
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>

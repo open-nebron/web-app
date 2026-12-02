@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,8 @@ import { registerSchema, type RegisterFormData } from '@/lib/schemas';
 
 export function RegisterForm() {
   const { register, isRegistering } = useAuth();
+  const searchParams = useSearchParams();
+  const inviteCode = searchParams?.get('invite')?.trim() || undefined;
 
   const form = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -46,7 +49,7 @@ export function RegisterForm() {
   const onSubmit = async (values: RegisterFormData) => {
     form.clearErrors('root');
     try {
-      await register(values);
+      await register({ ...values, inviteCode });
     } catch (err: unknown) {
       const error = err as {
         status?: number;
@@ -75,7 +78,9 @@ export function RegisterForm() {
           Create an Account
         </CardTitle>
         <CardDescription>
-          Join Nebron with your email and password
+          {inviteCode
+            ? 'You were invited to join Nebron — create your account below'
+            : 'Join Nebron with your email and password'}
         </CardDescription>
       </CardHeader>
       <CardContent>

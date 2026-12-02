@@ -21,23 +21,35 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { normalizeStorageUrl } from '@/lib/utils';
-import { Users, Sparkles, MessageSquareOff, X } from 'lucide-react';
+import { Users, Sparkles, MessageSquareOff, X, UserPlus } from 'lucide-react';
 
 const COLD_START_DISMISS_KEY = 'nebron:coldstart_banner_dismissed';
+const FIND_FRIENDS_BANNER_DISMISS_KEY = 'nebron:find_friends_banner_dismissed';
 
 export default function HomePage() {
   const [feedMode, setFeedMode] = React.useState<'for_you' | 'following' | 'following_tags'>('for_you');
   const [coldStartDismissed, setColdStartDismissed] = React.useState(false);
+  const [findFriendsDismissed, setFindFriendsDismissed] = React.useState(true);
 
   React.useEffect(() => {
     try {
       if (localStorage.getItem(COLD_START_DISMISS_KEY) === '1') {
         setColdStartDismissed(true);
       }
+      setFindFriendsDismissed(localStorage.getItem(FIND_FRIENDS_BANNER_DISMISS_KEY) === '1');
     } catch {
       // ignore storage errors
     }
   }, []);
+
+  const dismissFindFriendsBanner = () => {
+    setFindFriendsDismissed(true);
+    try {
+      localStorage.setItem(FIND_FRIENDS_BANNER_DISMISS_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   const dismissColdStartBanner = () => {
     setColdStartDismissed(true);
@@ -49,6 +61,10 @@ export default function HomePage() {
   };
 
   const { data: profile } = useProfile();
+  const isWithinFirst7Days = Boolean(
+    profile?.createdAt &&
+      Date.now() - new Date(profile.createdAt).getTime() <= 7 * 24 * 60 * 60 * 1000
+  );
 
   const recommended = useRecommendedFeed(20);
   const chronological = useFeed(feedMode === 'following_tags');
@@ -73,6 +89,38 @@ export default function HomePage() {
         <div className="flex-1 max-w-2xl space-y-6">
           {/* Stories bar at top of home feed */}
           <StoryBar />
+
+          {/* Dismissible Find Friends banner for new users (first 7 days) */}
+          {isWithinFirst7Days && !findFriendsDismissed && (
+            <div
+              data-testid="find-friends-onboarding-banner"
+              className="flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3 text-sm"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UserPlus className="w-4 h-4 text-primary shrink-0" />
+                <p className="text-foreground">
+                  New to Nebron? Find friends by syncing a CSV of your contacts.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Link href="/find-friends">
+                  <Button type="button" size="sm" variant="default" className="h-7 text-xs">
+                    Find friends
+                  </Button>
+                </Link>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6"
+                  onClick={dismissFindFriendsBanner}
+                  aria-label="Dismiss find friends banner"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Post composer at the top of feed */}
           <PostComposer

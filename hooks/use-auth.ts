@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { authApi } from '@/lib/api';
+import { contactsApi } from '@/lib/contacts-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { toast } from '@/components/ui/use-toast';
 import type { LoginFormData, RegisterFormData } from '@/lib/schemas';
@@ -43,9 +44,13 @@ export function useAuth() {
   });
 
   const registerMutation = useMutation({
-    mutationFn: async ({ email, password }: RegisterFormData) => {
+    mutationFn: async ({ email, password, inviteCode }: RegisterFormData & { inviteCode?: string }) => {
       await authApi.register(email, password);
-      return authApi.login(email, password);
+      const loginRes = await authApi.login(email, password);
+      if (inviteCode) {
+        await contactsApi.acceptInvite(inviteCode).catch(() => undefined);
+      }
+      return loginRes;
     },
     onSuccess: () => {
       queryClient.invalidateQueries();
