@@ -190,10 +190,13 @@ function MemberRow({
                     className="w-full flex items-center justify-between px-2 py-1.5 rounded text-xs hover:bg-accent disabled:opacity-40"
                   >
                     <span className="flex items-center gap-2 truncate">
-                      <span
+                      <svg
                         className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: role.color || '#94A3B8' }}
-                      />
+                        viewBox="0 0 10 10"
+                        aria-hidden="true"
+                      >
+                        <circle cx="5" cy="5" r="5" fill={role.color || '#94A3B8'} />
+                      </svg>
                       <span className="truncate">{role.name}</span>
                     </span>
                     {assigned && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}

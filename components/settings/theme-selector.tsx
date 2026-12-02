@@ -136,11 +136,19 @@ export function ThemeSelector() {
         </div>
 
         <div className="flex items-center gap-2.5 pt-1">
-          {['#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#f97316'].map((color) => (
+          {[
+            'bg-blue-500',
+            'bg-emerald-500',
+            'bg-violet-500',
+            'bg-pink-500',
+            'bg-orange-500',
+          ].map((bgClass) => (
             <div
-              key={color}
-              className="w-7 h-7 rounded-full border border-black/10 cursor-not-allowed opacity-50"
-              style={{ backgroundColor: color }}
+              key={bgClass}
+              className={cn(
+                'w-7 h-7 rounded-full border border-black/10 cursor-not-allowed opacity-50',
+                bgClass
+              )}
             />
           ))}
         </div>

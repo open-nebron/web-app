@@ -113,15 +113,11 @@ function CompactMemberEntry({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1 min-w-0">
             {roleColor && (
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: roleColor }}
-              />
+              <svg className="w-2 h-2 shrink-0" viewBox="0 0 8 8" aria-hidden="true">
+                <circle cx="4" cy="4" r="4" fill={roleColor} />
+              </svg>
             )}
-            <span
-              className="text-xs font-medium truncate"
-              style={roleColor ? { color: roleColor } : undefined}
-            >
+            <span className="text-xs font-medium truncate text-foreground">
               {displayName}
             </span>
             <VerifiedBadge verified={Boolean(member.verified || user?.verified)} size="sm" />

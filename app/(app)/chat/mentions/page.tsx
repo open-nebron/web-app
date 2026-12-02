@@ -10,6 +10,7 @@ import { useChatStore } from '@/lib/chat-store';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const LAST_VISIT_KEY = 'nebron_mentions_last_visit';
 
@@ -17,6 +18,7 @@ export default function ChatMentionsPage() {
   const [items, setItems] = useState<MentionItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const setUnreadMentionsCount = useChatStore((s) => s.setUnreadMentionsCount);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -32,13 +34,15 @@ export default function ChatMentionsPage() {
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await chatApi.listMentions({ limit: 20 });
       setItems(res.data || []);
       setHasMore(Boolean(res.hasMore));
-    } catch {
+    } catch (err: unknown) {
       setItems([]);
       setHasMore(false);
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load mentions');
     } finally {
       setLoading(false);
     }
@@ -79,8 +83,8 @@ export default function ChatMentionsPage() {
   }, [hasMore, loadMore]);
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6">
-      <div className="flex items-center gap-2.5 mb-6">
+    <div className="max-w-3xl mx-auto px-4 md:px-6 py-6 space-y-6">
+      <div className="flex items-center gap-2.5">
         <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center">
           <AtSign className="h-5 w-5" />
         </div>
@@ -93,15 +97,30 @@ export default function ChatMentionsPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin mr-2" />
-          <span>Loading mentions...</span>
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="flex items-start gap-3 p-4 rounded-xl border bg-card">
+              <Skeleton className="h-10 w-10 rounded-full shrink-0" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : errorMsg ? (
+        <div className="min-h-[400px] flex flex-col items-center justify-center text-center border rounded-xl bg-card p-6 space-y-3">
+          <p className="text-sm text-destructive">{errorMsg}</p>
+          <Button variant="outline" size="sm" onClick={loadInitial}>
+            Retry
+          </Button>
         </div>
       ) : items.length === 0 ? (
-        <div className="border rounded-xl p-10 text-center bg-card">
-          <AtSign className="h-10 w-10 mx-auto text-muted-foreground/60 mb-3" />
-          <p className="text-base font-medium">You haven&apos;t been mentioned yet</p>
-          <p className="text-sm text-muted-foreground mt-1">
+        <div className="min-h-[400px] border rounded-xl p-8 flex flex-col items-center justify-center text-center bg-card space-y-2">
+          <AtSign className="h-12 w-12 text-muted-foreground mb-1" />
+          <p className="text-lg font-medium">No mentions yet</p>
+          <p className="text-sm text-muted-foreground max-w-sm text-center">
             When someone types @your_username in a conversation, it will appear here.
           </p>
         </div>

@@ -18,8 +18,23 @@ import {
 } from 'recharts';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { sortRowsByKey, type SortDirection } from '@/lib/analytics-utils';
+import { cn } from '@/lib/utils';
 
 export { sortRowsByKey, type SortDirection };
+
+const CHART_HEIGHT_CLASSES: Record<number, string> = {
+  220: 'h-[220px]',
+  230: 'h-[230px]',
+  240: 'h-[240px]',
+  250: 'h-[250px]',
+  260: 'h-[260px]',
+  270: 'h-[270px]',
+  280: 'h-[280px]',
+};
+
+function chartHeightClass(height: number): string {
+  return CHART_HEIGHT_CLASSES[height] ?? 'h-[260px]';
+}
 
 export const CHART_PALETTE = [
   '#6366f1', // indigo
@@ -52,7 +67,7 @@ export function AnalyticsLineChart({
   testId?: string;
 }) {
   return (
-    <div style={{ width: '100%', height }} data-testid={testId}>
+    <div className={cn('w-full', chartHeightClass(height))} data-testid={testId}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.5} />
@@ -111,7 +126,7 @@ export function AnalyticsBarChart({
   testId?: string;
 }) {
   return (
-    <div style={{ width: '100%', height }} data-testid={testId}>
+    <div className={cn('w-full', chartHeightClass(height))} data-testid={testId}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.5} />
@@ -169,8 +184,10 @@ export function TrafficSourcesPieChart({
   if (total === 0) {
     return (
       <div
-        className="flex items-center justify-center text-sm text-muted-foreground text-center px-4"
-        style={{ height }}
+        className={cn(
+          'flex items-center justify-center text-sm text-muted-foreground text-center px-4',
+          chartHeightClass(height)
+        )}
       >
         {emptyText}
       </div>
@@ -178,7 +195,7 @@ export function TrafficSourcesPieChart({
   }
 
   return (
-    <div style={{ width: '100%', height }} data-testid={testId}>
+    <div className={cn('w-full', chartHeightClass(height))} data-testid={testId}>
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie

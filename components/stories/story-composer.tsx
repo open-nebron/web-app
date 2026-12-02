@@ -283,12 +283,11 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
                 <span>Uploading story...</span>
                 <span>{uploadProgress}%</span>
               </div>
-              <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary transition-all duration-150"
-                  style={{ width: `${uploadProgress}%` }}
-                />
-              </div>
+              <progress
+                value={uploadProgress}
+                max={100}
+                className="block w-full h-1.5 appearance-none overflow-hidden bg-muted rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-value]:transition-all [&::-moz-progress-bar]:bg-primary"
+              />
             </div>
           )}
 

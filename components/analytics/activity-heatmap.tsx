@@ -2,17 +2,18 @@
 
 import * as React from 'react';
 import type { BestTimeHourEntry } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-function cellFillOpacity(value: number, max: number): number {
-  if (value <= 0 || max <= 0) return 0;
+function cellFillClass(value: number, max: number): string {
+  if (value <= 0 || max <= 0) return 'fill-muted/60';
   const ratio = value / max;
-  if (ratio >= 0.75) return 0.95;
-  if (ratio >= 0.5) return 0.72;
-  if (ratio >= 0.25) return 0.45;
-  return 0.22;
+  if (ratio >= 0.75) return 'fill-primary/95';
+  if (ratio >= 0.5) return 'fill-primary/70';
+  if (ratio >= 0.25) return 'fill-primary/45';
+  return 'fill-primary/20';
 }
 
 /**
@@ -125,7 +126,7 @@ export function ActivityHeatmap({
                 {HOURS.map((h) => {
                   const count = safeMatrix[dIdx][h] ?? 0;
                   const x = labelW + h * (cellW + gap);
-                  const opacity = cellFillOpacity(count, maxVal);
+                  const fillClass = cellFillClass(count, maxVal);
                   const isSelected = selected?.dayIdx === dIdx && selected?.hour === h;
                   return (
                     <rect
@@ -140,13 +141,13 @@ export function ActivityHeatmap({
                         setSelected({ dayIdx: dIdx, hour: h, count });
                         onSelectHour?.({ day: dayLabel, hour: h, count });
                       }}
-                      className="cursor-pointer transition-opacity hover:opacity-80"
-                      style={{
-                        fill: opacity > 0 ? 'hsl(var(--primary))' : 'hsl(var(--muted))',
-                        fillOpacity: opacity > 0 ? opacity : 0.6,
-                        stroke: isSelected ? 'hsl(var(--foreground))' : 'hsl(var(--border))',
-                        strokeWidth: isSelected ? 1.5 : 0.5,
-                      }}
+                      className={cn(
+                        'cursor-pointer transition-opacity hover:opacity-80',
+                        fillClass,
+                        isSelected
+                          ? 'stroke-foreground stroke-[1.5]'
+                          : 'stroke-border stroke-[0.5]'
+                      )}
                     >
                       <title>{`${dayLabel} ${String(h).padStart(2, '0')}:00 UTC - ${count} ${unitLabel}`}</title>
                     </rect>

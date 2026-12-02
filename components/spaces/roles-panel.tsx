@@ -29,14 +29,14 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 
-const PRESET_COLORS = [
-  '#3B82F6',
-  '#22C55E',
-  '#F59E0B',
-  '#EF4444',
-  '#A855F7',
-  '#EC4899',
-  '#06B6D4',
+const PRESET_COLOR_SWATCHES: Array<{ hex: string; bgClass: string }> = [
+  { hex: '#3B82F6', bgClass: 'bg-blue-500' },
+  { hex: '#22C55E', bgClass: 'bg-green-500' },
+  { hex: '#F59E0B', bgClass: 'bg-amber-500' },
+  { hex: '#EF4444', bgClass: 'bg-red-500' },
+  { hex: '#A855F7', bgClass: 'bg-purple-500' },
+  { hex: '#EC4899', bgClass: 'bg-pink-500' },
+  { hex: '#06B6D4', bgClass: 'bg-cyan-500' },
 ];
 
 interface RolesPanelProps {
@@ -226,10 +226,13 @@ export function RolesPanel({ spaceId, isOwner, canManageRoles }: RolesPanelProps
                   {canManageRoles && !role.isDefault && (
                     <GripVertical className="w-3.5 h-3.5 text-muted-foreground shrink-0 cursor-grab" />
                   )}
-                  <span
+                  <svg
                     className="w-3 h-3 rounded-full shrink-0 border"
-                    style={{ backgroundColor: role.color || '#94A3B8' }}
-                  />
+                    viewBox="0 0 12 12"
+                    aria-hidden="true"
+                  >
+                    <circle cx="6" cy="6" r="6" fill={role.color || '#94A3B8'} />
+                  </svg>
                   <span className="truncate">{role.name}</span>
                   {role.isDefault && (
                     <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
@@ -364,7 +367,7 @@ export function RolesPanel({ spaceId, isOwner, canManageRoles }: RolesPanelProps
                     disabled={!canManageRoles}
                     className="h-9 w-10 rounded border bg-background p-0.5 cursor-pointer"
                   />
-                  {PRESET_COLORS.map((hex) => (
+                  {PRESET_COLOR_SWATCHES.map(({ hex, bgClass }) => (
                     <button
                       key={hex}
                       type="button"
@@ -373,9 +376,9 @@ export function RolesPanel({ spaceId, isOwner, canManageRoles }: RolesPanelProps
                       onClick={() => setDraftColor(hex)}
                       className={cn(
                         'w-6 h-6 rounded-full border-2 transition-transform',
+                        bgClass,
                         draftColor?.toUpperCase() === hex ? 'border-foreground scale-110' : 'border-transparent'
                       )}
-                      style={{ backgroundColor: hex }}
                     />
                   ))}
                   {draftColor && canManageRoles && (

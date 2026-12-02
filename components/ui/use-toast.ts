@@ -10,7 +10,7 @@ export interface ToastItem {
   title?: React.ReactNode;
   description?: React.ReactNode;
   action?: ToastActionElement;
-  variant?: 'default' | 'destructive';
+  variant?: 'default' | 'destructive' | 'success' | 'warning' | 'info';
   open?: boolean;
   duration?: number;
   onOpenChange?: (open: boolean) => void;
@@ -105,7 +105,17 @@ function dispatch(action: Action) {
 
 export function toast(props: Omit<ToastItem, 'id'>) {
   const id = genId();
-  const duration = props.duration ?? 3500;
+  const defaultDuration =
+    props.variant === 'destructive'
+      ? 5000
+      : props.variant === 'info'
+      ? 3000
+      : props.variant === 'success'
+      ? 2000
+      : props.description
+      ? 3000
+      : 2000;
+  const duration = props.duration ?? defaultDuration;
   let autoDismissTimer: ReturnType<typeof setTimeout> | undefined;
   const clearAutoDismiss = () => {
     if (autoDismissTimer) {

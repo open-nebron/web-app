@@ -98,18 +98,12 @@ export default function AdminModerationAnalyticsPage() {
                 {data.reports.pending} pending ({backlogRatio}% open share vs handled)
               </span>
             </div>
-            <div className="h-3 w-full rounded-full bg-muted overflow-hidden flex">
-              <div
-                className="h-full bg-emerald-500 transition-all"
-                style={{ width: `${Math.max(0, 100 - backlogRatio)}%` }}
-                title={`Handled: ${handledTotal}`}
-              />
-              <div
-                className="h-full bg-amber-500 transition-all"
-                style={{ width: `${backlogRatio}%` }}
-                title={`Pending: ${data.reports.pending}`}
-              />
-            </div>
+            <progress
+              value={Math.max(0, 100 - backlogRatio)}
+              max={100}
+              title={`Handled: ${handledTotal} | Pending: ${data.reports.pending}`}
+              className="block h-3 w-full appearance-none rounded-full bg-amber-500 overflow-hidden [&::-webkit-progress-bar]:bg-amber-500 [&::-webkit-progress-value]:bg-emerald-500 [&::-webkit-progress-value]:transition-all [&::-moz-progress-bar]:bg-emerald-500"
+            />
           </section>
 
           <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">

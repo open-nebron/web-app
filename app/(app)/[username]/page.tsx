@@ -203,10 +203,24 @@ export default function PublicProfilePage() {
         <AppHeader title={`@${username}`} />
         <div className="space-y-6">
           <Skeleton className="h-64 w-full" />
-          <div className="max-w-4xl mx-auto px-6 space-y-4">
+          <div className="max-w-4xl mx-auto px-4 md:px-6 space-y-4">
             <Skeleton className="h-28 w-28 rounded-full -mt-16" />
             <Skeleton className="h-8 w-48" />
             <Skeleton className="h-4 w-32" />
+            <div className="space-y-3 pt-4">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="p-4 border rounded-xl bg-card space-y-3">
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                    <div className="space-y-1.5">
+                      <Skeleton className="h-4 w-32" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

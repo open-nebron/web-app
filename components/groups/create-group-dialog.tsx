@@ -65,7 +65,7 @@ export function CreateGroupDialog({ open, onOpenChange }: CreateGroupDialogProps
       toast({
         variant: 'destructive',
         title: 'Failed to create group',
-        description: err.message || 'Something went wrong while creating group',
+        description: err.message || 'Could not create group. Please try again.',
       });
     } finally {
       setIsSubmitting(false);

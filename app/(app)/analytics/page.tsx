@@ -34,6 +34,7 @@ import {
   AnalyticsBarChart,
   AnalyticsLineChart,
 } from '@/components/analytics/analytics-charts';
+import { Button } from '@/components/ui/button';
 import { ActivityHeatmap } from '@/components/analytics/activity-heatmap';
 import { Skeleton } from '@/components/ui/skeleton';
 import { buildStackedFollowSourceSeries, FOLLOW_SOURCE_SERIES } from '@/lib/analytics-utils';
@@ -131,7 +132,7 @@ export default function AnalyticsOverviewPage() {
   const { range, setPeriod, setRange, rangeLabel } = useAnalyticsDateRange('30d');
   const [compare, setCompare] = React.useState(false);
   const [bestTimeFilter, setBestTimeFilter] = React.useState<'all' | AnalyticsContentType>('all');
-  const { data, isLoading, isError } = useAnalyticsOverview(range, compare);
+  const { data, isLoading, isError, refetch } = useAnalyticsOverview(range, compare);
   const { data: sourcesData } = useAnalyticsAudienceSources(range);
   const { data: bestTimeData } = useAnalyticsBestTime(
     bestTimeFilter === 'all' ? undefined : bestTimeFilter,
@@ -206,8 +207,13 @@ export default function AnalyticsOverviewPage() {
             </div>
           </div>
         ) : isError || !data ? (
-          <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-            Unable to load analytics overview right now.
+          <div className="min-h-[400px] rounded-xl border bg-card p-8 flex flex-col items-center justify-center text-center space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Unable to load analytics overview right now.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              Retry
+            </Button>
           </div>
         ) : (
           <>

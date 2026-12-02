@@ -17,9 +17,9 @@ export default function AppError({
         <AlertCircle className="w-6 h-6" />
       </div>
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold text-foreground">Something went wrong</h2>
+        <h2 className="text-lg font-medium text-foreground">Unable to load this section</h2>
         <p className="text-sm text-muted-foreground max-w-sm">
-          {error.message || 'An unexpected error occurred while loading this section.'}
+          {error.message || 'Please try again in a moment.'}
         </p>
       </div>
       <Button
@@ -28,7 +28,7 @@ export default function AppError({
         size="sm"
         className="gap-2"
       >
-        <RefreshCw className="w-4 h-4" /> Try again
+        <RefreshCw className="w-4 h-4" /> Retry
       </Button>
     </div>
   );

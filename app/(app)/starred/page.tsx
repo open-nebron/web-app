@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Star, MessageSquare, ArrowRight, Loader2, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/use-toast';
 import { chatApi } from '@/lib/chat-api';
 import { useChatStore } from '@/lib/chat-store';
@@ -18,7 +19,7 @@ export default function StarredMessagesPage() {
   const { unstarMessageId } = useChatStore();
   const [unstarringId, setUnstarringId] = useState<string | null>(null);
 
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['starred-messages'],
     queryFn: () => chatApi.listStarred({ limit: 100 }),
   });
@@ -79,30 +80,37 @@ export default function StarredMessagesPage() {
 
       {/* Content */}
       {isLoading ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground py-16">
-          <Loader2 className="w-8 h-8 animate-spin mb-2" />
-          <p className="text-sm">Loading starred messages...</p>
+        <div className="space-y-3">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="p-4 rounded-xl border bg-card space-y-2.5">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3.5 w-28" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <Skeleton className="h-4 w-3/4" />
+            </div>
+          ))}
         </div>
       ) : isError ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground py-16">
-          <p className="text-destructive font-medium mb-1">Failed to load starred messages</p>
-          <p className="text-xs">{(error instanceof Error ? error.message : 'Something went wrong')}</p>
+        <div className="min-h-[400px] flex flex-col items-center justify-center text-center space-y-3 border rounded-xl bg-destructive/5 p-6">
+          <p className="text-sm font-medium text-destructive">Failed to load starred messages</p>
+          <p className="text-sm text-muted-foreground max-w-sm">
+            {error instanceof Error ? error.message : 'Unable to fetch starred messages'}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Retry
+          </Button>
         </div>
       ) : starredList.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 border border-dashed rounded-2xl bg-muted/20 my-auto">
-          <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground mb-4">
-            <Star className="h-6 w-6" />
+        <div className="min-h-[400px] flex flex-col items-center justify-center text-center p-8 border border-dashed rounded-xl bg-muted/20 space-y-3">
+          <Star className="h-12 w-12 text-muted-foreground" />
+          <div className="space-y-1">
+            <h2 className="text-lg font-medium">No starred messages yet</h2>
+            <p className="text-sm text-muted-foreground max-w-sm text-center">
+              Hover over any message in your chats and click the star icon to bookmark it here for quick reference.
+            </p>
           </div>
-          <h2 className="text-base font-semibold mb-1">No starred messages yet</h2>
-          <p className="text-xs text-muted-foreground max-w-sm mb-4">
-            Hover over any message in your chats and click the star icon to bookmark it here for quick reference.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => router.push('/chat')}
-            className="text-xs"
-          >
+          <Button size="sm" onClick={() => router.push('/chat')}>
             Go to messages
           </Button>
         </div>

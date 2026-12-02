@@ -4,10 +4,11 @@ import * as React from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Globe, Loader2, Pencil, Sparkles, Flag, Plus } from 'lucide-react';
+import { Calendar, Globe, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
   DialogContent,
@@ -333,15 +334,32 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
           </DialogHeader>
           <div className="max-h-80 overflow-y-auto divide-y divide-border/50">
             {isLoadingFollowList ? (
-              <div className="flex items-center justify-center py-10 text-muted-foreground">
-                <Loader2 className="w-5 h-5 animate-spin" />
+              <div className="space-y-1 py-2">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="flex items-center justify-between py-2.5 gap-3">
+                    <div className="flex items-center gap-3">
+                      <Skeleton className="w-9 h-9 rounded-full shrink-0" />
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-3.5 w-28" />
+                        <Skeleton className="h-3 w-20" />
+                      </div>
+                    </div>
+                    <Skeleton className="h-8 w-20 rounded-md" />
+                  </div>
+                ))}
               </div>
             ) : followListUsers.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">
-                {followListKind === 'followers'
-                  ? 'No followers yet.'
-                  : 'Not following anyone yet.'}
-              </p>
+              <div className="py-10 flex flex-col items-center justify-center text-center space-y-2">
+                <Users className="w-12 h-12 text-muted-foreground" />
+                <p className="text-lg font-medium text-foreground">
+                  {followListKind === 'followers' ? 'No followers yet' : 'Not following anyone'}
+                </p>
+                <p className="text-sm text-muted-foreground max-w-sm text-center">
+                  {followListKind === 'followers'
+                    ? 'Followers will appear here once people connect.'
+                    : 'Accounts followed will appear here.'}
+                </p>
+              </div>
             ) : (
               followListUsers.map((u) => {
                 const name = u.name || u.username;

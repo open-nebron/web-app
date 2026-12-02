@@ -16,6 +16,7 @@ import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import { useWsClient } from '@/hooks/use-ws';
 import { useChatStore } from '@/lib/chat-store';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/use-toast';
 import { Loader2, Phone } from 'lucide-react';
 import type { ChatMessage, Conversation } from '@/lib/chat-types';
@@ -54,6 +55,8 @@ export default function ConversationPage() {
   const {
     messages,
     isLoading: isLoadingMessages,
+    isError: isMessagesError,
+    refetch: refetchMessages,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
@@ -307,8 +310,12 @@ export default function ConversationPage() {
 
   if (!isValidId) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-background">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      <div className="flex h-screen w-full items-center justify-center bg-background p-6">
+        <div className="w-full max-w-md space-y-3">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-12 w-full rounded-xl" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -393,8 +400,34 @@ export default function ConversationPage() {
         )}
 
         {isLoadingMessages && messages.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground">
-            <Loader2 className="w-6 h-6 animate-spin" />
+          <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-3">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => {
+              const isSelf = i % 2 === 0;
+              return (
+                <div
+                  key={i}
+                  className={isSelf ? 'flex justify-end' : 'flex items-end gap-2 justify-start'}
+                >
+                  {!isSelf && <Skeleton className="w-8 h-8 rounded-full shrink-0" />}
+                  <Skeleton
+                    className={
+                      i % 3 === 0
+                        ? 'h-12 w-60 rounded-xl'
+                        : isSelf
+                          ? 'h-10 w-48 rounded-xl'
+                          : 'h-10 w-56 rounded-xl'
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : isMessagesError && messages.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center min-h-[400px] px-4 text-center space-y-3">
+            <p className="text-sm text-destructive">Failed to load messages for this conversation.</p>
+            <Button variant="outline" size="sm" onClick={() => refetchMessages()}>
+              Retry
+            </Button>
           </div>
         ) : (
           <MessageList

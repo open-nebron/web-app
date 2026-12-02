@@ -51,11 +51,11 @@ export function StoryTile({
           onClick={onClick}
           aria-label={isMine ? (hasStories ? 'View your story' : 'Add to story') : `View ${username}'s story`}
           className={cn(
-            'w-16 h-16 rounded-full p-[2.5px] transition-transform duration-150 group-hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+            'w-16 h-16 rounded-full p-0.5 transition-transform duration-150 group-hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
             ringClass
           )}
         >
-          <div className="w-full h-full rounded-full p-[2px] bg-background">
+          <div className="w-full h-full rounded-full p-0.5 bg-background">
             <Avatar className="w-full h-full">
               {avatarUrl && (
                 <AvatarImage src={normalizeStorageUrl(avatarUrl)} alt={displayName} />

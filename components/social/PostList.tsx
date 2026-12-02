@@ -51,10 +51,10 @@ export function PostList({
 
   if (posts.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-8 text-center border rounded-xl bg-card text-muted-foreground my-4">
-        <MessageSquareOff className="w-12 h-12 mb-3 stroke-[1.25] text-muted-foreground/60" />
-        <h3 className="text-base font-semibold text-foreground">{emptyMessage}</h3>
-        <p className="text-sm mt-1 max-w-sm">{emptyDescription}</p>
+      <div className="min-h-[320px] flex flex-col items-center justify-center p-8 text-center border rounded-xl bg-card space-y-2 my-4">
+        <MessageSquareOff className="w-12 h-12 text-muted-foreground mb-1" />
+        <h3 className="text-lg font-medium text-foreground">{emptyMessage}</h3>
+        <p className="text-sm text-muted-foreground max-w-sm text-center">{emptyDescription}</p>
       </div>
     );
   }

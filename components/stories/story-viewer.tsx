@@ -321,18 +321,15 @@ export function StoryViewer({
           {/* Progress segments */}
           <div className="flex items-center gap-1" data-testid="story-progress-bars">
             {activeGroup.stories.map((st, idx) => {
-              const barWidth =
-                idx < storyIndex ? '100%' : idx === storyIndex ? `${progress}%` : '0%';
+              const barValue =
+                idx < storyIndex ? 100 : idx === storyIndex ? progress : 0;
               return (
-                <div
+                <progress
                   key={st.id}
-                  className="flex-1 h-1 rounded-full bg-white/30 overflow-hidden"
-                >
-                  <div
-                    className="h-full bg-white transition-[width] duration-75 ease-linear"
-                    style={{ width: barWidth }}
-                  />
-                </div>
+                  value={barValue}
+                  max={100}
+                  className="block flex-1 h-1 appearance-none rounded-full bg-white/30 overflow-hidden [&::-webkit-progress-bar]:bg-white/30 [&::-webkit-progress-value]:bg-white [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-75 [&::-moz-progress-bar]:bg-white"
+                />
               );
             })}
           </div>

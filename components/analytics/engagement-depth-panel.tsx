@@ -163,7 +163,7 @@ export function EngagementDepthPanel({
           </p>
         </div>
 
-        <div style={{ width: '100%', height: 280 }} data-testid="depth-breakdown-chart">
+        <div className="w-full h-[280px]" data-testid="depth-breakdown-chart">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={breakdownRows}

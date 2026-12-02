@@ -143,12 +143,11 @@ export default function StoryAnalyticsDetailPage() {
                                 {step.count} ({pct}%)
                               </span>
                             </div>
-                            <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-primary transition-all"
-                                style={{ width: `${step.count > 0 ? Math.max(4, pct) : 0}%` }}
-                              />
-                            </div>
+                            <progress
+                              value={step.count > 0 ? Math.max(4, pct) : 0}
+                              max={100}
+                              className="block h-2.5 w-full appearance-none rounded-full bg-muted overflow-hidden [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:transition-all [&::-moz-progress-bar]:bg-primary [&::-moz-progress-bar]:rounded-full"
+                            />
                           </div>
                         );
                       })}

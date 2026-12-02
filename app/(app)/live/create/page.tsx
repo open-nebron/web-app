@@ -251,7 +251,7 @@ export default function CreateLiveStreamPage() {
       await liveApi.goLive(streamInfo.id);
       setIsLive(true);
       setStartedAtMs(Date.now());
-      toast({ title: 'You are now LIVE!' });
+      toast({ title: 'Stream started' });
     } catch (err) {
       toast({
         variant: 'destructive',

@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Film, Play, Eye, Loader2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useUserReels } from '@/hooks/useReels';
 import { normalizeStorageUrl } from '@/lib/utils';
 import { MIN_REEL_DURATION_SECONDS, MAX_REEL_DURATION_SECONDS } from '@/lib/reels-api';
@@ -26,8 +27,10 @@ export function ReelGrid({ userId, isOwnProfile = false }: ReelGridProps) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="aspect-[9/16] w-full rounded-lg" />
+        ))}
       </div>
     );
   }
@@ -51,11 +54,11 @@ export function ReelGrid({ userId, isOwnProfile = false }: ReelGridProps) {
       {reels.length === 0 ? (
         <div
           data-testid="reel-grid-empty"
-          className="text-center py-12 border rounded-lg bg-muted/20 space-y-2"
+          className="min-h-[280px] flex flex-col items-center justify-center text-center border rounded-lg bg-muted/20 px-4 py-8 space-y-2"
         >
-          <Film className="w-8 h-8 mx-auto text-muted-foreground" />
-          <p className="text-sm font-medium">No reels yet</p>
-          <p className="text-xs text-muted-foreground">
+          <Film className="w-12 h-12 text-muted-foreground" />
+          <p className="text-lg font-medium">No reels yet</p>
+          <p className="text-sm text-muted-foreground max-w-sm text-center">
             {isOwnProfile
               ? `Upload your first MP4 reel (${MIN_REEL_DURATION_SECONDS}-${MAX_REEL_DURATION_SECONDS}s) to share it here.`
               : 'No reels shared yet.'}

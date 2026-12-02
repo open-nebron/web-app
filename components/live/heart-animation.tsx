@@ -8,9 +8,19 @@ import { cn } from '@/lib/utils';
 
 interface FloatingHeart {
   id: string;
-  offsetX: number;
+  offsetClass: string;
   colorClass: string;
 }
+
+const HEART_OFFSETS = [
+  '-translate-x-5',
+  '-translate-x-3',
+  '-translate-x-1',
+  'translate-x-0',
+  'translate-x-1',
+  'translate-x-3',
+  'translate-x-5',
+];
 
 interface HeartAnimationProps {
   streamId: string;
@@ -41,7 +51,7 @@ export function HeartAnimation({
     const capped = Math.min(count, 8);
     const created: FloatingHeart[] = Array.from({ length: capped }).map((_, idx) => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${idx}`,
-      offsetX: Math.round((Math.random() - 0.5) * 44),
+      offsetClass: HEART_OFFSETS[Math.floor(Math.random() * HEART_OFFSETS.length)],
       colorClass: HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)],
     }));
     setHearts((prev) => [...prev.slice(-24), ...created]);
@@ -91,8 +101,10 @@ export function HeartAnimation({
         {hearts.map((heart) => (
           <div
             key={heart.id}
-            style={{ transform: `translateX(${heart.offsetX}px)` }}
-            className="absolute bottom-0 right-4 animate-bounce opacity-90 transition-all duration-1000"
+            className={cn(
+              'absolute bottom-0 right-4 animate-bounce opacity-90 transition-all duration-1000',
+              heart.offsetClass
+            )}
           >
             <Heart className={cn('w-7 h-7 drop-shadow-md', heart.colorClass)} />
           </div>

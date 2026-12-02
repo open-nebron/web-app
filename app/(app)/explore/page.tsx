@@ -203,7 +203,7 @@ export default function ExplorePage() {
     <div>
       <AppHeader title="Explore" />
 
-      <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-3xl mx-auto px-4 md:px-6 py-6 space-y-6">
         {/* Search Bar */}
         <div className="relative">
           <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
@@ -224,7 +224,20 @@ export default function ExplorePage() {
                 People
               </h3>
               {isSearching ? (
-                <Skeleton className="h-20 rounded-xl" />
+                <div className="border rounded-xl bg-card divide-y divide-border/50">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="p-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-4 w-28" />
+                          <Skeleton className="h-3 w-20" />
+                        </div>
+                      </div>
+                      <Skeleton className="h-8 w-20 rounded-md" />
+                    </div>
+                  ))}
+                </div>
               ) : searchResults.length > 0 ? (
                 <div className="border rounded-xl bg-card divide-y divide-border/50 overflow-hidden">
                   {searchResults.map((user) => {
@@ -232,7 +245,7 @@ export default function ExplorePage() {
                     return (
                       <div
                         key={user.userId}
-                        className="p-3.5 flex items-center justify-between gap-3 hover:bg-accent/40 transition-colors"
+                        className="p-3 flex items-center justify-between gap-3 hover:bg-accent/40 transition-colors"
                       >
                         <Link href={`/${user.username}`} className="flex items-center gap-3 min-w-0 group">
                           <Avatar className="w-10 h-10">
@@ -262,9 +275,12 @@ export default function ExplorePage() {
                   })}
                 </div>
               ) : (
-                <div className="text-center py-6 border rounded-xl bg-card text-muted-foreground text-xs">
-                  <UserX className="w-6 h-6 mx-auto mb-1.5 opacity-40" />
-                  No matching people found for &quot;{debouncedQuery}&quot;.
+                <div className="min-h-[200px] flex flex-col items-center justify-center text-center p-6 border rounded-xl bg-card space-y-2">
+                  <UserX className="w-12 h-12 text-muted-foreground" />
+                  <p className="text-lg font-medium text-foreground">No people found</p>
+                  <p className="text-sm text-muted-foreground max-w-sm text-center">
+                    No matching people found for &quot;{debouncedQuery}&quot;.
+                  </p>
                 </div>
               )}
             </div>
@@ -274,7 +290,20 @@ export default function ExplorePage() {
                 Posts
               </h3>
               {isSearchingPosts ? (
-                <Skeleton className="h-32 rounded-xl" />
+                <div className="space-y-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="p-4 border rounded-xl bg-card space-y-3">
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-4 w-32" />
+                          <Skeleton className="h-3 w-20" />
+                        </div>
+                      </div>
+                      <Skeleton className="h-12 w-full" />
+                    </div>
+                  ))}
+                </div>
               ) : (postSearchRes?.items?.length ?? 0) > 0 ? (
                 <div className="space-y-4">
                   {(postSearchRes?.items as Post[]).map((post) => (
@@ -282,8 +311,12 @@ export default function ExplorePage() {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-6 border rounded-xl bg-card text-muted-foreground text-xs">
-                  No matching posts found for &quot;{debouncedQuery}&quot;.
+                <div className="min-h-[200px] flex flex-col items-center justify-center text-center p-6 border rounded-xl bg-card space-y-2">
+                  <Compass className="w-12 h-12 text-muted-foreground" />
+                  <p className="text-lg font-medium text-foreground">No posts found</p>
+                  <p className="text-sm text-muted-foreground max-w-sm text-center">
+                    No matching posts found for &quot;{debouncedQuery}&quot;.
+                  </p>
                 </div>
               )}
             </div>

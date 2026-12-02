@@ -29,7 +29,7 @@ export function useAuth() {
     onSuccess: () => {
       queryClient.invalidateQueries();
       toast({
-        title: 'Welcome back!',
+        title: 'Signed in',
         description: 'Successfully logged in to Nebron.',
       });
       router.push(getRedirectUrl());
@@ -55,7 +55,7 @@ export function useAuth() {
     onSuccess: () => {
       queryClient.invalidateQueries();
       toast({
-        title: 'Account created!',
+        title: 'Account created',
         description: 'Welcome to Nebron.',
       });
       router.push(getRedirectUrl());

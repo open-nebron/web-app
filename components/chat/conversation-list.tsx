@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConversationItem } from './conversation-item';
 import { CreateGroupDialog } from '@/components/groups/create-group-dialog';
@@ -43,6 +44,7 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     conversations,
     isLoading,
     isError,
+    refetch,
   } = useConversations({ kind: filter });
 
   const { data: pendingRequests = [] } = useQuery({
@@ -183,33 +185,50 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
       {/* Conversation List Scrollable */}
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {isLoading && (
-          <div className="flex items-center justify-center py-12 text-muted-foreground">
-            <Loader2 className="w-6 h-6 animate-spin" />
+          <div className="space-y-1">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="flex items-center gap-3 p-3 rounded-lg">
+                <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-44" />
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
         {isError && (
-          <div className="text-center py-8 px-4 text-xs text-destructive">
-            Failed to load conversations. Please check your connection.
+          <div className="text-center py-8 px-4 space-y-3">
+            <p className="text-sm text-destructive">
+              Failed to load conversations. Please check your connection.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              Retry
+            </Button>
           </div>
         )}
 
         {!isLoading && !isError && filteredConversations.length === 0 && (
-          <div className="text-center py-12 px-4 space-y-3">
-            <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
-              <MessageSquarePlus className="w-5 h-5" />
+          <div className="min-h-[320px] flex flex-col items-center justify-center text-center px-4 space-y-3">
+            <MessageSquarePlus className="w-12 h-12 text-muted-foreground" />
+            <div className="space-y-1">
+              <p className="text-lg font-medium text-foreground">
+                {searchQuery ? 'No matching conversations' : 'No conversations yet'}
+              </p>
+              <p className="text-sm text-muted-foreground max-w-sm text-center">
+                {searchQuery
+                  ? 'Try a different name or message keyword.'
+                  : 'Start a conversation with anyone on Nebron.'}
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {searchQuery ? 'No matching conversations' : 'No conversations yet'}
-            </p>
             {!searchQuery && (
               <Button
-                variant="outline"
                 size="sm"
-                className="text-xs h-7 gap-1"
+                className="gap-1.5"
                 onClick={() => setStartDirectOpen(true)}
               >
-                <UserPlus className="w-3.5 h-3.5" />
+                <UserPlus className="w-4 h-4" />
                 Start a chat
               </Button>
             )}

@@ -84,6 +84,10 @@ export function StoryBar() {
                 </div>
               ))}
             </>
+          ) : otherGroups.length === 0 ? (
+            <p className="text-sm text-muted-foreground px-2">
+              Share a story or follow people to see their updates here.
+            </p>
           ) : (
             otherGroups.map((group) => {
               const liveId = liveByHostId.get(group.userId);

@@ -451,8 +451,16 @@ export function ContentSpeedPanel({
           </div>
           <div className="h-3.5 w-full rounded-full bg-muted overflow-hidden">
             <div
-              className="h-full rounded-full bg-primary transition-all duration-500"
-              style={{ width: `${pctMap[data.speedRating]}%` }}
+              className={cn(
+                'h-full rounded-full bg-primary transition-all duration-500',
+                ({
+                  no_engagement: 'w-0',
+                  slow: 'w-1/4',
+                  average: 'w-1/2',
+                  fast: 'w-3/4',
+                  viral: 'w-full',
+                } as const)[data.speedRating] ?? 'w-0'
+              )}
               data-testid="speed-gauge-bar"
             />
           </div>

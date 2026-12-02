@@ -41,7 +41,7 @@ export function AppHeader({ title, actions, leading }: AppHeaderProps) {
   }[wsStatus] || 'bg-amber-500';
 
   return (
-    <header className="h-16 border-b px-6 flex items-center justify-between bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-10">
+    <header className="h-14 md:h-16 border-b px-4 md:px-6 flex items-center justify-between bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-sticky">
       <div className="flex items-center gap-3">
         {leading}
         <h1 className="text-xl font-bold tracking-tight text-foreground">

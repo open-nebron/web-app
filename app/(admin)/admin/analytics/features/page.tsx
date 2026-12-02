@@ -168,12 +168,17 @@ export default function AdminFeaturesAnalyticsPage() {
                         {f.users} users ({formatPct(f.adoptionRate)})
                       </span>
                     </div>
-                    <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${barColorClass(f.adoptionRate)}`}
-                        style={{ width: `${Math.max(widthPct, f.users > 0 ? 3 : 0)}%` }}
-                      />
-                    </div>
+                    <progress
+                      value={Math.max(widthPct, f.users > 0 ? 3 : 0)}
+                      max={100}
+                      className={`block h-2.5 w-full appearance-none rounded-full bg-muted overflow-hidden [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:transition-all [&::-webkit-progress-value]:rounded-full [&::-moz-progress-bar]:rounded-full ${
+                        f.adoptionRate >= 30
+                          ? '[&::-webkit-progress-value]:bg-emerald-500 [&::-moz-progress-bar]:bg-emerald-500'
+                          : f.adoptionRate >= 10
+                            ? '[&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary'
+                            : '[&::-webkit-progress-value]:bg-amber-500 [&::-moz-progress-bar]:bg-amber-500'
+                      }`}
+                    />
                   </div>
                 );
               })}

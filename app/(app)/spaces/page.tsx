@@ -40,7 +40,7 @@ export default function SpacesIndexPage() {
         }
       />
 
-      <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 md:px-6 py-6 space-y-6">
         {isLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {[1, 2, 3, 4].map((i) => (
@@ -48,13 +48,11 @@ export default function SpacesIndexPage() {
             ))}
           </div>
         ) : spaces.length === 0 ? (
-          <Card className="border-dashed text-center py-10">
+          <Card className="border-dashed text-center min-h-[400px] flex flex-col items-center justify-center">
             <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto mb-2">
-                <Layers className="w-6 h-6" />
-              </div>
-              <CardTitle>No Spaces yet</CardTitle>
-              <CardDescription className="max-w-sm mx-auto">
+              <Layers className="w-12 h-12 text-muted-foreground mx-auto mb-2" />
+              <CardTitle className="text-lg font-medium">No spaces yet</CardTitle>
+              <CardDescription className="text-sm text-muted-foreground max-w-sm mx-auto">
                 Create a community space with text &amp; voice channels, or join an existing one with an invite code.
               </CardDescription>
             </CardHeader>

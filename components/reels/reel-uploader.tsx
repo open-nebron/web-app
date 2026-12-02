@@ -249,12 +249,11 @@ export function ReelUploader({ open, onOpenChange, onUploaded }: ReelUploaderPro
                 <span>Uploading reel...</span>
                 <span>{progress}%</span>
               </div>
-              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full bg-primary transition-all duration-150"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
+              <progress
+                value={progress}
+                max={100}
+                className="block h-2 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-value]:transition-all [&::-moz-progress-bar]:bg-primary"
+              />
             </div>
           )}
 

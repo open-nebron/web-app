@@ -120,13 +120,11 @@ export function UserPopover({ userId, children, spaceContext }: UserPopoverProps
                 {spaceContext.roles.map((r) => (
                   <span
                     key={r.id}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium"
-                    style={r.color ? { borderColor: r.color, color: r.color } : undefined}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium text-foreground"
                   >
-                    <span
-                      className="w-1.5 h-1.5 rounded-full"
-                      style={{ backgroundColor: r.color || '#94A3B8' }}
-                    />
+                    <svg className="w-1.5 h-1.5 shrink-0" viewBox="0 0 8 8" aria-hidden="true">
+                      <circle cx="4" cy="4" r="4" fill={r.color || '#94A3B8'} />
+                    </svg>
                     {r.name}
                   </span>
                 ))}

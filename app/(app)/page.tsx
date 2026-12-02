@@ -73,6 +73,8 @@ export default function HomePage() {
   const isForYou = feedMode === 'for_you';
   const posts = isForYou ? recommended.posts : chronological.posts;
   const isFeedLoading = isForYou ? recommended.isLoading : chronological.isLoading;
+  const isFeedError = isForYou ? recommended.isError : chronological.isError;
+  const refetchFeed = isForYou ? recommended.refetch : chronological.refetch;
   const hasNextPage = isForYou ? recommended.hasNextPage : chronological.hasNextPage;
   const isFetchingNextPage = isForYou
     ? recommended.isFetchingNextPage
@@ -86,7 +88,7 @@ export default function HomePage() {
     <div>
       <AppHeader title="Home" />
 
-      <div className="max-w-5xl mx-auto px-4 py-6 flex gap-8 items-start justify-center">
+      <div className="max-w-5xl mx-auto px-4 md:px-6 py-6 flex gap-8 items-start justify-center">
         <div className="flex-1 max-w-2xl space-y-6">
           {/* Stories bar at top of home feed */}
           <StoryBar />
@@ -194,6 +196,19 @@ export default function HomePage() {
                 </div>
               ))}
             </div>
+          ) : isFeedError && posts.length === 0 ? (
+            <div className="min-h-[400px] flex flex-col items-center justify-center p-8 text-center border rounded-xl bg-card space-y-3 my-4">
+              <MessageSquareOff className="w-12 h-12 text-muted-foreground" />
+              <div className="space-y-1">
+                <h3 className="text-lg font-medium text-foreground">Unable to load your feed</h3>
+                <p className="text-sm text-muted-foreground max-w-sm text-center">
+                  Check your connection and try refreshing your feed.
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => refetchFeed()}>
+                Retry
+              </Button>
+            </div>
           ) : posts.length > 0 ? (
             <PostList
               posts={posts}
@@ -293,12 +308,12 @@ export default function HomePage() {
             </Card>
           ) : (
             /* Empty state when user follows people but they haven't posted yet */
-            <div className="flex flex-col items-center justify-center p-8 text-center border rounded-xl bg-card text-muted-foreground my-4">
-              <MessageSquareOff className="w-12 h-12 mb-3 stroke-[1.25] text-muted-foreground/60" />
-              <h3 className="text-base font-semibold text-foreground">
+            <div className="min-h-[400px] flex flex-col items-center justify-center p-8 text-center border rounded-xl bg-card space-y-2 my-4">
+              <MessageSquareOff className="w-12 h-12 text-muted-foreground mb-1" />
+              <h3 className="text-lg font-medium text-foreground">
                 No posts yet from people you follow
               </h3>
-              <p className="text-sm mt-1 max-w-sm text-muted-foreground">
+              <p className="text-sm max-w-sm text-center text-muted-foreground">
                 When people you follow post updates or thoughts, they will appear here in your feed.
               </p>
             </div>

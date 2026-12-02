@@ -6,8 +6,9 @@ import { isToday, isYesterday, format } from 'date-fns';
 import { voiceApi } from '@/lib/voice-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { CallHistoryRow } from '@/components/call/call-history-row';
-import { Phone, PhoneCall, Loader2 } from 'lucide-react';
+import { Phone, PhoneCall } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import type { CallRecord } from '@/lib/call-types';
 
@@ -60,7 +61,7 @@ export default function CallsPage() {
   }, [calls]);
 
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-8 space-y-6">
+    <div className="max-w-4xl mx-auto px-4 md:px-6 py-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between border-b pb-4">
         <div>
@@ -79,13 +80,24 @@ export default function CallsPage() {
 
       {/* Content */}
       {isLoading && (
-        <div className="flex items-center justify-center py-24 text-muted-foreground">
-          <Loader2 className="w-8 h-8 animate-spin" />
+        <div className="space-y-3">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="flex items-center justify-between p-4 rounded-xl border bg-card">
+              <div className="flex items-center gap-3">
+                <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              </div>
+              <Skeleton className="h-8 w-16" />
+            </div>
+          ))}
         </div>
       )}
 
       {isError && (
-        <div className="p-8 text-center space-y-3 border rounded-xl bg-destructive/5 text-destructive">
+        <div className="min-h-[400px] flex flex-col items-center justify-center p-8 text-center space-y-3 border rounded-xl bg-destructive/5 text-destructive">
           <p className="text-sm font-medium">Failed to load call history.</p>
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             Retry
@@ -94,19 +106,17 @@ export default function CallsPage() {
       )}
 
       {!isLoading && !isError && calls.length === 0 && (
-        <div className="text-center py-24 px-4 space-y-4 border rounded-2xl bg-card">
-          <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">
-            <Phone className="w-6 h-6" />
-          </div>
+        <div className="min-h-[400px] flex flex-col items-center justify-center text-center px-4 space-y-4 border rounded-xl bg-card">
+          <Phone className="w-12 h-12 text-muted-foreground" />
           <div className="space-y-1">
-            <h3 className="font-semibold text-base">No calls yet</h3>
-            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            <h3 className="text-lg font-medium">No calls yet</h3>
+            <p className="text-sm text-muted-foreground max-w-sm text-center">
               Start a real-time voice call with any contact directly from their 1:1 conversation.
             </p>
           </div>
           <Link href="/chat">
-            <Button size="sm" className="gap-1.5 text-xs">
-              <PhoneCall className="w-3.5 h-3.5" />
+            <Button size="sm" className="gap-1.5">
+              <PhoneCall className="w-4 h-4" />
               <span>Start a conversation</span>
             </Button>
           </Link>
