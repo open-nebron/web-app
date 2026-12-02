@@ -39,12 +39,12 @@ describe('Reels frontend utilities and API client', () => {
     );
   });
 
-  it('validates reel duration strictly within 5-60 seconds', () => {
+  it('validates reel duration strictly within 5-120 seconds', () => {
     expect(validateReelDuration(4.9)).toMatch(/at least 5/i);
     expect(validateReelDuration(5)).toBeNull();
-    expect(validateReelDuration(32.4)).toBeNull();
-    expect(validateReelDuration(60)).toBeNull();
-    expect(validateReelDuration(60.1)).toMatch(/exceed 60/i);
+    expect(validateReelDuration(75.5)).toBeNull();
+    expect(validateReelDuration(120)).toBeNull();
+    expect(validateReelDuration(120.1)).toMatch(/exceed 120/i);
     expect(validateReelDuration(Number.NaN)).toMatch(/duration/i);
   });
 

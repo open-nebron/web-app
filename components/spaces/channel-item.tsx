@@ -20,14 +20,7 @@ import { useSpacesStore } from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
 import { UserPopover } from '@/components/users/user-popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { MuteDurationPopover } from './mute-duration-popover';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 function VoiceParticipantMiniRow({
@@ -191,129 +184,110 @@ export function ChannelItem({
 
   return (
     <div ref={setNodeRef} style={sortableStyle}>
-      <DropdownMenu open={muteMenuOpen} onOpenChange={setMuteMenuOpen}>
-        <DropdownMenuTrigger asChild>
-          <div
-            onContextMenu={(e) => {
-              if (!onMuteChannel) return;
-              e.preventDefault();
-              setMuteMenuOpen(true);
-            }}
-            className={cn(
-              'group flex items-center justify-between px-2 py-1.5 rounded-md text-sm transition-colors cursor-pointer',
-              isActive || isVoiceConnectedHere
-                ? 'bg-accent text-accent-foreground font-medium'
-                : unreadCount > 0 || mentionCount > 0
-                ? 'text-foreground font-semibold hover:bg-accent/50'
-                : isMuted
-                ? 'text-muted-foreground/60 hover:bg-accent/50 hover:text-muted-foreground'
-                : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-            )}
-          >
-            <div className="flex items-center gap-1 min-w-0 flex-1">
-              {draggable && (
-                <button
-                  type="button"
-                  {...attributes}
-                  {...listeners}
-                  aria-label={`Reorder ${channel.name}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground -ml-1 shrink-0"
-                >
-                  <GripVertical className="w-3 h-3" />
-                </button>
-              )}
+      <MuteDurationPopover
+        open={muteMenuOpen}
+        onOpenChange={setMuteMenuOpen}
+        title={`Mute #${channel.name}`}
+        unmuteLabel="Unmute Channel"
+        disabled={!onMuteChannel}
+        onSelectDuration={(duration) => onMuteChannel?.(channel.id, duration)}
+      >
+        <div
+          onContextMenu={(e) => {
+            if (!onMuteChannel) return;
+            e.preventDefault();
+            setMuteMenuOpen(true);
+          }}
+          className={cn(
+            'group flex items-center justify-between px-2 py-1.5 rounded-md text-sm transition-colors cursor-pointer',
+            isActive || isVoiceConnectedHere
+              ? 'bg-accent text-accent-foreground font-medium'
+              : unreadCount > 0 || mentionCount > 0
+              ? 'text-foreground font-semibold hover:bg-accent/50'
+              : isMuted
+              ? 'text-muted-foreground/60 hover:bg-accent/50 hover:text-muted-foreground'
+              : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+          )}
+        >
+          <div className="flex items-center gap-1 min-w-0 flex-1">
+            {draggable && (
               <button
                 type="button"
-                onClick={() => onSelect(channel)}
-                data-testid={`channel-item-${channel.name}`}
-                className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                {...attributes}
+                {...listeners}
+                aria-label={`Reorder ${channel.name}`}
+                onClick={(e) => e.stopPropagation()}
+                className="opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground -ml-1 shrink-0"
               >
-                {channel.kind === 'announcement' ? (
-                  <Megaphone className="w-4 h-4 shrink-0 text-amber-500" />
-                ) : channel.kind === 'forum' ? (
-                  <MessageSquareText className="w-4 h-4 shrink-0 text-sky-500" />
-                ) : channel.kind === 'text' ? (
-                  <Hash className="w-4 h-4 shrink-0 text-muted-foreground" />
-                ) : (
-                  <Volume2
-                    className={cn(
-                      'w-4 h-4 shrink-0',
-                      isVoiceConnectedHere ? 'text-emerald-500' : 'text-muted-foreground'
-                    )}
-                  />
-                )}
-                <span className="truncate">{channel.name}</span>
-                {isMuted && (
-                  <BellOff className="w-3 h-3 shrink-0 text-muted-foreground/70" aria-label="Muted" />
-                )}
+                <GripVertical className="w-3 h-3" />
               </button>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0">
-              {mentionCount > 0 ? (
-                <span
-                  data-testid={`channel-mention-${channel.name}`}
-                  className="min-w-[16px] h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center"
-                >
-                  {mentionCount > 99 ? '99+' : mentionCount}
-                </span>
-              ) : unreadCount > 0 ? (
-                <span
-                  data-testid={`channel-unread-${channel.name}`}
-                  className="min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center"
-                >
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-              ) : null}
-
-              {channel.kind === 'voice' && mergedParticipants.length > 0 && (
-                <span className="text-[10px] text-emerald-600 font-medium px-1">
-                  {mergedParticipants.length}
-                </span>
+            )}
+            <button
+              type="button"
+              onClick={() => onSelect(channel)}
+              data-testid={`channel-item-${channel.name}`}
+              className="flex items-center gap-2 min-w-0 flex-1 text-left"
+            >
+              {channel.kind === 'announcement' ? (
+                <Megaphone className="w-4 h-4 shrink-0 text-amber-500" />
+              ) : channel.kind === 'forum' ? (
+                <MessageSquareText className="w-4 h-4 shrink-0 text-sky-500" />
+              ) : channel.kind === 'text' ? (
+                <Hash className="w-4 h-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <Volume2
+                  className={cn(
+                    'w-4 h-4 shrink-0',
+                    isVoiceConnectedHere ? 'text-emerald-500' : 'text-muted-foreground'
+                  )}
+                />
               )}
-
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenSettings(channel);
-                  }}
-                  aria-label={`Channel settings for ${channel.name}`}
-                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded hover:bg-background/60 text-muted-foreground hover:text-foreground transition-opacity"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </button>
+              <span className="truncate">{channel.name}</span>
+              {isMuted && (
+                <BellOff className="w-3 h-3 shrink-0 text-muted-foreground/70" aria-label="Muted" />
               )}
-            </div>
+            </button>
           </div>
-        </DropdownMenuTrigger>
-        {onMuteChannel && (
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuLabel className="text-xs flex items-center gap-1.5">
-              <BellOff className="w-3.5 h-3.5" /> Mute #{channel.name}
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onMuteChannel(channel.id, 'hour')}>
-              For 1 Hour
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onMuteChannel(channel.id, '8hours')}>
-              For 8 Hours
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onMuteChannel(channel.id, 'week')}>
-              For 1 Week
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onMuteChannel(channel.id, 'forever')}>
-              Forever
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onMuteChannel(channel.id, null)}>
-              Unmute Channel
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        )}
-      </DropdownMenu>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {mentionCount > 0 ? (
+              <span
+                data-testid={`channel-mention-${channel.name}`}
+                className="min-w-[16px] h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center"
+              >
+                {mentionCount > 99 ? '99+' : mentionCount}
+              </span>
+            ) : unreadCount > 0 ? (
+              <span
+                data-testid={`channel-unread-${channel.name}`}
+                className="min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center"
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            ) : null}
+
+            {channel.kind === 'voice' && mergedParticipants.length > 0 && (
+              <span className="text-[10px] text-emerald-600 font-medium px-1">
+                {mergedParticipants.length}
+              </span>
+            )}
+
+            {canManage && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenSettings(channel);
+                }}
+                aria-label={`Channel settings for ${channel.name}`}
+                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded hover:bg-background/60 text-muted-foreground hover:text-foreground transition-opacity"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </MuteDurationPopover>
 
       {/* Show connected voice participants cleanly beneath voice channel (up to 4 + overflow) */}
       {channel.kind === 'voice' && mergedParticipants.length > 0 && (

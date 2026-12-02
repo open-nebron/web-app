@@ -6,6 +6,7 @@ import { Film, Play, Eye, Loader2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useUserReels } from '@/hooks/useReels';
 import { normalizeStorageUrl } from '@/lib/utils';
+import { MIN_REEL_DURATION_SECONDS, MAX_REEL_DURATION_SECONDS } from '@/lib/reels-api';
 import { ReelUploader } from './reel-uploader';
 
 interface ReelGridProps {
@@ -56,7 +57,7 @@ export function ReelGrid({ userId, isOwnProfile = false }: ReelGridProps) {
           <p className="text-sm font-medium">No reels yet</p>
           <p className="text-xs text-muted-foreground">
             {isOwnProfile
-              ? 'Upload your first MP4 reel (5-60s) to share it here.'
+              ? `Upload your first MP4 reel (${MIN_REEL_DURATION_SECONDS}-${MAX_REEL_DURATION_SECONDS}s) to share it here.`
               : 'No reels shared yet.'}
           </p>
         </div>

@@ -13,7 +13,7 @@ import { coreApi } from '@/lib/api';
 import type { PrivacyVisibility, UserPrivacy } from '@/lib/types';
 import { toast } from '@/components/ui/use-toast';
 import { UserX, ChevronRight, Check, Eye, Clock, CheckCheck, Loader2, Lock } from 'lucide-react';
-import { useProfile } from '@/hooks/use-profile';
+import { PROFILE_QUERY_KEY, useProfile } from '@/hooks/use-profile';
 import {
   Dialog,
   DialogContent,
@@ -44,14 +44,14 @@ const VISIBILITY_OPTIONS: { value: PrivacyVisibility; title: string; description
 
 export default function PrivacySettingsPage() {
   const queryClient = useQueryClient();
-  const { data: myProfile } = useProfile();
+  const { data: myProfile, isLoading: isProfileLoading } = useProfile();
   const [confirmTargetPrivate, setConfirmTargetPrivate] = React.useState<boolean | null>(null);
 
   const togglePrivateMutation = useMutation({
     mutationFn: (nextPrivate: boolean) => coreApi.updateProfile({ isPrivate: nextPrivate }),
     onSuccess: (updated) => {
-      queryClient.setQueryData(['profile'], updated);
-      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      queryClient.setQueryData(PROFILE_QUERY_KEY, updated);
+      queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
       setConfirmTargetPrivate(null);
       toast({
@@ -187,7 +187,7 @@ export default function PrivacySettingsPage() {
               type="button"
               variant={myProfile?.isPrivate ? 'default' : 'outline'}
               size="sm"
-              disabled={togglePrivateMutation.isPending}
+              disabled={isProfileLoading || togglePrivateMutation.isPending}
               onClick={() => setConfirmTargetPrivate(!myProfile?.isPrivate)}
             >
               {togglePrivateMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}

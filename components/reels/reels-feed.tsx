@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useReelsFeed, useRecordReelView } from '@/hooks/useReels';
 import { useProfile } from '@/hooks/use-profile';
 import { ReelCard } from './reel-card';
+import { MIN_REEL_DURATION_SECONDS, MAX_REEL_DURATION_SECONDS } from '@/lib/reels-api';
 import type { ReelItem } from '@/lib/types';
 
 interface ReelsFeedProps {
@@ -110,7 +111,7 @@ export function ReelsFeed({ initialReel, onOpenUploader }: ReelsFeedProps) {
         <div className="space-y-1 max-w-sm">
           <h2 className="text-lg font-semibold">No reels yet</h2>
           <p className="text-sm text-muted-foreground">
-            Follow creators or upload your own short vertical video reel (5-60s MP4).
+            Follow creators or upload your own short vertical video reel ({MIN_REEL_DURATION_SECONDS}-{MAX_REEL_DURATION_SECONDS}s MP4).
           </p>
         </div>
         <div className="flex items-center gap-3">

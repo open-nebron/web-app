@@ -11,7 +11,7 @@ import type {
 export const MAX_REEL_VIDEO_BYTES = 50 * 1024 * 1024; // 50MB
 export const MAX_REEL_THUMBNAIL_BYTES = 5 * 1024 * 1024; // 5MB
 export const MIN_REEL_DURATION_SECONDS = 5;
-export const MAX_REEL_DURATION_SECONDS = 60;
+export const MAX_REEL_DURATION_SECONDS = 120;
 export const VIEWED_REELS_STORAGE_KEY = 'viewed_reels';
 
 export function validateReelVideoFile(file: { type: string; size: number }): string | null {

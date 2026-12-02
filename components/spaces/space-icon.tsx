@@ -2,21 +2,14 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { BellOff } from 'lucide-react';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverAnchor } from '@/components/ui/popover';
+import { MuteDurationMenuContent } from './mute-duration-popover';
 import { spacesApi, type MuteDuration, type Space } from '@/lib/spaces-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { spacesQueryKeys } from '@/hooks/useSpaces';
@@ -58,11 +51,11 @@ export function SpaceIcon({
       : space.name.slice(0, 2).toUpperCase();
 
   return (
-    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+    <Popover open={menuOpen} onOpenChange={setMenuOpen}>
       <TooltipProvider delayDuration={150}>
         <Tooltip>
-          <DropdownMenuTrigger asChild>
-            <TooltipTrigger asChild>
+          <TooltipTrigger asChild>
+            <PopoverAnchor asChild>
               <div
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -121,26 +114,21 @@ export function SpaceIcon({
                   </span>
                 ) : null}
               </div>
-            </TooltipTrigger>
-          </DropdownMenuTrigger>
+            </PopoverAnchor>
+          </TooltipTrigger>
           <TooltipContent side="right" className="font-medium text-xs">
             {space.name}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
 
-      <DropdownMenuContent side="right" className="w-44">
-        <DropdownMenuLabel className="text-xs flex items-center gap-1.5">
-          <BellOff className="w-3.5 h-3.5" /> Mute {space.name}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => handleMute('hour')}>For 1 Hour</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleMute('8hours')}>For 8 Hours</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleMute('week')}>For 1 Week</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleMute('forever')}>Forever</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => handleMute(null)}>Unmute Space</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <MuteDurationMenuContent
+        side="right"
+        title={`Mute ${space.name}`}
+        unmuteLabel="Unmute Space"
+        onClose={() => setMenuOpen(false)}
+        onSelectDuration={handleMute}
+      />
+    </Popover>
   );
 }
