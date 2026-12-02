@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
-import { Eye, Loader2 } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useStoryViewers } from '@/hooks/useStories';
 import { normalizeStorageUrl } from '@/lib/utils';
 
@@ -27,27 +28,42 @@ export function StoryViewersSheet({
   onOpenChange,
 }: StoryViewersSheetProps) {
   const { data, isLoading } = useStoryViewers(storyId, open);
-  const viewers = data?.viewers ?? [];
+  const viewers = React.useMemo(() => {
+    const raw = data?.viewers ?? [];
+    return [...raw].sort(
+      (a, b) => new Date(b.viewedAt).getTime() - new Date(a.viewedAt).getTime()
+    );
+  }, [data?.viewers]);
   const viewerCount = data?.viewerCount ?? viewers.length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md z-[60]">
+      <DialogContent className="sm:max-w-md z-[60] max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:right-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Eye className="w-4 h-4 text-primary" />
-            <span>Story Viewers ({viewerCount})</span>
+            <span>Seen by {viewerCount}</span>
           </DialogTitle>
           <DialogDescription>
-            People who have seen this story.
+            Recent viewers appear at the top.
           </DialogDescription>
         </DialogHeader>
 
         <div className="max-h-80 overflow-y-auto divide-y divide-border/60 pr-1">
           {isLoading ? (
-            <div className="py-8 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-              <Loader2 className="w-5 h-5 animate-spin" />
-              <span className="text-xs">Loading viewers...</span>
+            <div className="space-y-3 py-2">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex items-center justify-between px-2 py-1.5">
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="w-9 h-9 rounded-full shrink-0" />
+                    <div className="space-y-1.5">
+                      <Skeleton className="h-3.5 w-28" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-3 w-12" />
+                </div>
+              ))}
             </div>
           ) : viewers.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">

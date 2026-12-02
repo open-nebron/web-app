@@ -56,6 +56,23 @@ export const profileEditSchema = z.object({
     .max(300, 'Bio must not exceed 300 characters')
     .nullable()
     .optional(),
+  link: z
+    .string()
+    .max(200, 'Link must not exceed 200 characters')
+    .refine(
+      (val) => {
+        if (!val || !val.trim()) return true;
+        try {
+          const u = new URL(val.trim());
+          return u.protocol === 'http:' || u.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      },
+      { message: 'Please enter a valid http:// or https:// URL' }
+    )
+    .nullable()
+    .optional(),
   about: z
     .string()
     .max(2000, 'About must not exceed 2000 characters')

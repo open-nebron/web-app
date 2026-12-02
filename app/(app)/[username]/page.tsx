@@ -15,25 +15,30 @@ import {
   Loader2,
   Lock,
   Clock,
+  MoreHorizontal,
+  Share2,
 } from 'lucide-react';
 import { usePublicProfile, useProfile } from '@/hooks/use-profile';
 import { useUserPosts, useMyLikedPosts } from '@/hooks/usePosts';
 import { useAuthStore } from '@/lib/auth-store';
 import { AppHeader } from '@/components/layout/app-header';
 import { ProfileHeader } from '@/components/profile/profile-header';
+import { ProfileTabs, type ProfileTabKey } from '@/components/profile/profile-tabs';
 import { FollowButton } from '@/components/social/FollowButton';
 import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
 import { PrivateAccountLock } from '@/components/social/private-account-lock';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ApiError } from '@/lib/api';
-import { PostList } from '@/components/social/PostList';
-import { ReelGrid } from '@/components/reels/reel-grid';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ProfileMap } from '@/components/location/profile-map';
 import {
   Dialog,
   DialogContent,
@@ -81,6 +86,37 @@ export default function PublicProfilePage() {
 
   const [isStartingChat, setIsStartingChat] = React.useState(false);
   const [showBlockDialog, setShowBlockDialog] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState<ProfileTabKey>('posts');
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !profile?.userId) return;
+    const saved = sessionStorage.getItem(`nebron:profile_tab_${profile.userId}`) as ProfileTabKey | null;
+    if (saved && ['posts', 'reels', 'about'].includes(saved)) {
+      setActiveTab(saved);
+    }
+  }, [profile?.userId]);
+
+  const handleTabChange = (tab: ProfileTabKey) => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined' && profile?.userId) {
+      sessionStorage.setItem(`nebron:profile_tab_${profile.userId}`, tab);
+    }
+  };
+
+  const handleShareProfile = async () => {
+    if (!profile || typeof window === 'undefined') return;
+    const url = `${window.location.origin}/${profile.username}`;
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ title: `@${profile.username} on Nebron`, url });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        toast({ title: 'Link copied' });
+      }
+    } catch {
+      // Cancelled
+    }
+  };
 
   // Self profile redirect
   React.useEffect(() => {
@@ -331,9 +367,13 @@ export default function PublicProfilePage() {
   return (
     <div>
       <AppHeader title={`@${profile.username}`} />
-      <ProfileHeader profile={profile} isOwnProfile={isSelf} />
+      <ProfileHeader
+        profile={profile}
+        isOwnProfile={isSelf}
+        onSelectTab={(t) => handleTabChange(t)}
+      />
 
-      <div id="profile-posts" className="max-w-4xl mx-auto px-6 py-6 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 md:px-6 pt-5 space-y-4">
         {isSelf && profile.isPrivate && (
           <div className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground font-medium">
             <Lock className="w-3.5 h-3.5" />
@@ -345,17 +385,9 @@ export default function PublicProfilePage() {
             You need to be followed by {profile.name || profile.username} to message them.
           </div>
         )}
-        {/* Actions bar for other users */}
+        {/* Actions bar for other users: Message + More (Block / Mute / Report / Share) */}
         {!isSelf && (
           <div className="flex flex-wrap items-center gap-2.5">
-            <FollowButton
-              userId={profile.userId}
-              initialIsFollowing={profile.isFollowedByViewer}
-              initialFollowerCount={profile.followerCount}
-              followSource="profile"
-              size="sm"
-            />
-
             <Button
               onClick={handleStartChat}
               disabled={isStartingChat || isBlocked}
@@ -363,130 +395,91 @@ export default function PublicProfilePage() {
               className="gap-2"
             >
               <MessageSquare className="h-4 w-4" />
-              {isStartingChat ? 'Opening...' : 'Send Message'}
+              {isStartingChat ? 'Opening...' : 'Message'}
             </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => toggleMuteMutation.mutate()}
-              disabled={toggleMuteMutation.isPending}
-              className="gap-2"
-            >
-              {isMuted ? (
-                <>
-                  <Volume2 className="h-4 w-4" />
-                  Unmute
-                </>
-              ) : (
-                <>
-                  <VolumeX className="h-4 w-4" />
-                  Mute
-                </>
-              )}
-            </Button>
-
-            {isBlocked ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => toggleBlockMutation.mutate()}
-                disabled={toggleBlockMutation.isPending}
-                className="gap-2 text-destructive border-destructive/20 hover:bg-destructive/10"
-              >
-                <UserCheck className="h-4 w-4" />
-                Unblock
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowBlockDialog(true)}
-                className="gap-2 text-destructive border-destructive/20 hover:bg-destructive/10"
-              >
-                <ShieldAlert className="h-4 w-4" />
-                Block
-              </Button>
-            )}
-
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleReport}
-              className="gap-2 text-muted-foreground hover:text-foreground"
-            >
-              <Flag className="h-4 w-4" />
-              Report
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="More profile options"
+                  data-testid="profile-more-menu-btn"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                <DropdownMenuItem onClick={() => void handleShareProfile()}>
+                  <Share2 className="h-4 w-4 mr-2" />
+                  Share profile
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => toggleMuteMutation.mutate()}
+                  disabled={toggleMuteMutation.isPending}
+                >
+                  {isMuted ? (
+                    <>
+                      <Volume2 className="h-4 w-4 mr-2" />
+                      Unmute notifications
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="h-4 w-4 mr-2" />
+                      Mute notifications
+                    </>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() =>
+                    isBlocked ? toggleBlockMutation.mutate() : setShowBlockDialog(true)
+                  }
+                  disabled={toggleBlockMutation.isPending}
+                  className={isBlocked ? undefined : 'text-destructive focus:text-destructive'}
+                >
+                  {isBlocked ? (
+                    <>
+                      <UserCheck className="h-4 w-4 mr-2" />
+                      Unblock user
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="h-4 w-4 mr-2" />
+                      Block user
+                    </>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={handleReport}
+                  className="text-destructive focus:text-destructive"
+                >
+                  <Flag className="h-4 w-4 mr-2" />
+                  Report
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
-
-        {/* Profile Content Tabs */}
-        <Tabs defaultValue="posts" className="w-full">
-          <TabsList className={cn("grid w-full mb-6", isSelf ? "max-w-md grid-cols-4" : "max-w-sm grid-cols-3")}>
-            <TabsTrigger value="posts">Posts</TabsTrigger>
-            <TabsTrigger value="reels">Reels</TabsTrigger>
-            {isSelf && <TabsTrigger value="likes">Likes</TabsTrigger>}
-            <TabsTrigger value="about">About</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="posts" className="space-y-6">
-            <PostList
-              posts={posts}
-              isLoading={isPostsLoading}
-              hasNextPage={hasNextPage}
-              isFetchingNextPage={isFetchingNextPage}
-              fetchNextPage={fetchNextPage}
-              impressionSource="profile"
-              emptyMessage="No posts yet"
-              emptyDescription={`@${profile.username} hasn't posted anything yet.`}
-            />
-          </TabsContent>
-
-          <TabsContent value="reels" className="space-y-6">
-            <ReelGrid userId={profile.userId} isOwnProfile={isSelf} />
-          </TabsContent>
-
-          {isSelf && (
-            <TabsContent value="likes" className="space-y-6">
-              <PostList
-                posts={likedPosts}
-                isLoading={isLikedPostsLoading}
-                hasNextPage={hasNextLikedPage}
-                isFetchingNextPage={isFetchingNextLikedPage}
-                fetchNextPage={fetchNextLikedPage}
-                impressionSource="profile"
-                emptyMessage="No liked posts yet"
-                emptyDescription="Posts you like on Nebron will appear here."
-              />
-            </TabsContent>
-          )}
-
-          <TabsContent value="about" className="space-y-6">
-            <ProfileMap userId={profile.userId} />
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">About</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {profile.about ? (
-                  <p className="text-sm leading-relaxed whitespace-pre-line text-foreground/90">
-                    {profile.about}
-                  </p>
-                ) : profile.bio ? (
-                  <p className="text-sm leading-relaxed whitespace-pre-line text-foreground/90">
-                    {profile.bio}
-                  </p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No bio or about section provided.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
       </div>
+
+      <ProfileTabs
+        profile={profile}
+        isOwnProfile={isSelf}
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        posts={posts}
+        isPostsLoading={isPostsLoading}
+        hasNextPostsPage={hasNextPage}
+        isFetchingNextPostsPage={isFetchingNextPage}
+        fetchNextPostsPage={fetchNextPage}
+        likedPosts={likedPosts}
+        isLikedPostsLoading={isLikedPostsLoading}
+        hasNextLikedPage={hasNextLikedPage}
+        isFetchingNextLikedPage={isFetchingNextLikedPage}
+        fetchNextLikedPage={fetchNextLikedPage}
+      />
 
       {/* Confirmation Dialog for Blocking */}
       <Dialog open={showBlockDialog} onOpenChange={setShowBlockDialog}>

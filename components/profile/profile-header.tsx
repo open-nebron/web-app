@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Globe, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
+import { Calendar, Globe, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Button } from '@/components/ui/button';
@@ -23,18 +23,27 @@ import { StoryViewer } from '@/components/stories/story-viewer';
 import { useUserStories } from '@/hooks/useStories';
 import { socialApi } from '@/lib/social-api';
 import { exploreApi } from '@/lib/explore-api';
+import { locationApi, type ProfileLocationData } from '@/lib/location-api';
 import type { UserFollowItem, UserProfile, UserProfileStats } from '@/lib/types';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 interface ProfileHeaderProps {
   profile: UserProfile;
   isOwnProfile?: boolean;
+  onSelectTab?: (tab: 'posts' | 'reels') => void;
+  onInlineEditClick?: () => void;
 }
 
-export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderProps) {
+export function ProfileHeader({
+  profile,
+  isOwnProfile = false,
+  onSelectTab,
+  onInlineEditClick,
+}: ProfileHeaderProps) {
   const [reportOpen, setReportOpen] = React.useState(false);
   const [storyComposerOpen, setStoryComposerOpen] = React.useState(false);
   const [storyViewerOpen, setStoryViewerOpen] = React.useState(false);
+  const [bioExpanded, setBioExpanded] = React.useState(false);
   const [followListKind, setFollowListKind] = React.useState<'followers' | 'following' | null>(null);
   const [displayFollowerCount, setDisplayFollowerCount] = React.useState(profile.followerCount ?? 0);
 
@@ -65,6 +74,36 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
   });
 
   const { data: userStoryGroup } = useUserStories(profile.userId);
+  const { data: profileLocation } = useQuery<ProfileLocationData | null>({
+    queryKey: ['profile-location', profile.userId],
+    enabled: Boolean(profile.userId),
+    retry: false,
+    staleTime: 60_000,
+    queryFn: () => locationApi.getProfileLocation(profile.userId),
+  });
+
+  const placeLabel = React.useMemo(
+    () =>
+      profileLocation
+        ? [profileLocation.city, profileLocation.country].filter(Boolean).join(', ')
+        : '',
+    [profileLocation]
+  );
+
+  const safeLinkHref = React.useMemo(() => {
+    const raw = profile.link?.trim();
+    if (!raw) return null;
+    try {
+      const u = new URL(raw);
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null;
+    } catch {
+      return null;
+    }
+  }, [profile.link]);
+
+  const isLongBio = Boolean(
+    profile.bio && (profile.bio.length > 120 || profile.bio.includes('\n'))
+  );
   const hasActiveStories = Boolean(userStoryGroup && userStoryGroup.stories.length > 0);
   const userInitial = profile.name
     ? profile.name[0].toUpperCase()
@@ -92,13 +131,13 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
   return (
     <div className="relative border-b bg-card pb-6">
       {/* Banner */}
-      <div className="relative h-48 sm:h-64 w-full bg-gradient-to-r from-muted/80 via-muted to-muted/60 overflow-hidden">
+      <div className="group relative h-48 sm:h-64 w-full bg-gradient-to-r from-muted/80 via-muted to-muted/60 overflow-hidden">
         {profile.bannerUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={normalizeStorageUrl(profile.bannerUrl)}
             alt="Profile Banner"
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
           />
         )}
         {isOwnProfile && (
@@ -138,7 +177,7 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
                 hasActiveStories && !userStoryGroup?.hasUnviewed && 'bg-muted-foreground/40'
               )}
             >
-              <Avatar className="h-28 w-28 sm:h-32 sm:w-32 border-4 border-card shadow-lg">
+              <Avatar className="h-28 w-28 sm:h-32 sm:w-32 border-4 border-card shadow-lg ring-2 ring-transparent hover:ring-primary/50 transition-all">
                 {profile.avatarUrl && (
                   <AvatarImage src={normalizeStorageUrl(profile.avatarUrl)} alt={profile.name || profile.username} />
                 )}
@@ -171,12 +210,25 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
                 Add to story
               </Button>
               <ProfileQrDialog profile={profile} />
-              <Button asChild variant="outline" size="sm">
-                <Link href="/profile/edit">
+              {onInlineEditClick ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onInlineEditClick}
+                  data-testid="inline-edit-profile-btn"
+                >
                   <Pencil className="mr-2 h-4 w-4" />
                   Edit Profile
-                </Link>
-              </Button>
+                </Button>
+              ) : (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/profile/edit">
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Edit Profile
+                  </Link>
+                </Button>
+              )}
             </div>
           ) : (
             <div className="sm:self-end flex flex-wrap items-center gap-2">
@@ -227,6 +279,7 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
           <button
             type="button"
             onClick={() => {
+              onSelectTab?.('posts');
               document.getElementById('profile-posts')?.scrollIntoView({ behavior: 'smooth' });
             }}
             className="hover:underline focus:outline-none text-left"
@@ -236,12 +289,19 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
             </span>{' '}
             <span className="text-muted-foreground">Posts</span>
           </button>
-          <div>
+          <button
+            type="button"
+            onClick={() => {
+              onSelectTab?.('reels');
+              document.getElementById('profile-posts')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="hover:underline focus:outline-none text-left"
+          >
             <span className="font-semibold text-foreground" data-testid="profile-stat-reels">
               {profileStats?.reelCount ?? 0}
             </span>{' '}
             <span className="text-muted-foreground">Reels</span>
-          </div>
+          </button>
           <button
             type="button"
             onClick={() => setFollowListKind('followers')}
@@ -270,15 +330,53 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
           </div>
         </div>
 
-        {/* Bio */}
+        {/* Bio (truncated to 2 lines with "more" toggle) */}
         {profile.bio && (
-          <p className="mt-3 text-sm text-foreground/90 max-w-2xl leading-relaxed whitespace-pre-line">
-            {profile.bio}
-          </p>
+          <div className="mt-3 max-w-2xl">
+            <p
+              className={cn(
+                'text-sm text-foreground/90 leading-relaxed whitespace-pre-line',
+                !bioExpanded && isLongBio && 'line-clamp-2'
+              )}
+            >
+              {profile.bio}
+            </p>
+            {isLongBio && (
+              <button
+                type="button"
+                onClick={() => setBioExpanded((v) => !v)}
+                className="text-xs font-medium text-muted-foreground hover:text-foreground mt-0.5"
+              >
+                {bioExpanded ? 'less' : 'more'}
+              </button>
+            )}
+          </div>
         )}
 
         {/* Metadata Badges */}
         <div className="flex flex-wrap items-center gap-4 mt-4 text-xs text-muted-foreground">
+          {placeLabel && (
+            <div className="flex items-center" data-testid="profile-header-location">
+              <MapPin className="mr-1.5 h-3.5 w-3.5 text-primary" />
+              <span>{placeLabel}</span>
+            </div>
+          )}
+
+          {safeLinkHref && (
+            <a
+              href={safeLinkHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="profile-header-link"
+              className="flex items-center text-primary hover:underline font-medium"
+            >
+              <Link2 className="mr-1.5 h-3.5 w-3.5" />
+              <span className="truncate max-w-[220px]">
+                {safeLinkHref.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+              </span>
+            </a>
+          )}
+
           <div className="flex items-center">
             <Calendar className="mr-1.5 h-3.5 w-3.5" />
             <span>Joined {memberSinceFormatted}</span>

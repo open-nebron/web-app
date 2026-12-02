@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   X,
   ChevronLeft,
@@ -14,9 +15,13 @@ import {
   Volume2,
   VolumeX,
   Loader2,
+  Heart,
+  Send,
+  Share2,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Dialog,
   DialogContent,
@@ -27,8 +32,10 @@ import {
 } from '@/components/ui/dialog';
 import { StoryViewersSheet } from './story-viewers-sheet';
 import { useStories, useDeleteStory } from '@/hooks/useStories';
+import { chatApi } from '@/lib/chat-api';
 import { analyticsApi } from '@/lib/analytics-api';
 import { shouldSendImpression, useViewTracking } from '@/lib/beacons';
+import { toast } from '@/components/ui/use-toast';
 import type { StoryGroup } from '@/lib/types';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
@@ -47,6 +54,7 @@ export function StoryViewer({
 }: StoryViewerProps) {
   const { markStoryViewed } = useStories();
   const deleteStoryMutation = useDeleteStory();
+  const prefersReducedMotion = useReducedMotion();
 
   const [groupIndex, setGroupIndex] = React.useState(initialGroupIndex);
   const [storyIndex, setStoryIndex] = React.useState(0);
@@ -56,6 +64,11 @@ export function StoryViewer({
   const [isMuted, setIsMuted] = React.useState(false);
   const [viewersOpen, setViewersOpen] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [replyText, setReplyText] = React.useState('');
+  const [replyFocused, setReplyFocused] = React.useState(false);
+  const [sendingReply, setSendingReply] = React.useState(false);
+  const [likedLocal, setLikedLocal] = React.useState(false);
+  const [floatingHearts, setFloatingHearts] = React.useState<number[]>([]);
 
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const pointerDownPos = React.useRef<{ x: number; y: number; time: number } | null>(null);
@@ -101,6 +114,28 @@ export function StoryViewer({
 
   const activeGroup = groups[groupIndex];
   const activeStory = activeGroup?.stories[storyIndex];
+
+  // Resolve next story (within same group or first story of next group) for preloading
+  const nextStoryToPreload = React.useMemo(() => {
+    if (!activeGroup) return null;
+    if (storyIndex + 1 < activeGroup.stories.length) {
+      return activeGroup.stories[storyIndex + 1];
+    }
+    const nextGrp = groups[groupIndex + 1];
+    return nextGrp?.stories?.[0] ?? null;
+  }, [activeGroup, storyIndex, groups, groupIndex]);
+
+  React.useEffect(() => {
+    setLikedLocal(false);
+    setReplyText('');
+  }, [activeStory?.id]);
+
+  // Preload next image story in browser cache
+  React.useEffect(() => {
+    if (!open || !nextStoryToPreload || nextStoryToPreload.mediaType !== 'image') return;
+    const img = new window.Image();
+    img.src = normalizeStorageUrl(nextStoryToPreload.mediaUrl);
+  }, [open, nextStoryToPreload]);
 
   const viewTracking = useViewTracking('story', activeStory?.id, {
     active: open && Boolean(activeStory),
@@ -177,7 +212,8 @@ export function StoryViewer({
     }
   }, [open, activeStory, activeGroup, markStoryViewed]);
 
-  const effectivelyPaused = isPaused || isHolding || viewersOpen || deleteDialogOpen;
+  const effectivelyPaused =
+    isPaused || isHolding || viewersOpen || deleteDialogOpen || replyFocused;
 
   React.useEffect(() => {
     viewTracking.setPaused(effectivelyPaused);
@@ -248,7 +284,7 @@ export function StoryViewer({
   const initials = (activeGroup.name || activeGroup.username || 'U').slice(0, 2).toUpperCase();
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button, a')) return;
+    if ((e.target as HTMLElement).closest('button, a, input, form')) return;
     pointerDownPos.current = { x: e.clientX, y: e.clientY, time: Date.now() };
     setIsHolding(true);
   };
@@ -258,10 +294,11 @@ export function StoryViewer({
     const start = pointerDownPos.current;
     pointerDownPos.current = null;
     if (!start) return;
-    if ((e.target as HTMLElement).closest('button, a')) return;
+    if ((e.target as HTMLElement).closest('button, a, input, form')) return;
 
     const dy = e.clientY - start.y;
-    const dx = Math.abs(e.clientX - start.x);
+    const rawDx = e.clientX - start.x;
+    const dx = Math.abs(rawDx);
     const elapsed = Date.now() - start.time;
 
     // Swipe down to close
@@ -270,15 +307,94 @@ export function StoryViewer({
       return;
     }
 
-    // Short tap left/right to navigate
+    // Swipe left/right to switch user group
+    if (dx > 60 && Math.abs(dy) < 60) {
+      if (rawDx < 0) {
+        if (groupIndex + 1 < groups.length) {
+          const nextGrpIdx = groupIndex + 1;
+          setGroupIndex(nextGrpIdx);
+          const nextGroup = groups[nextGrpIdx];
+          const firstUnviewed = nextGroup?.stories.findIndex((s) => !s.viewedByMe) ?? 0;
+          setStoryIndex(firstUnviewed >= 0 ? firstUnviewed : 0);
+          setProgress(0);
+        } else {
+          handleExplicitClose();
+        }
+      } else if (groupIndex > 0) {
+        setGroupIndex((g) => Math.max(0, g - 1));
+        setStoryIndex(0);
+        setProgress(0);
+      }
+      return;
+    }
+
+    // Short tap: left (<30%) -> prev, center (30-70%) -> play/pause, right (>70%) -> next
     if (elapsed < 250 && Math.abs(dy) < 20 && dx < 20) {
       const rect = e.currentTarget.getBoundingClientRect();
-      const relX = e.clientX - rect.left;
-      if (relX < rect.width * 0.3) {
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+      if (relX < 0.3) {
         handlePrev();
+      } else if (relX <= 0.7) {
+        setIsPaused((p) => !p);
       } else {
         handleNext();
       }
+    }
+  };
+
+  const handleHeartBurst = () => {
+    setLikedLocal(true);
+    const id = Date.now() + Math.random();
+    setFloatingHearts((prev) => [...prev.slice(-6), id]);
+    setTimeout(() => {
+      setFloatingHearts((prev) => prev.filter((item) => item !== id));
+    }, 950);
+  };
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = replyText.trim();
+    if (!clean || sendingReply || !activeGroup || activeGroup.isMine) return;
+    try {
+      setSendingReply(true);
+      const res = await chatApi.createDirect(activeGroup.userId);
+      if (!res.conversationId) {
+        throw new Error('Could not open direct conversation');
+      }
+      await chatApi.sendMessageHttp(
+        res.conversationId,
+        `Replied to your story: "${clean}"`
+      );
+      setReplyText('');
+      toast({ title: 'Reply sent' });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not send reply',
+        description: err instanceof Error ? err.message : 'Action failed',
+      });
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const handleShareStory = async () => {
+    const shareUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/${activeGroup.username}`
+        : `/${activeGroup.username}`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `${activeGroup.name || activeGroup.username}'s story on Nebron`,
+          url: shareUrl,
+        });
+      } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast({ title: 'Link copied' });
+      }
+    } catch {
+      // User cancelled share dialog
     }
   };
 
@@ -440,22 +556,53 @@ export function StoryViewer({
               className="w-full h-full object-contain pointer-events-none"
             />
           )}
+
+          {/* Background video preload for next story */}
+          {nextStoryToPreload?.mediaType === 'video' && (
+            <video
+              key={`preload-${nextStoryToPreload.id}`}
+              src={normalizeStorageUrl(nextStoryToPreload.mediaUrl)}
+              preload="auto"
+              muted
+              playsInline
+              className="hidden"
+            />
+          )}
+
+          {/* Floating hearts layer */}
+          <AnimatePresence>
+            {floatingHearts.map((hid) => (
+              <motion.div
+                key={hid}
+                initial={
+                  prefersReducedMotion
+                    ? { opacity: 0.9 }
+                    : { opacity: 1, y: 0, scale: 0.7 }
+                }
+                animate={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -150, scale: 1.3 }
+                }
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.85, ease: 'easeOut' }}
+                className="pointer-events-none absolute bottom-20 right-14 z-30"
+              >
+                <Heart className="w-8 h-8 fill-rose-500 text-rose-500 drop-shadow-lg" />
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
 
-        {/* Bottom Overlay: Caption + Author Viewers Button */}
-        <div
-          className={cn(
-            'relative z-20 p-4 pt-8 bg-gradient-to-t from-black/85 via-black/40 to-transparent space-y-3',
-            !activeStory.caption && !activeGroup.isMine && 'pointer-events-none'
-          )}
-        >
+        {/* Bottom Overlay: Caption + Own Viewers / Peer Reply, Heart, Share */}
+        <div className="relative z-20 p-4 pt-8 bg-gradient-to-t from-black/85 via-black/40 to-transparent space-y-3">
           {activeStory.caption && (
             <p className="text-sm text-white/95 text-center leading-snug drop-shadow px-2">
               {activeStory.caption}
             </p>
           )}
 
-          {activeGroup.isMine && (
+          {activeGroup.isMine ? (
             <div className="flex items-center justify-between pt-1">
               <button
                 type="button"
@@ -464,10 +611,60 @@ export function StoryViewer({
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur text-xs font-medium transition-colors"
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>
-                  {activeStory.viewerCount ?? 0}{' '}
-                  {(activeStory.viewerCount ?? 0) === 1 ? 'viewer' : 'viewers'}
-                </span>
+                <span>Seen by {activeStory.viewerCount ?? 0}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareStory()}
+                aria-label="Share story"
+                className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 pt-1">
+              <form onSubmit={handleSendReply} className="flex-1 flex items-center gap-1.5">
+                <Input
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  onFocus={() => setReplyFocused(true)}
+                  onBlur={() => setReplyFocused(false)}
+                  placeholder={`Reply to @${activeGroup.username}...`}
+                  disabled={sendingReply}
+                  className="h-9 rounded-full bg-white/15 border-white/25 text-white placeholder:text-white/70 text-xs px-3.5 focus-visible:ring-white/40"
+                />
+                {replyText.trim() && (
+                  <button
+                    type="submit"
+                    disabled={sendingReply}
+                    aria-label="Send story reply"
+                    className="p-2 rounded-full bg-primary text-primary-foreground shrink-0 hover:opacity-90"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                )}
+              </form>
+              <button
+                type="button"
+                onClick={handleHeartBurst}
+                aria-label="Send heart reaction"
+                className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white shrink-0 transition-transform active:scale-125"
+              >
+                <Heart
+                  className={cn(
+                    'w-4 h-4',
+                    likedLocal && 'fill-rose-500 text-rose-500'
+                  )}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareStory()}
+                aria-label="Share story"
+                className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white shrink-0 transition-colors"
+              >
+                <Share2 className="w-4 h-4" />
               </button>
             </div>
           )}

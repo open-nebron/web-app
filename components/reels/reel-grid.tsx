@@ -19,6 +19,22 @@ export function ReelGrid({ userId, isOwnProfile = false }: ReelGridProps) {
   const [uploaderOpen, setUploaderOpen] = React.useState(false);
   const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useUserReels(userId);
+  const sentinelRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasNextPage || isFetchingNextPage) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: '600px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const reels = React.useMemo(
     () => data?.pages.flatMap((page) => page.items) ?? [],
@@ -28,7 +44,7 @@ export function ReelGrid({ userId, isOwnProfile = false }: ReelGridProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        {[1, 2, 3].map((i) => (
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
           <Skeleton key={i} className="aspect-[9/16] w-full rounded-lg" />
         ))}
       </div>
@@ -109,7 +125,7 @@ export function ReelGrid({ userId, isOwnProfile = false }: ReelGridProps) {
       )}
 
       {hasNextPage && (
-        <div className="flex justify-center pt-2">
+        <div ref={sentinelRef} className="flex justify-center pt-2">
           <Button
             variant="outline"
             size="sm"

@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { StoryTile } from './story-tile';
 import { StoryComposer } from './story-composer';
 import { StoryViewer } from './story-viewer';
@@ -13,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export function StoryBar() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: profile } = useProfile();
   const { groups, isLoading } = useStories();
   const { data: liveStreams = [] } = useQuery({
@@ -21,6 +23,10 @@ export function StoryBar() {
     staleTime: 15_000,
     refetchInterval: 20_000,
   });
+
+  const [pullY, setPullY] = React.useState(0);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const touchStartYRef = React.useRef<number | null>(null);
 
   const liveByHostId = React.useMemo(() => {
     const m = new Map<string, string>();
@@ -46,13 +52,46 @@ export function StoryBar() {
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['stories'] }),
+        queryClient.invalidateQueries({ queryKey: ['live-streams', 'story-bar'] }),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <>
       <div
         className="w-full p-3 border rounded-xl bg-card shadow-2xs"
         data-testid="story-bar"
+        onTouchStart={(e) => {
+          touchStartYRef.current = e.touches[0]?.clientY ?? null;
+        }}
+        onTouchMove={(e) => {
+          if (touchStartYRef.current === null || refreshing) return;
+          const dy = (e.touches[0]?.clientY ?? touchStartYRef.current) - touchStartYRef.current;
+          if (dy > 12) setPullY(Math.min(72, dy));
+        }}
+        onTouchEnd={() => {
+          if (pullY >= 50 && !refreshing) {
+            void handleRefresh();
+          }
+          setPullY(0);
+          touchStartYRef.current = null;
+        }}
       >
-        <div className="flex items-center gap-4 overflow-x-auto pb-1">
+        {(pullY > 15 || refreshing) && (
+          <div className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground pb-2">
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-primary' : ''}`} />
+            <span>{refreshing ? 'Refreshing stories...' : 'Release to refresh'}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-4 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth">
           {/* Own story tile always pinned left */}
           <StoryTile
             username={profile?.username || 'you'}

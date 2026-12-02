@@ -64,6 +64,7 @@ export function ProfileEditForm() {
       name: profile?.name || '',
       username: profile?.username || '',
       bio: profile?.bio || '',
+      link: profile?.link || '',
       about: profile?.about || '',
       dateOfBirth: profile?.dateOfBirth ? profile.dateOfBirth.split('T')[0] : '',
       language: profile?.language || 'en',
@@ -127,6 +128,9 @@ export function ProfileEditForm() {
       const patch: Record<string, unknown> = {};
       if (values.name !== profile?.name) patch.name = values.name || null;
       if (values.bio !== profile?.bio) patch.bio = values.bio || null;
+      if ((values.link || '') !== (profile?.link || '')) {
+        patch.link = values.link?.trim() || null;
+      }
       if (values.about !== profile?.about) patch.about = values.about || null;
       if (values.dateOfBirth !== (profile?.dateOfBirth ? profile.dateOfBirth.split('T')[0] : '')) {
         patch.dateOfBirth = values.dateOfBirth || null;
@@ -280,6 +284,28 @@ export function ProfileEditForm() {
                         onChange={field.onChange}
                       />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* Website / Bio Link */}
+              <FormField
+                control={form.control}
+                name="link"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Website Link</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="https://example.com"
+                        maxLength={200}
+                        disabled={isSaving}
+                        value={field.value || ''}
+                        onChange={field.onChange}
+                      />
+                    </FormControl>
+                    <FormDescription>Optional http:// or https:// URL shown on your profile.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
