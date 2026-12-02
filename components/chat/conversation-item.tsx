@@ -1,14 +1,18 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import { format, isToday, isYesterday } from 'date-fns';
 import type { Conversation } from '@/lib/chat-types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { PresenceDot } from './presence-dot';
 import { useUser } from '@/hooks/use-user';
 import { usePresence } from '@/hooks/use-presence';
-import { Users, BellOff } from 'lucide-react';
+import { useTyping } from '@/hooks/use-typing';
+import { stripChatMarkdown } from '@/lib/chat-markdown';
+import { Users, BellOff, Pin, MailOpen, Mail } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
 import { cn } from '@/lib/utils';
@@ -16,17 +20,34 @@ import { cn } from '@/lib/utils';
 interface ConversationItemProps {
   conversation: Conversation;
   isActive: boolean;
+  isPinned?: boolean;
+  isLocallyUnread?: boolean;
   onClick: () => void;
+  onTogglePin?: () => void;
+  onToggleUnread?: () => void;
+  onMute?: () => void;
 }
 
 export function ConversationItem({
   conversation,
   isActive,
+  isPinned = false,
+  isLocallyUnread = false,
   onClick,
+  onTogglePin,
+  onToggleUnread,
+  onMute,
 }: ConversationItemProps) {
   const isDirect = conversation.kind === 'direct';
   const { data: peerUser } = useUser(isDirect ? conversation.peerUserId : undefined);
   const presence = usePresence(isDirect ? conversation.peerUserId : undefined);
+  const typingUsers = useTyping(conversation.id);
+  const isTyping = typingUsers.length > 0;
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [swipeSide, setSwipeSide] = useState<'left' | 'right' | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Determine display title
   const title = isDirect
@@ -65,83 +86,272 @@ export function ConversationItem({
     }
   }
 
-  // Format last message preview
-  let lastMsgSnippet = conversation.lastMessage
-    ? conversation.lastMessage.body
-    : 'No messages yet';
-  if (lastMsgSnippet.startsWith('{') && lastMsgSnippet.includes('"stickerId"')) {
+  // Format last message preview with markdown stripped
+  const rawBody = conversation.lastMessage ? conversation.lastMessage.body : '';
+  let lastMsgSnippet = rawBody || 'No messages yet';
+  if (rawBody.startsWith('{') && rawBody.includes('"stickerId"')) {
     lastMsgSnippet = '[Sticker]';
-  } else if (lastMsgSnippet.startsWith('{') && lastMsgSnippet.includes('"shareId"')) {
+  } else if (rawBody.startsWith('{') && rawBody.includes('"shareId"')) {
     lastMsgSnippet = '[Location]';
+  } else if (rawBody) {
+    lastMsgSnippet = stripChatMarkdown(rawBody) || rawBody;
   }
 
+  const effectiveUnread = conversation.unreadCount > 0 || isLocallyUnread;
+  const unreadDisplayCount =
+    conversation.unreadCount > 0 ? conversation.unreadCount : isLocallyUnread ? 1 : 0;
+
+  const clearLongPress = () => {
+    if (longPressRef.current) {
+      clearTimeout(longPressRef.current);
+      longPressRef.current = null;
+    }
+  };
+
   return (
-    <div
-      onClick={onClick}
-      className={cn(
-        'group flex items-center gap-3 px-3.5 py-3 rounded-lg cursor-pointer transition-colors relative select-none',
-        isActive
-          ? 'bg-accent text-accent-foreground font-medium'
-          : 'hover:bg-muted/60 text-foreground'
-      )}
-    >
-      {/* Avatar with Presence dot */}
-      <div className="relative shrink-0">
-        <Avatar className="w-12 h-12 border border-border/40">
-          <AvatarImage src={avatarUrl || undefined} alt={title} />
-          <AvatarFallback className={cn('text-sm font-semibold', !isDirect && 'bg-primary/10 text-primary')}>
-            {isDirect ? initial : <Users className="w-5 h-5" />}
-          </AvatarFallback>
-        </Avatar>
+    <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+      <PopoverAnchor asChild>
+        <div
+          onClick={() => {
+            if (swipeSide) {
+              setSwipeSide(null);
+              return;
+            }
+            onClick();
+          }}
+          onContextMenu={(e) => {
+            if (!onTogglePin && !onToggleUnread && !onMute) return;
+            e.preventDefault();
+            setMenuOpen(true);
+          }}
+          onTouchStart={(e) => {
+            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+            if (onTogglePin || onToggleUnread || onMute) {
+              longPressRef.current = setTimeout(() => {
+                setMenuOpen(true);
+              }, 500);
+            }
+          }}
+          onTouchMove={(e) => {
+            clearLongPress();
+            if (touchStartXRef.current === null) return;
+            const dx = (e.touches[0]?.clientX ?? touchStartXRef.current) - touchStartXRef.current;
+            if (dx > 48) {
+              setSwipeSide('right');
+            } else if (dx < -48) {
+              setSwipeSide('left');
+            }
+          }}
+          onTouchEnd={() => {
+            clearLongPress();
+            touchStartXRef.current = null;
+          }}
+          className={cn(
+            'group flex items-center gap-3 px-3.5 py-3 rounded-lg cursor-pointer transition-colors relative select-none overflow-hidden',
+            isActive
+              ? 'bg-accent text-accent-foreground font-medium'
+              : 'hover:bg-muted/60 text-foreground'
+          )}
+        >
+          {/* Swipe-right quick actions (Pin / Mark unread) */}
+          {swipeSide === 'right' && (
+            <div
+              className="flex items-center gap-1 shrink-0 animate-in fade-in slide-in-from-left-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {onTogglePin && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 px-2 text-xs"
+                  onClick={() => {
+                    onTogglePin();
+                    setSwipeSide(null);
+                  }}
+                >
+                  <Pin className="w-3.5 h-3.5 mr-1" />
+                  {isPinned ? 'Unpin' : 'Pin'}
+                </Button>
+              )}
+              {onToggleUnread && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 px-2 text-xs"
+                  onClick={() => {
+                    onToggleUnread();
+                    setSwipeSide(null);
+                  }}
+                >
+                  {effectiveUnread ? 'Read' : 'Unread'}
+                </Button>
+              )}
+            </div>
+          )}
 
-        {isDirect && (
-          <div className="absolute bottom-0 right-0">
-            <PresenceDot status={presence.status} size="md" />
-          </div>
-        )}
-      </div>
+          {/* Avatar with Presence dot */}
+          <div className="relative shrink-0">
+            <Avatar className="w-12 h-12 border border-border/40">
+              <AvatarImage src={avatarUrl || undefined} alt={title} />
+              <AvatarFallback
+                className={cn(
+                  'text-sm font-semibold',
+                  !isDirect && 'bg-primary/10 text-primary'
+                )}
+              >
+                {isDirect ? initial : <Users className="w-5 h-5" />}
+              </AvatarFallback>
+            </Avatar>
 
-      {/* Info column */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-1 mb-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h4 className="text-sm font-semibold truncate leading-tight">{title}</h4>
-            {isMuted && (
-              <BellOff className="w-3 h-3 text-muted-foreground/60 shrink-0" aria-label="Muted" />
+            {isDirect && (
+              <div className="absolute bottom-0 right-0">
+                <PresenceDot status={presence.status} size="md" />
+              </div>
             )}
           </div>
-          {formattedTime && (
-            <span className="text-[11px] text-muted-foreground shrink-0 font-normal">
-              {formattedTime}
-            </span>
+
+          {/* Info column */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 mb-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h4 className="text-sm font-semibold truncate leading-tight">{title}</h4>
+                {isPinned && (
+                  <Pin
+                    className="w-3 h-3 text-primary/70 shrink-0"
+                    aria-label="Pinned conversation"
+                  />
+                )}
+                {isMuted && (
+                  <BellOff className="w-3 h-3 text-muted-foreground/60 shrink-0" aria-label="Muted" />
+                )}
+              </div>
+              {formattedTime && (
+                <span className="text-[11px] text-muted-foreground shrink-0 font-normal">
+                  {formattedTime}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              {isTyping ? (
+                <p className="text-xs truncate text-primary font-medium leading-normal animate-pulse">
+                  typing...
+                </p>
+              ) : (
+                <p
+                  className={cn(
+                    'text-xs truncate text-muted-foreground leading-normal',
+                    lastMsgSnippet === 'Message deleted' && 'italic',
+                    effectiveUnread &&
+                      lastMsgSnippet !== 'Message deleted' &&
+                      'font-semibold text-foreground'
+                  )}
+                >
+                  {lastMsgSnippet}
+                </p>
+              )}
+
+              {isPending ? (
+                <span className="text-[10px] text-muted-foreground bg-muted/80 px-1.5 py-0.5 rounded shrink-0 font-medium border border-border/50">
+                  Awaiting response
+                </span>
+              ) : unreadDisplayCount > 0 ? (
+                <Badge
+                  variant="default"
+                  className={cn(
+                    'rounded-full shrink-0 flex items-center justify-center font-bold leading-none',
+                    unreadDisplayCount > 10
+                      ? 'h-5 min-w-5 px-1.5 text-[11px]'
+                      : 'h-4 min-w-4 px-1.5 text-[10px]'
+                  )}
+                >
+                  {unreadDisplayCount > 99 ? '99+' : unreadDisplayCount}
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Swipe-left quick mute action */}
+          {swipeSide === 'left' && onMute && (
+            <div
+              className="flex items-center shrink-0 animate-in fade-in slide-in-from-right-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 px-2 text-xs"
+                onClick={() => {
+                  onMute();
+                  setSwipeSide(null);
+                }}
+              >
+                <BellOff className="w-3.5 h-3.5 mr-1" />
+                Mute
+              </Button>
+            </div>
           )}
         </div>
+      </PopoverAnchor>
 
-        <div className="flex items-center justify-between gap-2">
-          <p
-            className={cn(
-              'text-xs truncate text-muted-foreground leading-normal',
-              lastMsgSnippet === 'Message deleted' && 'italic',
-              conversation.unreadCount > 0 && lastMsgSnippet !== 'Message deleted' && 'font-medium text-foreground'
-            )}
-          >
-            {lastMsgSnippet}
-          </p>
-
-          {isPending ? (
-            <span className="text-[10px] text-muted-foreground bg-muted/80 px-1.5 py-0.5 rounded shrink-0 font-medium border border-border/50">
-              Awaiting response
-            </span>
-          ) : conversation.unreadCount > 0 ? (
-            <Badge
-              variant="default"
-              className="h-4 min-w-4 px-1.5 py-0 text-[10px] rounded-full shrink-0 flex items-center justify-center font-bold"
+      <PopoverContent align="start" className="w-44 p-1">
+        <div className="space-y-0.5" role="menu">
+          {onTogglePin && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onTogglePin();
+              }}
+              className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
             >
-              {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
-            </Badge>
-          ) : null}
+              <Pin className="w-3.5 h-3.5" />
+              <span>{isPinned ? 'Unpin chat' : 'Pin chat'}</span>
+            </button>
+          )}
+          {onToggleUnread && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onToggleUnread();
+              }}
+              className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+            >
+              {effectiveUnread ? (
+                <>
+                  <MailOpen className="w-3.5 h-3.5" />
+                  <span>Mark as read</span>
+                </>
+              ) : (
+                <>
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Mark as unread</span>
+                </>
+              )}
+            </button>
+          )}
+          {onMute && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                onMute();
+              }}
+              className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+            >
+              <BellOff className="w-3.5 h-3.5" />
+              <span>Mute notifications</span>
+            </button>
+          )}
         </div>
-      </div>
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 }

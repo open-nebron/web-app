@@ -17,6 +17,7 @@ interface MessageGroupProps {
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
   onOpenThread?: (message: ChatMessage) => void;
+  searchQuery?: string;
   onRetry?: (message: ChatMessage) => void;
   onDelete?: (messageId: string) => Promise<void> | void;
 }
@@ -34,6 +35,7 @@ export function MessageGroup({
   onPinToggle,
   canOpenThread = false,
   onOpenThread,
+  searchQuery,
   onRetry,
   onDelete,
 }: MessageGroupProps) {
@@ -63,6 +65,7 @@ export function MessageGroup({
             onPinToggle={onPinToggle}
             canOpenThread={canOpenThread}
             onOpenThread={onOpenThread}
+            searchQuery={searchQuery}
             onRetry={onRetry}
             onDelete={onDelete}
           />

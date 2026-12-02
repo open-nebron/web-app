@@ -52,6 +52,7 @@ interface MessageRowProps {
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
   onOpenThread?: (message: ChatMessage) => void;
+  searchQuery?: string;
   onRetry?: (message: ChatMessage) => void;
   onDelete?: (messageId: string) => Promise<void> | void;
 }
@@ -125,6 +126,7 @@ export function MessageRow({
   onPinToggle,
   canOpenThread = false,
   onOpenThread,
+  searchQuery,
   onRetry,
   onDelete,
 }: MessageRowProps) {
@@ -366,11 +368,11 @@ export function MessageRow({
           </div>
         )}
 
-        {/* Hover action bar (for own messages: reply, forward, copy, star, edit, delete; for peer: reply, forward, copy, star) */}
+        {/* Hover action bar (desktop hover; mobile uses long-press context menu) */}
         {!message.deleted && message.id && (
           <div
             className={cn(
-              'opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 self-center shrink-0',
+              'hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 self-center shrink-0',
               isSelf ? 'order-first mr-1' : 'order-last ml-1'
             )}
           >
@@ -587,7 +589,7 @@ export function MessageRow({
         {/* Message content + meta */}
         <div
           className={cn(
-            'flex flex-col max-w-[75%] sm:max-w-[65%]',
+            'flex flex-col min-w-0 max-w-[82%] sm:max-w-[65%]',
             isSelf ? 'items-end' : 'items-start'
           )}
         >
@@ -732,11 +734,12 @@ export function MessageRow({
                     }
                   }}
                   className={cn(
-                    'relative px-3.5 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap leading-relaxed shadow-sm transition-colors',
+                    'relative px-3.5 py-2 rounded-2xl text-sm break-words leading-relaxed shadow-sm transition-all duration-200',
                     isSelf
                       ? 'bg-primary text-primary-foreground rounded-br-xs'
                       : 'bg-muted text-foreground rounded-bl-xs',
-                    mentionsMe && !isSelf && 'ring-1 ring-primary/40 bg-primary/10'
+                    mentionsMe && !isSelf && 'ring-1 ring-primary/40 bg-primary/10',
+                    message.status === 'sending' ? 'opacity-70' : 'opacity-100'
                   )}
                 >
                   {/* Forwarded from indicator */}
@@ -780,6 +783,7 @@ export function MessageRow({
                       isSelf={isSelf}
                       nicknameMap={nicknameMap}
                       customEmojis={customEmojis}
+                      searchQuery={searchQuery}
                     />
                   ) : message.forwardedFrom ? (
                     <span className="italic text-xs opacity-70">(Forwarded message)</span>
@@ -852,7 +856,7 @@ export function MessageRow({
 
               <PopoverContent
                 align={isSelf ? 'end' : 'start'}
-                className="w-44 p-1"
+                className="w-52 p-1.5 rounded-xl shadow-lg"
                 onOpenAutoFocus={(e) => e.preventDefault()}
               >
                 <div className="space-y-0.5" role="menu">
@@ -862,7 +866,7 @@ export function MessageRow({
                       role="menuitem"
                       onClick={handleTranslate}
                       data-testid="msg-context-translate-item"
-                      className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
                     >
                       <Languages className="w-3.5 h-3.5" />
                       <span>
@@ -877,10 +881,22 @@ export function MessageRow({
                       setContextMenuOpen(false);
                       setReplyingTo(message);
                     }}
-                    className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                    className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
                   >
                     <Reply className="w-3.5 h-3.5" />
                     <span>Reply</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setContextMenuOpen(false);
+                      setShowForwardDialog(true);
+                    }}
+                    className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                  >
+                    <Forward className="w-3.5 h-3.5" />
+                    <span>Forward</span>
                   </button>
                   {message.body && (
                     <button
@@ -890,10 +906,50 @@ export function MessageRow({
                         setContextMenuOpen(false);
                         void handleCopy();
                       }}
-                      className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>Copy</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setContextMenuOpen(false);
+                      void handleToggleStar();
+                    }}
+                    className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                  >
+                    <Star className={cn('w-3.5 h-3.5', isStarred && 'fill-amber-400 text-amber-400')} />
+                    <span>{isStarred ? 'Unstar' : 'Star'}</span>
+                  </button>
+                  {isSelf && message.kind !== 'call_invite' && !isSticker && !isLocation && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setContextMenuOpen(false);
+                        setEditingMessage(message);
+                      }}
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+                  {(isSelf || canDeleteAny) && onDelete && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setContextMenuOpen(false);
+                        setShowDeleteDialog(true);
+                      }}
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-destructive hover:bg-destructive/10 text-left"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
                     </button>
                   )}
                 </div>

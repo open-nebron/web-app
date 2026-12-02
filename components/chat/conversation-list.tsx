@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -18,9 +19,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useConversations } from '@/hooks/use-conversations';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
 import { useAuthStore } from '@/lib/auth-store';
+import { useChatStore } from '@/lib/chat-store';
+import { sortConversations } from '@/lib/chat-markdown';
 import type { PublicUser } from '@/lib/chat-types';
 import { MessageSquarePlus, UserPlus, Users, Search, Loader2 } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
@@ -40,6 +43,20 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
   const [selectedUserForDirect, setSelectedUserForDirect] = useState<PublicUser[]>([]);
   const [isStartingDirect, setIsStartingDirect] = useState(false);
 
+  const queryClient = useQueryClient();
+  const {
+    pinnedConversationIds,
+    locallyUnreadConversationIds,
+    hydrateChatPreferences,
+    togglePinConversation,
+    toggleLocallyUnreadConversation,
+    clearLocallyUnreadConversation,
+  } = useChatStore();
+
+  useEffect(() => {
+    hydrateChatPreferences();
+  }, [hydrateChatPreferences]);
+
   const {
     conversations,
     isLoading,
@@ -55,23 +72,54 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     refetchInterval: 15 * 1000,
   });
 
-  // Filter conversations locally based on search query
+  // Sort unread first -> pinned -> latest, then filter by search query
   const filteredConversations = useMemo(() => {
-    if (!searchQuery.trim()) return conversations;
+    const sorted = sortConversations(
+      conversations,
+      pinnedConversationIds,
+      locallyUnreadConversationIds
+    );
+    if (!searchQuery.trim()) return sorted;
     const q = searchQuery.toLowerCase();
-    return conversations.filter((c) => {
+    return sorted.filter((c) => {
       const name = (c.name || '').toLowerCase();
       const peer = (c.peerProfile?.name || c.peerProfile?.username || '').toLowerCase();
       const last = (c.lastMessage?.body || '').toLowerCase();
       return name.includes(q) || peer.includes(q) || last.includes(q);
     });
-  }, [conversations, searchQuery]);
+  }, [conversations, pinnedConversationIds, locallyUnreadConversationIds, searchQuery]);
 
   const handleSelect = (conversationId: string) => {
+    clearLocallyUnreadConversation(conversationId);
     if (onSelect) {
       onSelect(conversationId);
     } else {
       router.push(`/chat/${conversationId}`);
+    }
+  };
+
+  const handleTogglePin = (conversationId: string) => {
+    const pinned = togglePinConversation(conversationId);
+    toast({ title: pinned ? 'Conversation pinned' : 'Conversation unpinned' });
+  };
+
+  const handleToggleUnread = (conversationId: string) => {
+    const markedUnread = toggleLocallyUnreadConversation(conversationId);
+    toast({ title: markedUnread ? 'Marked as unread' : 'Marked as read' });
+  };
+
+  const handleMutePeer = async (peerUserId?: string, peerName?: string) => {
+    if (!peerUserId) return;
+    try {
+      await chatApi.muteUser(peerUserId, { messages: true, calls: false });
+      queryClient.invalidateQueries({ queryKey: ['relationship', peerUserId] });
+      toast({ title: 'Muted notifications', description: peerName ? `Muted ${peerName}` : undefined });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not mute notifications',
+        description: err instanceof Error ? err.message : 'Action failed',
+      });
     }
   };
 
@@ -219,18 +267,23 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
               <p className="text-sm text-muted-foreground max-w-sm text-center">
                 {searchQuery
                   ? 'Try a different name or message keyword.'
-                  : 'Start a conversation with anyone on Nebron.'}
+                  : 'No conversations yet — start a chat or find friends'}
               </p>
             </div>
             {!searchQuery && (
-              <Button
-                size="sm"
-                className="gap-1.5"
-                onClick={() => setStartDirectOpen(true)}
-              >
-                <UserPlus className="w-4 h-4" />
-                Start a chat
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => setStartDirectOpen(true)}
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Start a chat
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/find-friends">Find friends</Link>
+                </Button>
+              </div>
             )}
           </div>
         )}
@@ -240,7 +293,16 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
             key={convo.id}
             conversation={convo}
             isActive={convo.id === activeId}
+            isPinned={pinnedConversationIds.includes(convo.id)}
+            isLocallyUnread={locallyUnreadConversationIds.includes(convo.id)}
             onClick={() => handleSelect(convo.id)}
+            onTogglePin={() => handleTogglePin(convo.id)}
+            onToggleUnread={() => handleToggleUnread(convo.id)}
+            onMute={
+              convo.kind === 'direct' && convo.peerUserId
+                ? () => handleMutePeer(convo.peerUserId, convo.peerProfile?.name || convo.peerProfile?.username)
+                : undefined
+            }
           />
         ))}
       </div>

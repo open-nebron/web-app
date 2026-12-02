@@ -16,7 +16,7 @@ export function DayDivider({ date }: DayDividerProps) {
   } else if (isYesterday(d)) {
     label = 'Yesterday';
   } else {
-    label = format(d, 'MMMM d, yyyy');
+    label = format(d, 'EEE, MMM d');
   }
 
   return (

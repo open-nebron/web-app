@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ConversationList } from '@/components/chat/conversation-list';
 import { ConversationHeader } from '@/components/chat/conversation-header';
+import { InThreadSearchBar } from '@/components/chat/in-thread-search-bar';
 import { MessageList } from '@/components/chat/message-list';
 import { TypingIndicator } from '@/components/chat/typing-indicator';
 import { MessageComposer } from '@/components/chat/message-composer';
@@ -37,7 +38,24 @@ export default function ConversationPage() {
   const queryClient = useQueryClient();
   const [isAcceptedLocally, setIsAcceptedLocally] = React.useState(false);
   const [isActingOnRequest, setIsActingOnRequest] = React.useState(false);
+  const [threadSearchOpen, setThreadSearchOpen] = React.useState(false);
+  const [threadSearchQuery, setThreadSearchQuery] = React.useState('');
   const hasScrolledToMessageRef = useRef<string | null>(null);
+
+  // Cmd/Ctrl+F opens inline thread search inside conversation
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setThreadSearchOpen(true);
+      } else if (e.key === 'Escape' && threadSearchOpen) {
+        setThreadSearchOpen(false);
+        setThreadSearchQuery('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [threadSearchOpen]);
 
   const { data: pendingRequests = [] } = useQuery({
     queryKey: ['conversation-requests'],
@@ -321,7 +339,7 @@ export default function ConversationPage() {
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-background">
+    <div className="flex h-[calc(100dvh-3.5rem)] md:h-dvh w-full overflow-hidden bg-background">
       {/* Desktop Conversation Sidebar */}
       <div className="hidden md:block w-80 lg:w-96 shrink-0 h-full border-r">
         <ConversationList activeId={conversationId} />
@@ -329,7 +347,21 @@ export default function ConversationPage() {
 
       {/* Main Chat Thread */}
       <div className="flex-1 flex flex-col h-full min-w-0 bg-background">
-        <ConversationHeader conversation={activeConversation} />
+        <ConversationHeader
+          conversation={activeConversation}
+          onOpenThreadSearch={() => setThreadSearchOpen((prev) => !prev)}
+        />
+
+        <InThreadSearchBar
+          open={threadSearchOpen}
+          messages={messages}
+          query={threadSearchQuery}
+          onQueryChange={setThreadSearchQuery}
+          onClose={() => {
+            setThreadSearchOpen(false);
+            setThreadSearchQuery('');
+          }}
+        />
 
         {/* Active Group Call Recovery Banner */}
         {showCallBanner && activeGroupCall && (
@@ -434,6 +466,8 @@ export default function ConversationPage() {
             messages={messages}
             currentUserId={currentUserId}
             isGroupChat={activeConversation.kind === 'group'}
+            initialUnreadCount={activeConversation.unreadCount}
+            searchQuery={threadSearchOpen ? threadSearchQuery : undefined}
             isLoadingMore={isFetchingNextPage}
             hasMore={Boolean(hasNextPage)}
             onLoadMore={() => fetchNextPage()}

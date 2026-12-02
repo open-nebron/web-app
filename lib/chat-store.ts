@@ -10,9 +10,44 @@ export interface PresenceInfo {
   lastSeenAt?: string;
 }
 
+const PINNED_CONVS_KEY = 'nebron:pinned_conversations';
+const LOCALLY_UNREAD_KEY = 'nebron:locally_unread_conversations';
+const CHAT_DRAFT_PREFIX = 'nebron:chat_draft_';
+
+function readStorageArray(key: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStorageArray(key: string, values: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(key, JSON.stringify(values));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function readPersistedChatDraft(conversationId: string): string {
+  if (typeof window === 'undefined' || !conversationId) return '';
+  try {
+    return localStorage.getItem(`${CHAT_DRAFT_PREFIX}${conversationId}`) || '';
+  } catch {
+    return '';
+  }
+}
+
 export interface ChatState {
   typingByConversation: Record<string, TypingUser[]>;
   drafts: Record<string, string>;
+  pinnedConversationIds: string[];
+  locallyUnreadConversationIds: string[];
   activeConversationId: string | null;
   wsStatus: 'connecting' | 'connected' | 'disconnected' | 'auth-failed';
   presenceByUser: Record<string, PresenceInfo>;
@@ -28,6 +63,10 @@ export interface ChatState {
   pruneExpiredTyping: () => void;
   setDraft: (conversationId: string, text: string) => void;
   clearDraft: (conversationId: string) => void;
+  hydrateChatPreferences: () => void;
+  togglePinConversation: (conversationId: string) => boolean;
+  toggleLocallyUnreadConversation: (conversationId: string) => boolean;
+  clearLocallyUnreadConversation: (conversationId: string) => void;
   setActiveConversation: (id: string | null) => void;
   setWsStatus: (status: ChatState['wsStatus']) => void;
   setPresence: (userId: string, presence: PresenceInfo) => void;
@@ -47,9 +86,11 @@ export interface ChatState {
   decrementPendingFollowRequests: () => void;
 }
 
-export const useChatStore = create<ChatState>((set) => ({
+export const useChatStore = create<ChatState>((set, get) => ({
   typingByConversation: {},
   drafts: {},
+  pinnedConversationIds: [],
+  locallyUnreadConversationIds: [],
   activeConversationId: null,
   wsStatus: 'disconnected',
   presenceByUser: {},
@@ -111,20 +152,77 @@ export const useChatStore = create<ChatState>((set) => ({
       };
     }),
 
-  setDraft: (conversationId, text) =>
+  setDraft: (conversationId, text) => {
+    if (typeof window !== 'undefined' && conversationId) {
+      try {
+        if (text) {
+          localStorage.setItem(`${CHAT_DRAFT_PREFIX}${conversationId}`, text);
+        } else {
+          localStorage.removeItem(`${CHAT_DRAFT_PREFIX}${conversationId}`);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
     set((state) => ({
       drafts: {
         ...state.drafts,
         [conversationId]: text,
       },
-    })),
+    }));
+  },
 
-  clearDraft: (conversationId) =>
+  clearDraft: (conversationId) => {
+    if (typeof window !== 'undefined' && conversationId) {
+      try {
+        localStorage.removeItem(`${CHAT_DRAFT_PREFIX}${conversationId}`);
+      } catch {
+        // Ignore storage errors
+      }
+    }
     set((state) => {
       const nextDrafts = { ...state.drafts };
       delete nextDrafts[conversationId];
       return { drafts: nextDrafts };
-    }),
+    });
+  },
+
+  hydrateChatPreferences: () => {
+    set({
+      pinnedConversationIds: readStorageArray(PINNED_CONVS_KEY),
+      locallyUnreadConversationIds: readStorageArray(LOCALLY_UNREAD_KEY),
+    });
+  },
+
+  togglePinConversation: (conversationId) => {
+    const current = get().pinnedConversationIds;
+    const isPinned = current.includes(conversationId);
+    const next = isPinned
+      ? current.filter((id) => id !== conversationId)
+      : [conversationId, ...current];
+    writeStorageArray(PINNED_CONVS_KEY, next);
+    set({ pinnedConversationIds: next });
+    return !isPinned;
+  },
+
+  toggleLocallyUnreadConversation: (conversationId) => {
+    const current = get().locallyUnreadConversationIds;
+    const isUnread = current.includes(conversationId);
+    const next = isUnread
+      ? current.filter((id) => id !== conversationId)
+      : [conversationId, ...current];
+    writeStorageArray(LOCALLY_UNREAD_KEY, next);
+    set({ locallyUnreadConversationIds: next });
+    return !isUnread;
+  },
+
+  clearLocallyUnreadConversation: (conversationId) => {
+    const current = get().locallyUnreadConversationIds;
+    if (!current.includes(conversationId)) return;
+    const next = current.filter((id) => id !== conversationId);
+    writeStorageArray(LOCALLY_UNREAD_KEY, next);
+    set({ locallyUnreadConversationIds: next });
+  },
 
   setActiveConversation: (id) => set({ activeConversationId: id }),
 

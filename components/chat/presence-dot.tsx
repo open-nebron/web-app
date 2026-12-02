@@ -21,9 +21,9 @@ export function PresenceDot({ status = 'offline', className, size = 'md' }: Pres
   return (
     <span
       className={cn(
-        'rounded-full ring-background inline-block shrink-0',
+        'rounded-full ring-background inline-block shrink-0 transition-colors',
         sizeClasses[size],
-        isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40',
+        isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40',
         className
       )}
       title={isOnline ? 'Online' : 'Offline'}

@@ -5,29 +5,69 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { UserPopover } from '@/components/users/user-popover';
+import { Check, Copy } from 'lucide-react';
+import { toast } from '@/components/ui/use-toast';
+import {
+  parseChatBlocks,
+  parseInlineChatSegments,
+  replaceEmojiShortcodes,
+} from '@/lib/chat-markdown';
 import { cn } from '@/lib/utils';
 
 const MENTION_REGEX = /(?<![a-z0-9_])@([a-z0-9_]{3,20})(?![a-z0-9_-])/gi;
 const CUSTOM_EMOJI_REGEX = /:([a-z0-9_]{2,32}):/g;
 
-function renderTextWithCustomEmojis(
+function highlightSearchText(text: string, query?: string, keyPrefix = 'hl'): React.ReactNode {
+  if (!query || !query.trim() || !text) return text;
+  const q = query.trim();
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(${escaped})`, 'gi');
+  const parts = text.split(re);
+  if (parts.length <= 1) return text;
+
+  const lowerQ = q.toLowerCase();
+  return parts.map((part, idx) =>
+    part.toLowerCase() === lowerQ ? (
+      <mark
+        key={`${keyPrefix}-${idx}`}
+        className="bg-amber-300/80 dark:bg-amber-500/40 text-foreground rounded px-0.5"
+      >
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>
+    )
+  );
+}
+
+function renderTextWithCustomEmojisAndHighlight(
   segment: string,
   customEmojis?: Record<string, string>,
+  searchQuery?: string,
   keyPrefix = 'seg'
 ): React.ReactNode {
-  if (!segment || !customEmojis || Object.keys(customEmojis).length === 0) {
-    return segment;
+  if (!segment) return segment;
+  const customKeys = customEmojis ? new Set(Object.keys(customEmojis).map((k) => k.toLowerCase())) : undefined;
+  const withShortcodes = replaceEmojiShortcodes(segment, customKeys);
+
+  if (!customEmojis || Object.keys(customEmojis).length === 0) {
+    return highlightSearchText(withShortcodes, searchQuery, keyPrefix);
   }
+
   const nodes: React.ReactNode[] = [];
   let cursor = 0;
   CUSTOM_EMOJI_REGEX.lastIndex = 0;
   let m: RegExpExecArray | null;
-  while ((m = CUSTOM_EMOJI_REGEX.exec(segment)) !== null) {
+  while ((m = CUSTOM_EMOJI_REGEX.exec(withShortcodes)) !== null) {
     const token = m[0];
     const name = (m[1] || '').toLowerCase();
     const url = customEmojis[name];
     if (m.index > cursor) {
-      nodes.push(segment.slice(cursor, m.index));
+      nodes.push(
+        <React.Fragment key={`${keyPrefix}-t-${cursor}`}>
+          {highlightSearchText(withShortcodes.slice(cursor, m.index), searchQuery, `${keyPrefix}-h-${cursor}`)}
+        </React.Fragment>
+      );
     }
     if (url) {
       nodes.push(
@@ -42,14 +82,73 @@ function renderTextWithCustomEmojis(
         />
       );
     } else {
-      nodes.push(token);
+      nodes.push(highlightSearchText(token, searchQuery, `${keyPrefix}-tok-${m.index}`));
     }
     cursor = m.index + token.length;
   }
-  if (cursor < segment.length) {
-    nodes.push(segment.slice(cursor));
+  if (cursor < withShortcodes.length) {
+    nodes.push(
+      <React.Fragment key={`${keyPrefix}-tail`}>
+        {highlightSearchText(withShortcodes.slice(cursor), searchQuery, `${keyPrefix}-htail`)}
+      </React.Fragment>
+    );
   }
-  return nodes.length > 0 ? nodes : segment;
+  return nodes.length > 0 ? nodes : withShortcodes;
+}
+
+function CodeBlock({
+  code,
+  language,
+  isSelf,
+}: {
+  code: string;
+  language: string;
+  isSelf: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyCode = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast({ variant: 'destructive', title: 'Could not copy code' });
+    }
+  };
+
+  return (
+    <div
+      className={cn(
+        'my-1.5 rounded-lg border overflow-hidden text-left',
+        isSelf
+          ? 'bg-primary-foreground/10 border-primary-foreground/25 text-primary-foreground'
+          : 'bg-background/90 border-border/80 text-foreground'
+      )}
+    >
+      <div
+        className={cn(
+          'flex items-center justify-between px-2.5 py-1 text-[10px] font-mono border-b',
+          isSelf ? 'border-primary-foreground/20 text-primary-foreground/80' : 'border-border/60 text-muted-foreground'
+        )}
+      >
+        <span>{language || 'code'}</span>
+        <button
+          type="button"
+          onClick={handleCopyCode}
+          className="inline-flex items-center gap-1 hover:opacity-80 transition-opacity"
+          aria-label="Copy code block"
+        >
+          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+      <pre className="p-2.5 font-mono text-xs overflow-x-auto leading-relaxed whitespace-pre">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
 }
 
 interface ResolvedMentionInfo {
@@ -66,9 +165,17 @@ interface MentionTextProps {
   isSelf?: boolean;
   nicknameMap?: Record<string, string>;
   customEmojis?: Record<string, string>;
+  searchQuery?: string;
 }
 
-export function MentionText({ body, mentions, isSelf = false, nicknameMap, customEmojis }: MentionTextProps) {
+export function MentionText({
+  body,
+  mentions,
+  isSelf = false,
+  nicknameMap,
+  customEmojis,
+  searchQuery,
+}: MentionTextProps) {
   const [, setTick] = useState(0);
 
   const tokens = useMemo(() => {
@@ -118,74 +225,140 @@ export function MentionText({ body, mentions, isSelf = false, nicknameMap, custo
     };
   }, [hasKnownMentions, tokens]);
 
+  const blocks = useMemo(() => parseChatBlocks(body), [body]);
+
   if (!body) return null;
-  if (!hasKnownMentions || tokens.length === 0) {
-    return <>{renderTextWithCustomEmojis(body, customEmojis, 'plain')}</>;
-  }
 
-  const parts: React.ReactNode[] = [];
-  let lastIdx = 0;
-  MENTION_REGEX.lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = MENTION_REGEX.exec(body)) !== null) {
-    const fullMatch = match[0];
-    const rawToken = match[1] || '';
-    const lower = rawToken.toLowerCase();
-
-    if (match.index > lastIdx) {
-      parts.push(
-        <React.Fragment key={`txt-${lastIdx}`}>
-          {renderTextWithCustomEmojis(body.slice(lastIdx, match.index), customEmojis, `pre-${lastIdx}`)}
-        </React.Fragment>
-      );
-    }
-
-    const info = mentionCache.get(lower);
-    if (!/^\d+$/.test(lower) && info?.exists) {
-      const displayLabel = (info.userId && nicknameMap?.[info.userId]) || rawToken;
-      const chip = (
-        <span
-          className={cn(
-            'font-semibold underline decoration-dotted underline-offset-2 inline-flex items-center gap-0.5 cursor-pointer',
-            isSelf ? 'text-primary-foreground' : 'text-primary hover:opacity-80'
-          )}
-        >
-          <span>@{displayLabel}</span>
-          <VerifiedBadge verified={info.verified} size="sm" />
-        </span>
-      );
-      if (info.userId) {
-        parts.push(
-          <UserPopover key={`${match.index}-${lower}`} userId={info.userId}>
-            <span onClick={(e) => e.stopPropagation()}>{chip}</span>
-          </UserPopover>
-        );
-      } else {
-        parts.push(
-          <Link
-            key={`${match.index}-${lower}`}
-            href={`/${lower}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {chip}
-          </Link>
-        );
+  const renderInline = (text: string, prefix: string): React.ReactNode => {
+    const segments = parseInlineChatSegments(text);
+    return segments.map((seg, idx) => {
+      const k = `${prefix}-${idx}`;
+      switch (seg.type) {
+        case 'code':
+          return (
+            <code
+              key={k}
+              className={cn(
+                'px-1 py-0.5 rounded font-mono text-[0.85em]',
+                isSelf ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-background/80 text-foreground border border-border/60'
+              )}
+            >
+              {highlightSearchText(seg.text, searchQuery, `${k}-c`)}
+            </code>
+          );
+        case 'bold':
+          return (
+            <strong key={k} className="font-semibold">
+              {renderTextWithCustomEmojisAndHighlight(seg.text, customEmojis, searchQuery, `${k}-b`)}
+            </strong>
+          );
+        case 'italic':
+          return (
+            <em key={k} className="italic">
+              {renderTextWithCustomEmojisAndHighlight(seg.text, customEmojis, searchQuery, `${k}-i`)}
+            </em>
+          );
+        case 'strike':
+          return (
+            <del key={k} className="line-through opacity-80">
+              {renderTextWithCustomEmojisAndHighlight(seg.text, customEmojis, searchQuery, `${k}-s`)}
+            </del>
+          );
+        case 'url':
+          return (
+            <a
+              key={k}
+              href={seg.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className={cn(
+                'underline underline-offset-2 break-all hover:opacity-80',
+                isSelf ? 'text-primary-foreground font-medium' : 'text-primary font-medium'
+              )}
+            >
+              {highlightSearchText(seg.display, searchQuery, `${k}-u`)}
+            </a>
+          );
+        case 'mention': {
+          const lower = seg.username.toLowerCase();
+          const info = hasKnownMentions ? mentionCache.get(lower) : undefined;
+          if (!/^\d+$/.test(lower) && info?.exists) {
+            const displayLabel = (info.userId && nicknameMap?.[info.userId]) || seg.username;
+            const chip = (
+              <span
+                className={cn(
+                  'font-semibold underline decoration-dotted underline-offset-2 inline-flex items-center gap-0.5 cursor-pointer',
+                  isSelf ? 'text-primary-foreground' : 'text-primary hover:opacity-80'
+                )}
+              >
+                <span>@{displayLabel}</span>
+                <VerifiedBadge verified={info.verified} size="sm" />
+              </span>
+            );
+            if (info.userId) {
+              return (
+                <UserPopover key={k} userId={info.userId}>
+                  <span onClick={(e) => e.stopPropagation()}>{chip}</span>
+                </UserPopover>
+              );
+            }
+            return (
+              <Link key={k} href={`/${lower}`} onClick={(e) => e.stopPropagation()}>
+                {chip}
+              </Link>
+            );
+          }
+          return (
+            <React.Fragment key={k}>
+              {highlightSearchText(seg.raw, searchQuery, `${k}-m`)}
+            </React.Fragment>
+          );
+        }
+        default:
+          return (
+            <React.Fragment key={k}>
+              {renderTextWithCustomEmojisAndHighlight(seg.text, customEmojis, searchQuery, k)}
+            </React.Fragment>
+          );
       }
-    } else {
-      parts.push(fullMatch);
-    }
+    });
+  };
 
-    lastIdx = match.index + fullMatch.length;
-  }
-
-  if (lastIdx < body.length) {
-    parts.push(
-      <React.Fragment key={`tail-${lastIdx}`}>
-        {renderTextWithCustomEmojis(body.slice(lastIdx), customEmojis, `tail-${lastIdx}`)}
-      </React.Fragment>
-    );
-  }
-
-  return <>{parts}</>;
+  return (
+    <div className="space-y-1">
+      {blocks.map((block, bIdx) => {
+        if (block.type === 'codeblock') {
+          return (
+            <CodeBlock
+              key={`cb-${bIdx}`}
+              code={block.code}
+              language={block.language}
+              isSelf={isSelf}
+            />
+          );
+        }
+        if (block.type === 'quote') {
+          return (
+            <blockquote
+              key={`qt-${bIdx}`}
+              className={cn(
+                'border-l-2 pl-2.5 py-0.5 my-0.5 italic text-xs leading-relaxed',
+                isSelf
+                  ? 'border-primary-foreground/60 text-primary-foreground/90'
+                  : 'border-primary/60 text-muted-foreground'
+              )}
+            >
+              {renderInline(block.text, `qt-${bIdx}`)}
+            </blockquote>
+          );
+        }
+        return (
+          <div key={`p-${bIdx}`} className="whitespace-pre-wrap break-words">
+            {renderInline(block.text, `p-${bIdx}`)}
+          </div>
+        );
+      })}
+    </div>
+  );
 }

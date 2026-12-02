@@ -1,10 +1,25 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { PresenceDot } from './presence-dot';
 import { useUser } from '@/hooks/use-user';
 import { usePresence } from '@/hooks/use-presence';
@@ -12,30 +27,50 @@ import { UserPopover } from '@/components/users/user-popover';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { GroupSettingsDialog } from '@/components/groups/group-settings-dialog';
 import { StartGroupCallDialog } from '@/components/call/start-group-call-dialog';
-import { BlockUserMenu } from '@/components/users/block-user-menu';
+import { ReportDialog } from '@/components/reports/ReportDialog';
 import { CallButton } from '@/components/call/call-button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Conversation } from '@/lib/chat-types';
-import { ArrowLeft, Phone, Video, Users, Settings, ShieldAlert, Search } from 'lucide-react';
+import {
+  ArrowLeft,
+  Phone,
+  Video,
+  Users,
+  Settings,
+  ShieldAlert,
+  Search,
+  MoreVertical,
+  User as UserIcon,
+  Pin,
+  BellOff,
+  Bell,
+  Flag,
+  UserCheck,
+  Loader2,
+} from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
 import { voiceApi } from '@/lib/voice-api';
 import { useCallStore } from '@/lib/call-store';
+import { useChatStore } from '@/lib/chat-store';
 import { useSearchStore } from '@/lib/search-store';
 import { toast } from '@/components/ui/use-toast';
-import { cn } from '@/lib/utils';
 
 interface ConversationHeaderProps {
   conversation: Conversation;
+  onOpenThreadSearch?: () => void;
 }
 
-export function ConversationHeader({ conversation }: ConversationHeaderProps) {
+export function ConversationHeader({ conversation, onOpenThreadSearch }: ConversationHeaderProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const openSearch = useSearchStore((state) => state.openSearch);
+  const { pinnedConversationIds, togglePinConversation } = useChatStore();
   const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
   const [startGroupCallOpen, setStartGroupCallOpen] = useState(false);
+  const [showBlockDialog, setShowBlockDialog] = useState(false);
+  const [showReportDialog, setShowReportDialog] = useState(false);
   const isDirect = conversation.kind === 'direct';
+  const isPinned = pinnedConversationIds.includes(conversation.id);
 
   const { data: peerUser } = useUser(isDirect ? conversation.peerUserId : undefined);
   const presence = usePresence(isDirect ? conversation.peerUserId : undefined);
@@ -48,6 +83,65 @@ export function ConversationHeader({ conversation }: ConversationHeaderProps) {
   });
 
   const isBlocked = Boolean(relationship?.blocked);
+  const muteState = relationship?.mute || relationship?.muted;
+  const isMutedMessages = Boolean(muteState?.messages || muteState?.calls);
+
+  const blockMutation = useMutation({
+    mutationFn: async () => {
+      if (conversation.peerUserId) {
+        await chatApi.blockUser(conversation.peerUserId);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['relationship', conversation.peerUserId] });
+      setShowBlockDialog(false);
+      toast({
+        title: 'User blocked',
+        description: `${title} has been blocked.`,
+      });
+    },
+    onError: (err: unknown) => {
+      toast({
+        variant: 'destructive',
+        title: 'Could not block user',
+        description: err instanceof Error ? err.message : 'Action failed',
+      });
+    },
+  });
+
+  const handleMuteForDuration = async (hours: number | null) => {
+    if (!conversation.peerUserId) return;
+    try {
+      const until =
+        hours === null ? null : new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+      await chatApi.muteUser(conversation.peerUserId, { messages: true, calls: false, until });
+      queryClient.invalidateQueries({ queryKey: ['relationship', conversation.peerUserId] });
+      toast({
+        title: hours ? `Muted for ${hours}h` : 'Notifications muted',
+      });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not mute notifications',
+        description: err instanceof Error ? err.message : 'Action failed',
+      });
+    }
+  };
+
+  const handleUnmute = async () => {
+    if (!conversation.peerUserId) return;
+    try {
+      await chatApi.unmuteUser(conversation.peerUserId);
+      queryClient.invalidateQueries({ queryKey: ['relationship', conversation.peerUserId] });
+      toast({ title: 'Notifications unmuted' });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not unmute notifications',
+        description: err instanceof Error ? err.message : 'Action failed',
+      });
+    }
+  };
 
   const unblockMutation = useMutation({
     mutationFn: async () => {
@@ -156,8 +250,8 @@ export function ConversationHeader({ conversation }: ConversationHeaderProps) {
             variant="ghost"
             size="icon"
             className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            onClick={() => openSearch(conversation.id)}
-            aria-label="Search messages"
+            onClick={() => (onOpenThreadSearch ? onOpenThreadSearch() : openSearch(conversation.id))}
+            aria-label="Search in conversation"
           >
             <Search className="w-4 h-4" />
           </Button>
@@ -214,20 +308,106 @@ export function ConversationHeader({ conversation }: ConversationHeaderProps) {
             </Button>
           )}
 
-          {/* Settings / Block menu */}
-          {isDirect && conversation.peerUserId ? (
-            <BlockUserMenu userId={conversation.peerUserId} userName={title} />
-          ) : (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-              onClick={() => setGroupSettingsOpen(true)}
-              aria-label="Group settings"
-            >
-              <Settings className="w-4 h-4" />
-            </Button>
-          )}
+          {/* Consolidated Conversation Options Menu */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                aria-label="Conversation options"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {isDirect && peerUser?.username && (
+                <DropdownMenuItem onClick={() => router.push(`/${peerUser.username}`)}>
+                  <UserIcon className="w-4 h-4 mr-2" />
+                  View profile
+                </DropdownMenuItem>
+              )}
+              {!isDirect && (
+                <DropdownMenuItem onClick={() => setGroupSettingsOpen(true)}>
+                  <Settings className="w-4 h-4 mr-2" />
+                  Group settings
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                onClick={() =>
+                  onOpenThreadSearch ? onOpenThreadSearch() : openSearch(conversation.id)
+                }
+              >
+                <Search className="w-4 h-4 mr-2" />
+                Search in conversation
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  const pinned = togglePinConversation(conversation.id);
+                  toast({ title: pinned ? 'Conversation pinned' : 'Conversation unpinned' });
+                }}
+              >
+                <Pin className="w-4 h-4 mr-2" />
+                {isPinned ? 'Unpin conversation' : 'Pin conversation'}
+              </DropdownMenuItem>
+
+              {isDirect && conversation.peerUserId && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
+                    Notifications
+                  </DropdownMenuLabel>
+                  {isMutedMessages ? (
+                    <DropdownMenuItem onClick={handleUnmute}>
+                      <Bell className="w-4 h-4 mr-2" />
+                      Unmute notifications
+                    </DropdownMenuItem>
+                  ) : (
+                    <>
+                      <DropdownMenuItem onClick={() => handleMuteForDuration(1)}>
+                        <BellOff className="w-4 h-4 mr-2" />
+                        Mute for 1 hour
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleMuteForDuration(8)}>
+                        <BellOff className="w-4 h-4 mr-2" />
+                        Mute for 8 hours
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleMuteForDuration(null)}>
+                        <BellOff className="w-4 h-4 mr-2" />
+                        Mute always
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      isBlocked ? unblockMutation.mutate() : setShowBlockDialog(true)
+                    }
+                    className={isBlocked ? undefined : 'text-destructive focus:text-destructive'}
+                  >
+                    {isBlocked ? (
+                      <>
+                        <UserCheck className="w-4 h-4 mr-2" />
+                        Unblock user
+                      </>
+                    ) : (
+                      <>
+                        <ShieldAlert className="w-4 h-4 mr-2" />
+                        Block user
+                      </>
+                    )}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setShowReportDialog(true)}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    <Flag className="w-4 h-4 mr-2" />
+                    Report
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
@@ -265,6 +445,45 @@ export function ConversationHeader({ conversation }: ConversationHeaderProps) {
           conversation={conversation}
           open={startGroupCallOpen}
           onOpenChange={setStartGroupCallOpen}
+        />
+      )}
+
+      {/* Block user confirmation dialog */}
+      {isDirect && conversation.peerUserId && (
+        <Dialog open={showBlockDialog} onOpenChange={setShowBlockDialog}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Block {title}?</DialogTitle>
+              <DialogDescription>
+                They will no longer be able to send you direct messages or call you.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button variant="outline" onClick={() => setShowBlockDialog(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => blockMutation.mutate()}
+                disabled={blockMutation.isPending}
+                className="gap-2"
+              >
+                {blockMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                Block
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Report user dialog */}
+      {isDirect && conversation.peerUserId && (
+        <ReportDialog
+          open={showReportDialog}
+          onOpenChange={setShowReportDialog}
+          targetType="user"
+          targetId={conversation.peerUserId}
+          targetTitle={title}
         />
       )}
     </>

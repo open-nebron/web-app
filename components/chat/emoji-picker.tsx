@@ -6,6 +6,7 @@ import data from '@emoji-mart/data';
 import { useTheme } from 'next-themes';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { SmilePlus } from 'lucide-react';
 
 const RECENT_KEY = 'nebron:recent_emojis';
@@ -44,8 +45,13 @@ const DynamicPicker = dynamic<PickerComponentProps>(
   {
     ssr: false,
     loading: () => (
-      <div className="w-[352px] h-[435px] flex items-center justify-center text-muted-foreground text-sm">
-        Loading emojis...
+      <div className="w-[300px] sm:w-[352px] h-[340px] p-3 space-y-3">
+        <Skeleton className="h-8 w-full rounded-lg" />
+        <div className="grid grid-cols-8 gap-2 pt-1">
+          {Array.from({ length: 32 }).map((_, i) => (
+            <Skeleton key={i} className="h-6 w-6 rounded-md" />
+          ))}
+        </div>
       </div>
     ),
   }
@@ -111,9 +117,9 @@ export function EmojiPicker({
       <PopoverContent
         align={align}
         side={side}
-        className="w-auto p-0 border-none shadow-xl bg-transparent"
+        className="w-auto p-0 border-none shadow-xl bg-transparent max-w-[calc(100vw-1.5rem)]"
       >
-        <div className="bg-popover rounded-xl border overflow-hidden shadow-lg max-w-[352px]">
+        <div className="bg-popover rounded-xl border overflow-hidden shadow-lg max-w-[352px] w-full">
           {customEmojis && customEmojis.length > 0 && (
             <div className="p-2 border-b bg-muted/20 space-y-1.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-1">

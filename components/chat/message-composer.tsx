@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
-import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation } from 'lucide-react';
+import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
@@ -14,9 +15,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useChatStore } from '@/lib/chat-store';
+import { useChatStore, readPersistedChatDraft } from '@/lib/chat-store';
 import { useStartTyping } from '@/hooks/use-typing';
 import { chatApi } from '@/lib/chat-api';
+import { extractFirstUrl } from '@/lib/chat-markdown';
 import type { ChatMessage, PublicUser } from '@/lib/chat-types';
 import type { StickerItem } from '@/lib/stickers-api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -47,9 +49,11 @@ export function MessageComposer({
   customEmojis,
 }: MessageComposerProps) {
   const queryClient = useQueryClient();
+  const prefersReducedMotion = useReducedMotion();
   const { drafts, setDraft, clearDraft, editingMessage, clearEditingMessage, replyingTo, clearReplyingTo } = useChatStore();
   const initialDraft = drafts[conversationId] || '';
   const [text, setText] = useState(initialDraft);
+  const [dismissedPreviewUrl, setDismissedPreviewUrl] = useState<string | null>(null);
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
   const [pendingSticker, setPendingSticker] = useState<StickerItem | null>(null);
   const [sendingSticker, setSendingSticker] = useState(false);
@@ -65,7 +69,7 @@ export function MessageComposer({
 
   const isEditing = Boolean(editingMessage && editingMessage.conversationId === conversationId);
 
-  // Sync draft or editing message when conversationId or editingMessage changes
+  // Sync persisted draft or editing message when conversationId or editingMessage changes
   useEffect(() => {
     if (editingMessage && editingMessage.conversationId === conversationId) {
       setText(editingMessage.body || '');
@@ -73,9 +77,22 @@ export function MessageComposer({
         textareaRef.current?.focus();
       }, 0);
     } else {
-      setText(drafts[conversationId] || '');
+      const storeDraft = drafts[conversationId];
+      const persisted = storeDraft !== undefined ? storeDraft : readPersistedChatDraft(conversationId);
+      setText(persisted || '');
+      if (storeDraft === undefined && persisted) {
+        setDraft(conversationId, persisted);
+      }
     }
-  }, [conversationId, drafts, editingMessage]);
+  }, [conversationId, drafts, editingMessage, setDraft]);
+
+  const detectedUrl = useMemo(() => extractFirstUrl(text), [text]);
+  const showUrlPreview = Boolean(detectedUrl && detectedUrl !== dismissedPreviewUrl);
+  const canSendNow =
+    Boolean(text.trim() || (pendingSticker && !isEditing)) &&
+    !disabled &&
+    !(cooldownSeconds > 0 && !isEditing) &&
+    !sendingSticker;
 
   // Focus textarea when replyingTo changes
   useEffect(() => {
@@ -240,6 +257,7 @@ export function MessageComposer({
     const replyTargetId = replyingTo?.id;
     clearReplyingTo();
     setText('');
+    setDismissedPreviewUrl(null);
     clearDraft(conversationId);
     stopTypingImmediately();
     onSend(bodyToSend, replyTargetId);
@@ -425,6 +443,41 @@ export function MessageComposer({
         </div>
       )}
 
+      {showUrlPreview && detectedUrl && (
+        <div
+          data-testid="composer-url-preview"
+          className="flex items-center justify-between gap-2 px-3 py-1.5 mb-1.5 rounded-xl border bg-muted/40 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Link2 className="w-3.5 h-3.5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-medium text-foreground truncate">
+                {(() => {
+                  try {
+                    return new URL(detectedUrl).hostname.replace(/^www\./, '');
+                  } catch {
+                    return 'Link preview';
+                  }
+                })()}
+              </p>
+              <p className="text-[11px] text-muted-foreground truncate">{detectedUrl}</p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 rounded-full shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={() => setDismissedPreviewUrl(detectedUrl)}
+            aria-label="Dismiss URL preview"
+          >
+            <X className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      )}
+
       <div className="flex items-end gap-2 bg-muted/50 rounded-2xl border px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all">
         {/* Attachment / Location menu button */}
         <DropdownMenu>
@@ -541,22 +594,35 @@ export function MessageComposer({
         )}
 
         {/* Send button */}
-        <Button
-          type="button"
-          size="icon"
-          disabled={(!text.trim() && !(pendingSticker && !isEditing)) || disabled || (cooldownSeconds > 0 && !isEditing) || sendingSticker}
-          onClick={handleSend}
-          className="h-8 w-8 rounded-full shrink-0 mb-0.5"
-          aria-label="Send message"
+        <motion.div
+          animate={
+            prefersReducedMotion
+              ? undefined
+              : {
+                  scale: canSendNow ? 1 : 0.94,
+                  opacity: canSendNow ? 1 : 0.7,
+                }
+          }
+          transition={{ duration: 0.15 }}
+          className="shrink-0 mb-0.5"
         >
-          {cooldownSeconds > 0 && !isEditing ? (
-            <span className="text-[11px] font-semibold" data-testid="slow-mode-countdown">
-              {cooldownSeconds}
-            </span>
-          ) : (
-            <Send className="w-4 h-4" />
-          )}
-        </Button>
+          <Button
+            type="button"
+            size="icon"
+            disabled={!canSendNow}
+            onClick={handleSend}
+            className="h-8 w-8 rounded-full"
+            aria-label="Send message"
+          >
+            {cooldownSeconds > 0 && !isEditing ? (
+              <span className="text-[11px] font-semibold" data-testid="slow-mode-countdown">
+                {cooldownSeconds}
+              </span>
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
+          </Button>
+        </motion.div>
       </div>
       {(cooldownSeconds > 0 || slowModeSeconds > 0) && (
         <div className="flex items-center justify-end gap-1.5 pt-1 px-2 text-[11px] text-muted-foreground">

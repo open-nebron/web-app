@@ -20,9 +20,13 @@ export function NewMessageButton({ onClick, unreadCount = 0 }: NewMessageButtonP
         className="rounded-full shadow-lg border border-border/80 flex items-center gap-1.5 px-3 py-1.5 hover:shadow-xl transition-all"
       >
         <ArrowDown className="w-4 h-4 text-primary" />
-        <span className="text-xs font-medium">Latest messages</span>
+        <span className="text-xs font-medium">
+          {unreadCount > 0
+            ? `${unreadCount > 99 ? '99+' : unreadCount} new ${unreadCount === 1 ? 'message' : 'messages'}`
+            : 'Latest messages'}
+        </span>
         {unreadCount > 0 && (
-          <Badge variant="destructive" className="ml-1 px-1.5 py-0 text-[10px] h-4 leading-none">
+          <Badge variant="destructive" className="ml-1 px-1.5 py-0 text-[10px] h-4 leading-none font-bold">
             {unreadCount > 99 ? '99+' : unreadCount}
           </Badge>
         )}
