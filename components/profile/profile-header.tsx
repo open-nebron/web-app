@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { FollowButton } from '@/components/social/FollowButton';
+import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { StoryComposer } from '@/components/stories/story-composer';
 import { StoryViewer } from '@/components/stories/story-viewer';
@@ -157,7 +158,7 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
           </div>
 
           {isOwnProfile ? (
-            <div className="sm:self-end flex items-center gap-2">
+            <div className="sm:self-end flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="default"
@@ -168,6 +169,7 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
                 <Plus className="mr-1.5 h-4 w-4" />
                 Add to story
               </Button>
+              <ProfileQrDialog profile={profile} />
               <Button asChild variant="outline" size="sm">
                 <Link href="/profile/edit">
                   <Pencil className="mr-2 h-4 w-4" />
@@ -176,7 +178,7 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
               </Button>
             </div>
           ) : (
-            <div className="sm:self-end flex items-center gap-2">
+            <div className="sm:self-end flex flex-wrap items-center gap-2">
               <FollowButton
                 userId={profile.userId}
                 initialIsFollowing={profile.isFollowedByViewer}
@@ -184,6 +186,7 @@ export function ProfileHeader({ profile, isOwnProfile = false }: ProfileHeaderPr
                 followSource="profile"
                 onFollowChange={handleFollowChange}
               />
+              <ProfileQrDialog profile={profile} />
               <Button
                 variant="outline"
                 size="sm"

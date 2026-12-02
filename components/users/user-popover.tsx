@@ -13,8 +13,9 @@ import { usePresence } from '@/hooks/use-presence';
 import { useAuthStore } from '@/lib/auth-store';
 import { chatApi } from '@/lib/chat-api';
 import { toast } from '@/components/ui/use-toast';
-import { MessageSquare, ShieldAlert, VolumeX, UserCheck } from 'lucide-react';
+import { MessageSquare, QrCode, ShieldAlert, VolumeX, UserCheck } from 'lucide-react';
 import { FollowButton } from '@/components/social/FollowButton';
+import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
 import { BlockUserMenu } from './block-user-menu';
 
 export interface UserPopoverSpaceContext {
@@ -169,6 +170,32 @@ export function UserPopover({ userId, children, spaceContext }: UserPopoverProps
                     <MessageSquare className="w-3.5 h-3.5" />
                     {isStartingChat ? 'Opening...' : 'Chat'}
                   </Button>
+                  {user && (
+                    <ProfileQrDialog
+                      profile={{
+                        userId,
+                        username: user.username,
+                        name: user.name,
+                        avatarUrl: user.avatarUrl,
+                        verified: user.verified,
+                        verificationCategory: user.verificationCategory,
+                        isPrivate: user.isPrivate,
+                      }}
+                      trigger={
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 shrink-0"
+                          title="Share profile"
+                          aria-label="Share profile"
+                          data-testid="popover-share-qr-btn"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                        </Button>
+                      }
+                    />
+                  )}
                   <Button
                     size="sm"
                     variant="ghost"
@@ -180,15 +207,43 @@ export function UserPopover({ userId, children, spaceContext }: UserPopoverProps
                   </Button>
                 </>
               ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full h-8 text-xs"
-                  asChild
-                  onClick={() => setOpen(false)}
-                >
-                  <Link href={`/${user?.username || ''}`}>View Profile</Link>
-                </Button>
+                <div className="flex items-center gap-2 w-full">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1 h-8 text-xs"
+                    asChild
+                    onClick={() => setOpen(false)}
+                  >
+                    <Link href={`/${user?.username || ''}`}>View Profile</Link>
+                  </Button>
+                  {user && (
+                    <ProfileQrDialog
+                      profile={{
+                        userId,
+                        username: user.username,
+                        name: user.name,
+                        avatarUrl: user.avatarUrl,
+                        verified: user.verified,
+                        verificationCategory: user.verificationCategory,
+                        isPrivate: user.isPrivate,
+                      }}
+                      trigger={
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-8 w-8 shrink-0"
+                          title="Share profile"
+                          aria-label="Share profile"
+                          data-testid="popover-share-qr-btn"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                        </Button>
+                      }
+                    />
+                  )}
+                </div>
               )}
             </div>
 

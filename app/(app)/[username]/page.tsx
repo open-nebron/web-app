@@ -22,6 +22,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { AppHeader } from '@/components/layout/app-header';
 import { ProfileHeader } from '@/components/profile/profile-header';
 import { FollowButton } from '@/components/social/FollowButton';
+import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
 import { PrivateAccountLock } from '@/components/social/private-account-lock';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -270,6 +271,7 @@ export default function PublicProfilePage() {
                 <MessageSquare className="h-4 w-4" />
                 {isStartingChat ? 'Opening...' : 'Send Message'}
               </Button>
+              <ProfileQrDialog profile={profile} />
             </div>
           </div>
 

@@ -21,6 +21,7 @@ import {
   BarChart3,
   AtSign,
   Layers,
+  QrCode,
 } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
 import { useAuth } from '@/hooks/use-auth';
@@ -319,6 +320,18 @@ export function AppSidebar() {
               >
                 <User className="h-4 w-4" />
                 <span>Profile</span>
+              </Link>
+
+              <Link
+                href="/scan"
+                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  pathname.startsWith('/scan')
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                }`}
+              >
+                <QrCode className="h-4 w-4" />
+                <span>Scan QR</span>
               </Link>
 
               <Link
