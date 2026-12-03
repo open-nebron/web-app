@@ -435,7 +435,7 @@ export default function GoLiveCreatePage() {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        setThumbnailUrl(canvas.toDataURL('image/jpeg', 0.8));
+        setThumbnailUrl(canvas.toDataURL('image/jpeg', 0.72));
         setCustomThumbSet(true);
       };
       img.src = String(reader.result || '');
