@@ -64,6 +64,7 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
   const router = useRouter();
   const queryClient = useQueryClient();
   const openSearch = useSearchStore((state) => state.openSearch);
+  const currentCallState = useCallStore((s) => s.state);
   const { pinnedConversationIds, togglePinConversation } = useChatStore();
   const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
   const [startGroupCallOpen, setStartGroupCallOpen] = useState(false);
@@ -276,7 +277,7 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
           )}
 
           {/* Start video call option in conversation header */}
-          {isDirect && conversation.peerUserId && (
+          {isDirect && conversation.peerUserId && currentCallState.kind === 'idle' && (
             <Button
               variant="ghost"
               size="icon"

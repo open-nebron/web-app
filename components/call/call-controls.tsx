@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   useLocalParticipant,
   useRoomContext,
@@ -27,7 +27,53 @@ export interface CallControlsProps {
   className?: string;
 }
 
-export function CallControls({ callId, mode = 'audio', className }: CallControlsProps) {
+export async function ensureCallVideoPermissions(callId: string): Promise<void> {
+  const currentState = useCallStore.getState().state;
+  if ('mode' in currentState && currentState.mode === 'video') {
+    return;
+  }
+  await voiceApi.updateCallMode(callId, 'video');
+  const latest = useCallStore.getState().state;
+  if (
+    latest.kind === 'connecting' ||
+    latest.kind === 'active' ||
+    latest.kind === 'reconnecting'
+  ) {
+    useCallStore.getState().setState({
+      ...latest,
+      mode: 'video',
+    });
+  }
+}
+
+export async function enableScreenShareSafely(localParticipant: {
+  setScreenShareEnabled: (
+    enabled: boolean,
+    options?: { audio?: boolean }
+  ) => Promise<unknown>;
+}, next: boolean): Promise<boolean> {
+  if (!next) {
+    await localParticipant.setScreenShareEnabled(false);
+    return false;
+  }
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+    throw new Error('Screen sharing is not supported in this browser.');
+  }
+  try {
+    await localParticipant.setScreenShareEnabled(true, { audio: true });
+    return true;
+  } catch (err: unknown) {
+    const errName = err instanceof Error ? err.name : '';
+    if (errName === 'NotAllowedError' || errName === 'AbortError') {
+      return false;
+    }
+    // Retry video-only if audio capture constraints were rejected
+    await localParticipant.setScreenShareEnabled(true, { audio: false });
+    return true;
+  }
+}
+
+export function CallControls({ callId, className }: CallControlsProps) {
   const {
     setMuted,
     isDeafened,
@@ -43,6 +89,8 @@ export function CallControls({ callId, mode = 'audio', className }: CallControls
   } = useLocalParticipant();
 
   const room = useRoomContext();
+  const [isTogglingVideo, setIsTogglingVideo] = useState(false);
+  const [isTogglingScreen, setIsTogglingScreen] = useState(false);
 
   const handleToggleMic = async () => {
     if (!localParticipant) return;
@@ -65,9 +113,13 @@ export function CallControls({ callId, mode = 'audio', className }: CallControls
   };
 
   const handleToggleCamera = async () => {
-    if (!localParticipant) return;
+    if (!localParticipant || isTogglingVideo) return;
     const next = !isCameraEnabled;
+    setIsTogglingVideo(true);
     try {
+      if (next) {
+        await ensureCallVideoPermissions(callId);
+      }
       await localParticipant.setCameraEnabled(next);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Could not toggle camera';
@@ -76,14 +128,20 @@ export function CallControls({ callId, mode = 'audio', className }: CallControls
         title: 'Camera error',
         description: message,
       });
+    } finally {
+      setIsTogglingVideo(false);
     }
   };
 
   const handleToggleScreenShare = async () => {
-    if (!localParticipant) return;
+    if (!localParticipant || isTogglingScreen) return;
     const next = !isScreenShareEnabled;
+    setIsTogglingScreen(true);
     try {
-      await localParticipant.setScreenShareEnabled(next);
+      if (next) {
+        await ensureCallVideoPermissions(callId);
+      }
+      await enableScreenShareSafely(localParticipant, next);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Could not toggle screen share';
       toast({
@@ -91,6 +149,8 @@ export function CallControls({ callId, mode = 'audio', className }: CallControls
         title: 'Screen share error',
         description: message,
       });
+    } finally {
+      setIsTogglingScreen(false);
     }
   };
 
@@ -109,7 +169,7 @@ export function CallControls({ callId, mode = 'audio', className }: CallControls
   };
 
   return (
-    <div className={cn('flex items-center justify-center gap-3 pt-2', className)}>
+    <div className={cn('flex items-center justify-center gap-3 pt-2 flex-wrap', className)}>
       {/* Mic toggle */}
       <Button
         type="button"
@@ -127,42 +187,40 @@ export function CallControls({ callId, mode = 'audio', className }: CallControls
         )}
       </Button>
 
-      {/* Video toggle (video mode only) */}
-      {mode === 'video' && (
-        <Button
-          type="button"
-          variant={isCameraEnabled ? 'outline' : 'secondary'}
-          size="icon"
-          className="w-12 h-12 rounded-full shadow-sm"
-          onClick={handleToggleCamera}
-          title={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-          aria-label={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-        >
-          {isCameraEnabled ? (
-            <Video className="w-5 h-5 text-foreground" />
-          ) : (
-            <VideoOff className="w-5 h-5 text-destructive" />
-          )}
-        </Button>
-      )}
+      {/* Camera toggle */}
+      <Button
+        type="button"
+        variant={isCameraEnabled ? 'default' : 'outline'}
+        size="icon"
+        className="w-12 h-12 rounded-full shadow-sm"
+        onClick={handleToggleCamera}
+        disabled={isTogglingVideo}
+        title={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
+        aria-label={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
+      >
+        {isCameraEnabled ? (
+          <Video className="w-5 h-5" />
+        ) : (
+          <VideoOff className="w-5 h-5 text-muted-foreground" />
+        )}
+      </Button>
 
-      {/* Screen share toggle (video mode only) */}
-      {mode === 'video' && (
-        <Button
-          type="button"
-          variant={isScreenShareEnabled ? 'secondary' : 'outline'}
-          size="icon"
-          className={cn(
-            'w-12 h-12 rounded-full shadow-sm transition-colors',
-            isScreenShareEnabled && 'bg-primary text-primary-foreground hover:bg-primary/90'
-          )}
-          onClick={handleToggleScreenShare}
-          title={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
-          aria-label={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
-        >
-          <ScreenShare className="w-5 h-5" />
-        </Button>
-      )}
+      {/* Screen share toggle */}
+      <Button
+        type="button"
+        variant={isScreenShareEnabled ? 'default' : 'outline'}
+        size="icon"
+        className={cn(
+          'w-12 h-12 rounded-full shadow-sm transition-colors',
+          isScreenShareEnabled && 'bg-primary text-primary-foreground hover:bg-primary/90'
+        )}
+        onClick={handleToggleScreenShare}
+        disabled={isTogglingScreen}
+        title={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
+        aria-label={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
+      >
+        <ScreenShare className="w-5 h-5" />
+      </Button>
 
       {/* Speaker toggle */}
       <Button

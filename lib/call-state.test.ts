@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useCallStore } from './call-store';
+import { voiceApi, normalizeCallRecord } from './voice-api';
+import * as apiModule from './api';
 import type { CallState } from './call-types';
 
 describe('Call State Machine (useCallStore)', () => {
@@ -287,5 +289,51 @@ describe('Call State Machine (useCallStore)', () => {
       expect(activeState.hostId).toBe('host-1');
       expect(activeState.participants).toHaveLength(3);
     }
+  });
+
+  it('normalizes flat POST /calls response from voice-service into { call } with startedAt', async () => {
+    vi.restoreAllMocks();
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({
+      id: 'call-flat-1',
+      callerId: 'caller-1',
+      calleeId: 'callee-1',
+      state: 'ringing',
+      roomName: 'call-flat-1',
+      createdAt: '2026-12-03T12:00:00.000Z',
+      mode: 'video',
+    });
+
+    const res = await voiceApi.startCall('callee-1', 'video');
+    expect(spy).toHaveBeenCalledWith('/api/voice/calls', {
+      method: 'POST',
+      body: JSON.stringify({ calleeId: 'callee-1', mode: 'video' }),
+    });
+    expect(res.call.id).toBe('call-flat-1');
+    expect(res.call.roomName).toBe('call-flat-1');
+    expect(res.call.startedAt).toBe('2026-12-03T12:00:00.000Z');
+    expect(res.call.mode).toBe('video');
+  });
+
+  it('normalizes createdAt to startedAt and calls updateCallMode endpoint', async () => {
+    vi.restoreAllMocks();
+    const normalized = normalizeCallRecord({
+      id: 'c1',
+      createdAt: '2026-12-03T12:30:00.000Z',
+    });
+    expect(normalized.startedAt).toBe('2026-12-03T12:30:00.000Z');
+
+    const spy = vi.spyOn(apiModule, 'apiFetch').mockResolvedValueOnce({
+      call: { id: 'c1', mode: 'video', createdAt: '2026-12-03T12:30:00.000Z' },
+      token: 'tok-v',
+      livekitUrl: 'ws://localhost:7880',
+      roomName: 'c1',
+    });
+    const res = await voiceApi.updateCallMode('c1', 'video');
+    expect(spy).toHaveBeenCalledWith('/api/voice/calls/c1/mode', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'video' }),
+    });
+    expect(res.call.mode).toBe('video');
+    expect(res.call.startedAt).toBe('2026-12-03T12:30:00.000Z');
   });
 });

@@ -1,22 +1,26 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import '@livekit/components-styles';
 import {
   LiveKitRoom,
   RoomAudioRenderer,
+  useConnectionState,
   useParticipants,
   useSpeakingParticipants,
   useLocalParticipant,
   useRoomContext,
+  useTracks,
   ParticipantContext,
   ConnectionQualityIndicator,
   VideoTrack,
 } from '@livekit/components-react';
-import { Track } from 'livekit-client';
+import type { TrackReference } from '@livekit/components-react';
+import { ConnectionState, Track } from 'livekit-client';
 import { useCallStore } from '@/lib/call-store';
 import { useAuthStore } from '@/lib/auth-store';
 import { voiceApi } from '@/lib/voice-api';
+import { resolveLivekitPublicUrl } from '@/lib/live-api';
 import { useUser } from '@/hooks/use-user';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -32,10 +36,15 @@ import {
   Users,
   Shield,
   Loader2,
+  Monitor,
 } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 import type { Participant } from 'livekit-client';
+import {
+  enableScreenShareSafely,
+  ensureCallVideoPermissions,
+} from './call-controls';
 
 export interface GroupCallScreenProps {
   callId: string;
@@ -49,14 +58,45 @@ export interface GroupCallScreenProps {
   mode?: 'audio' | 'video';
 }
 
+function GroupCallMediaInitializer({ mode }: { mode: 'audio' | 'video' }) {
+  const connectionState = useConnectionState();
+  const room = useRoomContext();
+  const setMuted = useCallStore((s) => s.setMuted);
+  const micInitRef = useRef(false);
+  const camInitRef = useRef(false);
+
+  useEffect(() => {
+    if (connectionState !== ConnectionState.Connected || !room) return;
+
+    if (!micInitRef.current) {
+      micInitRef.current = true;
+      room.localParticipant
+        .setMicrophoneEnabled(true)
+        .then(() => setMuted(false))
+        .catch(() => setMuted(true));
+    }
+
+    if (mode === 'video' && !camInitRef.current) {
+      camInitRef.current = true;
+      room.localParticipant.setCameraEnabled(true).catch(() => {
+        // Gracefully allow joining without camera hardware
+      });
+    }
+  }, [connectionState, room, mode, setMuted]);
+
+  return null;
+}
+
 function ParticipantCard({
   participant,
   hostId,
   isSpeaking,
+  compact = false,
 }: {
   participant: Participant;
   hostId?: string;
   isSpeaking: boolean;
+  compact?: boolean;
 }) {
   const { data: user } = useUser(participant.identity);
   const displayName = user?.name || user?.username || participant.identity.slice(0, 8);
@@ -64,26 +104,25 @@ function ParticipantCard({
   const isHost = participant.identity === hostId;
   const isLocal = participant.isLocal;
 
-  // Check camera track publication
   const videoPublication = participant.getTrackPublication(Track.Source.Camera);
-  const isCameraEnabled = videoPublication && !videoPublication.isMuted && videoPublication.isSubscribed;
-  const videoTrack = videoPublication?.videoTrack;
+  const screenPublication = participant.getTrackPublication(Track.Source.ScreenShare);
+  const isCameraEnabled = Boolean(videoPublication?.track && !videoPublication.isMuted);
+  const isScreenEnabled = Boolean(screenPublication?.track && !screenPublication.isMuted);
 
-  // Check mic track publication
   const audioPublication = participant.getTrackPublication(Track.Source.Microphone);
   const isMuted = !audioPublication || audioPublication.isMuted;
 
   return (
     <div
       className={cn(
-        'relative flex flex-col items-center justify-center rounded-2xl bg-card/60 backdrop-blur-sm border transition-all duration-300 overflow-hidden aspect-video min-h-[140px] max-h-[300px]',
+        'relative flex flex-col items-center justify-center rounded-2xl bg-card/60 backdrop-blur-sm border transition-all duration-300 overflow-hidden aspect-video',
+        compact ? 'min-h-[110px] max-h-[180px]' : 'min-h-[140px] max-h-[300px]',
         isSpeaking
           ? 'border-emerald-500 ring-2 ring-emerald-500/80 shadow-lg shadow-emerald-500/20'
           : 'border-border/60 shadow-sm'
       )}
     >
-      {/* Video stream if camera enabled */}
-      {isCameraEnabled && videoTrack ? (
+      {isCameraEnabled && videoPublication ? (
         <div className="absolute inset-0 w-full h-full">
           <ParticipantContext.Provider value={participant}>
             <VideoTrack
@@ -92,16 +131,16 @@ function ParticipantCard({
                 source: Track.Source.Camera,
                 publication: videoPublication,
               }}
-              className="w-full h-full object-cover"
+              className={cn('w-full h-full object-cover', isLocal && '-scale-x-100')}
             />
           </ParticipantContext.Provider>
         </div>
       ) : (
-        /* Avatar fallback when video is off / audio mode */
         <div className="flex flex-col items-center justify-center gap-2 z-10">
           <div className="relative">
             <Avatar className={cn(
-              'w-16 h-16 sm:w-20 sm:h-20 border-2 transition-transform',
+              compact ? 'w-12 h-12' : 'w-16 h-16 sm:w-20 sm:h-20',
+              'border-2 transition-transform',
               isSpeaking ? 'border-emerald-500 scale-105' : 'border-border/60'
             )}>
               <AvatarImage src={user?.avatarUrl || undefined} alt={displayName} />
@@ -119,7 +158,13 @@ function ParticipantCard({
         </div>
       )}
 
-      {/* Bottom overlay info bar */}
+      {isScreenEnabled && (
+        <div className="absolute top-2 left-2 z-20 inline-flex items-center gap-1 rounded-full bg-sky-500/85 px-2 py-0.5 text-[10px] font-semibold text-white">
+          <Monitor className="w-3 h-3" />
+          <span>Presenting</span>
+        </div>
+      )}
+
       <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-xs px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md text-white z-20">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="font-medium truncate max-w-[120px]">{displayName}</span>
@@ -153,11 +198,30 @@ function ParticipantCard({
   );
 }
 
+function FeaturedScreenBanner({ trackRef }: { trackRef: TrackReference }) {
+  const { data: presenter } = useUser(trackRef.participant.identity);
+  const label = trackRef.participant.isLocal
+    ? 'Your screen share'
+    : `${presenter?.name || presenter?.username || trackRef.participant.identity.slice(0, 8)}'s screen`;
+
+  return (
+    <div className="relative w-full h-full min-h-[260px] rounded-2xl overflow-hidden border border-white/15 bg-black shadow-2xl">
+      <VideoTrack
+        key={trackRef.publication?.trackSid || `${trackRef.participant.identity}-screen`}
+        trackRef={trackRef}
+        className="w-full h-full object-contain"
+      />
+      <div className="pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 px-3 py-1 text-xs font-medium text-white">
+        <Monitor className="w-3.5 h-3.5 text-sky-400" />
+        <span>{label}</span>
+      </div>
+    </div>
+  );
+}
+
 function GroupCallContent({
   callId,
-  roomName,
   hostId,
-  mode = 'audio',
   connectedAt,
 }: {
   callId: string;
@@ -178,13 +242,20 @@ function GroupCallContent({
     localParticipant,
   } = useLocalParticipant();
 
+  const screenTracks = useTracks(
+    [{ source: Track.Source.ScreenShare, withPlaceholder: false }],
+    { onlySubscribed: false }
+  ).filter((t): t is TrackReference => Boolean(t.publication?.track && !t.publication.isMuted));
+  const featuredScreen = screenTracks[0];
+
   const [durationSeconds, setDurationSeconds] = useState(0);
   const [isLeaving, setIsLeaving] = useState(false);
   const [isEndingAll, setIsEndingAll] = useState(false);
+  const [isTogglingVideo, setIsTogglingVideo] = useState(false);
+  const [isTogglingScreen, setIsTogglingScreen] = useState(false);
 
   const isHost = currentUserId && hostId && currentUserId === hostId;
 
-  // Duration timer
   useEffect(() => {
     const startTime = connectedAt ? new Date(connectedAt).getTime() : Date.now();
     const interval = setInterval(() => {
@@ -214,9 +285,13 @@ function GroupCallContent({
   };
 
   const handleToggleCamera = async () => {
-    if (!localParticipant) return;
+    if (!localParticipant || isTogglingVideo) return;
     const next = !isCameraEnabled;
+    setIsTogglingVideo(true);
     try {
+      if (next) {
+        await ensureCallVideoPermissions(callId);
+      }
       await localParticipant.setCameraEnabled(next);
     } catch (err: unknown) {
       toast({
@@ -224,20 +299,28 @@ function GroupCallContent({
         title: 'Camera error',
         description: err instanceof Error ? err.message : 'Could not toggle camera',
       });
+    } finally {
+      setIsTogglingVideo(false);
     }
   };
 
   const handleToggleScreenShare = async () => {
-    if (!localParticipant) return;
+    if (!localParticipant || isTogglingScreen) return;
     const next = !isScreenShareEnabled;
+    setIsTogglingScreen(true);
     try {
-      await localParticipant.setScreenShareEnabled(next);
+      if (next) {
+        await ensureCallVideoPermissions(callId);
+      }
+      await enableScreenShareSafely(localParticipant, next);
     } catch (err: unknown) {
       toast({
         variant: 'destructive',
         title: 'Screen share error',
         description: err instanceof Error ? err.message : 'Could not toggle screen share',
       });
+    } finally {
+      setIsTogglingScreen(false);
     }
   };
 
@@ -271,7 +354,6 @@ function GroupCallContent({
     reset();
   };
 
-  // Determine grid columns based on participant count
   const count = participants.length;
   const gridLayoutClass =
     count <= 1
@@ -308,23 +390,43 @@ function GroupCallContent({
         </div>
       </div>
 
-      {/* Participants Grid */}
-      <div className="flex-1 overflow-y-auto p-4 flex items-center justify-center bg-black/90 min-h-0">
-        <div className={cn('grid gap-4 w-full h-full auto-rows-fr', gridLayoutClass)}>
-          {participants.map((p) => (
-            <ParticipantCard
-              key={p.identity}
-              participant={p}
-              hostId={hostId}
-              isSpeaking={speakingParticipants.some((sp) => sp.identity === p.identity)}
-            />
-          ))}
-        </div>
+      {/* Main Content Area: Featured Screen Share + Participant Tiles */}
+      <div className="flex-1 overflow-y-auto p-4 bg-zinc-950 min-h-0 flex flex-col gap-4">
+        {featuredScreen ? (
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-4">
+            <div className="flex-1 min-h-[260px]">
+              <FeaturedScreenBanner trackRef={featuredScreen} />
+            </div>
+            <div className="lg:w-72 shrink-0 grid grid-cols-2 lg:grid-cols-1 gap-3 overflow-y-auto">
+              {participants.map((p) => (
+                <ParticipantCard
+                  key={p.identity}
+                  participant={p}
+                  hostId={hostId}
+                  compact
+                  isSpeaking={speakingParticipants.some((sp) => sp.identity === p.identity)}
+                />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 flex items-center justify-center">
+            <div className={cn('grid gap-4 w-full auto-rows-fr', gridLayoutClass)}>
+              {participants.map((p) => (
+                <ParticipantCard
+                  key={p.identity}
+                  participant={p}
+                  hostId={hostId}
+                  isSpeaking={speakingParticipants.some((sp) => sp.identity === p.identity)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom Controls Bar */}
       <div className="py-3 px-4 bg-card/90 backdrop-blur-md border-t flex items-center justify-center gap-3 shrink-0 z-20 flex-wrap">
-        {/* Mic toggle */}
         <Button
           type="button"
           variant={isMicrophoneEnabled ? 'outline' : 'secondary'}
@@ -341,43 +443,39 @@ function GroupCallContent({
           )}
         </Button>
 
-        {/* Video toggles if video mode */}
-        {mode === 'video' && (
-          <>
-            <Button
-              type="button"
-              variant={isCameraEnabled ? 'outline' : 'secondary'}
-              size="icon"
-              className="w-11 h-11 rounded-full shadow-sm"
-              onClick={handleToggleCamera}
-              title={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-              aria-label={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-            >
-              {isCameraEnabled ? (
-                <Video className="w-5 h-5 text-foreground" />
-              ) : (
-                <VideoOff className="w-5 h-5 text-destructive" />
-              )}
-            </Button>
+        <Button
+          type="button"
+          variant={isCameraEnabled ? 'default' : 'outline'}
+          size="icon"
+          className="w-11 h-11 rounded-full shadow-sm"
+          onClick={handleToggleCamera}
+          disabled={isTogglingVideo}
+          title={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
+          aria-label={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
+        >
+          {isCameraEnabled ? (
+            <Video className="w-5 h-5" />
+          ) : (
+            <VideoOff className="w-5 h-5 text-muted-foreground" />
+          )}
+        </Button>
 
-            <Button
-              type="button"
-              variant={isScreenShareEnabled ? 'secondary' : 'outline'}
-              size="icon"
-              className={cn(
-                'w-11 h-11 rounded-full shadow-sm transition-colors',
-                isScreenShareEnabled && 'bg-primary text-primary-foreground hover:bg-primary/90'
-              )}
-              onClick={handleToggleScreenShare}
-              title={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
-              aria-label={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
-            >
-              <ScreenShare className="w-5 h-5" />
-            </Button>
-          </>
-        )}
+        <Button
+          type="button"
+          variant={isScreenShareEnabled ? 'default' : 'outline'}
+          size="icon"
+          className={cn(
+            'w-11 h-11 rounded-full shadow-sm transition-colors',
+            isScreenShareEnabled && 'bg-primary text-primary-foreground hover:bg-primary/90'
+          )}
+          onClick={handleToggleScreenShare}
+          disabled={isTogglingScreen}
+          title={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
+          aria-label={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
+        >
+          <ScreenShare className="w-5 h-5" />
+        </Button>
 
-        {/* Speaker deafen toggle */}
         <Button
           type="button"
           variant={isDeafened ? 'secondary' : 'outline'}
@@ -394,7 +492,6 @@ function GroupCallContent({
           )}
         </Button>
 
-        {/* Leave call button (all participants) */}
         <Button
           type="button"
           variant="secondary"
@@ -408,7 +505,6 @@ function GroupCallContent({
           <span>Leave Call</span>
         </Button>
 
-        {/* Host controls: End call for everyone */}
         {isHost && (
           <Button
             type="button"
@@ -434,19 +530,22 @@ export function GroupCallScreen({
   livekitUrl,
   token,
   hostId,
+  conversationId,
   startedAt,
   connectedAt,
   mode = 'audio',
 }: GroupCallScreenProps) {
-  const { state, setState, isDeafened, reset } = useCallStore();
+  const { setState, isDeafened, reset } = useCallStore();
+  const resolvedServerUrl = resolveLivekitPublicUrl(livekitUrl);
 
   const handleConnected = () => {
-    if (state.kind === 'connecting') {
+    const current = useCallStore.getState().state;
+    if (current.kind === 'connecting' || current.kind === 'reconnecting') {
       setState({
-        ...state,
+        ...current,
         kind: 'active',
-        connectedAt: connectedAt || new Date().toISOString(),
-        mode,
+        connectedAt: current.connectedAt || connectedAt || new Date().toISOString(),
+        mode: current.mode || mode,
         isGroup: true,
       });
     }
@@ -469,9 +568,10 @@ export function GroupCallScreen({
           token: fresh.token,
           peerId: hostId || '',
           startedAt,
-          connectedAt: connectedAt || new Date().toISOString(),
-          mode,
+          connectedAt: currentState.connectedAt || connectedAt || new Date().toISOString(),
+          mode: currentState.mode || mode,
           isGroup: true,
+          conversationId,
           hostId,
         });
         return;
@@ -485,15 +585,17 @@ export function GroupCallScreen({
   return (
     <div className="fixed inset-0 z-50 flex w-screen h-screen bg-background animate-in fade-in duration-200">
       <LiveKitRoom
+        data-lk-theme="default"
         token={token}
-        serverUrl={livekitUrl}
+        serverUrl={resolvedServerUrl}
         connect={true}
-        audio={true}
-        video={mode === 'video'}
+        audio={false}
+        video={false}
         onConnected={handleConnected}
         onDisconnected={handleDisconnected}
         className="w-full h-full flex flex-col"
       >
+        <GroupCallMediaInitializer mode={mode} />
         <RoomAudioRenderer muted={isDeafened} volume={isDeafened ? 0 : 1} />
         <GroupCallContent
           callId={callId}

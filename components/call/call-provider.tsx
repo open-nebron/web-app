@@ -15,14 +15,15 @@ const CallOverlay = dynamic(
 
 export function CallProvider({ children }: { children: React.ReactNode }) {
   const callKind = useCallStore((s) => s.state.kind);
+  const currentUserId = useAuthStore((s) => s.user?.userId);
   useCallEventHandlers();
 
   // App crash / refresh recovery
   useEffect(() => {
     let isMounted = true;
+    if (!currentUserId) return;
 
     async function recoverCall() {
-      const currentUserId = useAuthStore.getState().user?.userId;
       if (!currentUserId) return;
 
       try {
@@ -41,6 +42,9 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
               callerId: active.callerId,
               roomName: active.roomName,
               startedAt: active.startedAt,
+              mode: active.mode || 'audio',
+              isGroup: Boolean(active.conversationId),
+              conversationId: active.conversationId || undefined,
             });
             ringtone.start();
             useCallStore.getState().setIncomingRingtonePlaying(true);
@@ -51,6 +55,9 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
               calleeId: active.calleeId,
               roomName: active.roomName,
               startedAt: active.startedAt,
+              mode: active.mode || 'audio',
+              isGroup: Boolean(active.conversationId),
+              conversationId: active.conversationId || undefined,
             });
           }
         } else if (active.state === 'accepted') {
@@ -86,7 +93,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [currentUserId]);
 
   return (
     <>

@@ -41,21 +41,20 @@ export function IncomingCallModal({
   const handleAccept = async () => {
     try {
       setIsAccepting(true);
-      // Pre-check / request mic permission
+      // Pre-check mic permission without hard-blocking accept when audio hardware is missing
       try {
         if (navigator?.mediaDevices?.getUserMedia) {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          // Stop track immediately as LiveKit will acquire its own stream
           stream.getTracks().forEach((t) => t.stop());
         }
       } catch (micErr) {
-        toast({
-          variant: 'destructive',
-          title: 'Microphone access required',
-          description: 'Microphone access was denied. Please allow microphone access to talk.',
-        });
-        setIsAccepting(false);
-        return;
+        const errName = micErr instanceof Error ? micErr.name : '';
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          toast({
+            title: 'Microphone permission blocked',
+            description: 'Joining in listen-only mode. Allow mic access in browser settings to speak.',
+          });
+        }
       }
 
       const res = await voiceApi.acceptCall(callId);

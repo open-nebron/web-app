@@ -1,5 +1,6 @@
 import { apiFetch } from './api';
 import type {
+  CallMode,
   CallRecord,
   StartCallResponse,
   StartGroupCallResponse,
@@ -8,29 +9,51 @@ import type {
   RefreshTokenResponse,
 } from './call-types';
 
+type RawCallRecord = Partial<CallRecord> & { createdAt?: string };
+
+export function normalizeCallRecord(raw: RawCallRecord): CallRecord {
+  return {
+    ...(raw as CallRecord),
+    startedAt: raw.startedAt || raw.createdAt || new Date().toISOString(),
+  };
+}
+
 export const voiceApi = {
-  async startCall(calleeId: string, mode: 'audio' | 'video' = 'audio'): Promise<StartCallResponse> {
-    return apiFetch<StartCallResponse>('/api/voice/calls', {
+  async startCall(calleeId: string, mode: CallMode = 'audio'): Promise<StartCallResponse> {
+    const res = await apiFetch<any>('/api/voice/calls', {
       method: 'POST',
       body: JSON.stringify({ calleeId, mode }),
     });
+    const rawCall = res?.call ? res.call : res;
+    return { call: normalizeCallRecord(rawCall) };
   },
 
   async startGroupCall(
     conversationId: string,
     firstInviteeId?: string,
-    mode: 'audio' | 'video' = 'audio'
+    mode: CallMode = 'audio'
   ): Promise<StartGroupCallResponse> {
-    return apiFetch<StartGroupCallResponse>(`/api/voice/conversations/${conversationId}/calls`, {
-      method: 'POST',
-      body: JSON.stringify({ firstInviteeId, mode }),
-    });
+    const res = await apiFetch<StartGroupCallResponse>(
+      `/api/voice/conversations/${conversationId}/calls`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ firstInviteeId, mode }),
+      }
+    );
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
   },
 
   async joinGroupCall(callId: string): Promise<JoinGroupCallResponse> {
-    return apiFetch<JoinGroupCallResponse>(`/api/voice/calls/${callId}/join`, {
+    const res = await apiFetch<JoinGroupCallResponse>(`/api/voice/calls/${callId}/join`, {
       method: 'POST',
     });
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
   },
 
   async leaveGroupCall(callId: string): Promise<{ ok: boolean; remainingCount: number }> {
@@ -43,7 +66,8 @@ export const voiceApi = {
     const res = await apiFetch<any>(`/api/voice/calls/${callId}`, {
       method: 'DELETE',
     });
-    return res?.call ? res : { call: res };
+    const rawCall = res?.call ? res.call : res;
+    return { call: normalizeCallRecord(rawCall) };
   },
 
   async getConversationCall(
@@ -55,15 +79,19 @@ export const voiceApi = {
     if (state) query.set('state', state);
     const res = await apiFetch<any>(`/api/voice/calls?${query.toString()}`);
     if (!res) return null;
-    if (res.call) return res;
-    if (res.id) return { call: res };
+    if (res.call) return { call: normalizeCallRecord(res.call) };
+    if (res.id) return { call: normalizeCallRecord(res) };
     return null;
   },
 
   async acceptCall(callId: string): Promise<AcceptCallResponse> {
-    return apiFetch<AcceptCallResponse>(`/api/voice/calls/${callId}/accept`, {
+    const res = await apiFetch<AcceptCallResponse>(`/api/voice/calls/${callId}/accept`, {
       method: 'POST',
     });
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
   },
 
   async rejectCall(callId: string, reason = 'reject'): Promise<{ call: CallRecord }> {
@@ -71,26 +99,29 @@ export const voiceApi = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     });
-    return res?.call ? res : { call: res };
+    const rawCall = res?.call ? res.call : res;
+    return { call: normalizeCallRecord(rawCall) };
   },
 
   async endCall(callId: string): Promise<{ call: CallRecord }> {
     const res = await apiFetch<any>(`/api/voice/calls/${callId}/end`, {
       method: 'POST',
     });
-    return res?.call ? res : { call: res };
+    const rawCall = res?.call ? res.call : res;
+    return { call: normalizeCallRecord(rawCall) };
   },
 
   async getCall(callId: string): Promise<{ call: CallRecord }> {
     const res = await apiFetch<any>(`/api/voice/calls/${callId}`);
-    return res?.call ? res : { call: res };
+    const rawCall = res?.call ? res.call : res;
+    return { call: normalizeCallRecord(rawCall) };
   },
 
   async getActiveCall(): Promise<{ call: CallRecord } | null> {
     const res = await apiFetch<any>('/api/voice/calls/active');
     if (!res) return null;
-    if (res.call) return res;
-    return { call: res };
+    const rawCall = res?.call ? res.call : res;
+    return rawCall?.id ? { call: normalizeCallRecord(rawCall) } : null;
   },
 
   async getCallHistory(params: {
@@ -102,8 +133,8 @@ export const voiceApi = {
     if (params.limit) query.set('limit', String(params.limit));
     const qs = query.toString();
     const url = `/api/voice/calls${qs ? `?${qs}` : ''}`;
-    const res = await apiFetch<{ calls?: CallRecord[]; data?: CallRecord[]; nextCursor?: string }>(url);
-    const list = res?.calls || res?.data || [];
+    const res = await apiFetch<{ calls?: RawCallRecord[]; data?: RawCallRecord[]; nextCursor?: string }>(url);
+    const list = (res?.calls || res?.data || []).map(normalizeCallRecord);
     return {
       data: list,
       hasMore: Boolean(res?.nextCursor),
@@ -114,5 +145,22 @@ export const voiceApi = {
     return apiFetch<RefreshTokenResponse>(`/api/voice/calls/${callId}/tokens`, {
       method: 'POST',
     });
+  },
+
+  async updateCallMode(
+    callId: string,
+    mode: CallMode
+  ): Promise<RefreshTokenResponse & { call: CallRecord }> {
+    const res = await apiFetch<RefreshTokenResponse & { call: RawCallRecord }>(
+      `/api/voice/calls/${callId}/mode`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mode }),
+      }
+    );
+    return {
+      ...res,
+      call: normalizeCallRecord(res.call),
+    };
   },
 };

@@ -14,6 +14,7 @@ import {
 import { Track, type Room } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX, Video, VideoOff, Radio } from 'lucide-react';
 import { spacesApi } from '@/lib/spaces-api';
+import { resolveLivekitPublicUrl } from '@/lib/live-api';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { spacesQueryKeys, useVoicePreferences } from '@/hooks/useSpaces';
 import { useWsEvent } from '@/hooks/use-ws';
@@ -353,7 +354,7 @@ export function SpaceVoiceHost() {
       <LiveKitRoom
         key={activeVoice.roomName}
         token={activeVoice.token}
-        serverUrl={activeVoice.livekitUrl}
+        serverUrl={resolveLivekitPublicUrl(activeVoice.livekitUrl)}
         connect={true}
         audio={false}
         video={false}

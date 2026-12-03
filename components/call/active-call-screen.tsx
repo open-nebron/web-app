@@ -1,22 +1,27 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import '@livekit/components-styles';
 import {
   LiveKitRoom,
   RoomAudioRenderer,
-  VideoConference,
+  VideoTrack,
+  useConnectionState,
   useRemoteParticipants,
   useLocalParticipant,
   useRoomContext,
+  useTracks,
   ParticipantContext,
   ConnectionQualityIndicator,
 } from '@livekit/components-react';
+import type { TrackReference } from '@livekit/components-react';
+import { ConnectionState, RoomEvent, Track } from 'livekit-client';
 import { useCallStore } from '@/lib/call-store';
 import { voiceApi } from '@/lib/voice-api';
+import { resolveLivekitPublicUrl } from '@/lib/live-api';
 import { useUser } from '@/hooks/use-user';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { AlertCircle, Wifi } from 'lucide-react';
+import { AlertCircle, Monitor, Wifi } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import { CallControls } from './call-controls';
 import { cn } from '@/lib/utils';
@@ -32,244 +37,354 @@ export interface ActiveCallScreenProps {
   mode?: 'audio' | 'video';
 }
 
-function CallActiveUI({
+function CallMediaInitializer({
+  mode,
+}: {
+  mode: 'audio' | 'video';
+}) {
+  const connectionState = useConnectionState();
+  const room = useRoomContext();
+  const setMuted = useCallStore((s) => s.setMuted);
+  const micInitializedRef = useRef(false);
+  const camInitializedRef = useRef(false);
+
+  useEffect(() => {
+    if (connectionState !== ConnectionState.Connected || !room) return;
+
+    if (!micInitializedRef.current) {
+      micInitializedRef.current = true;
+      room.localParticipant
+        .setMicrophoneEnabled(true)
+        .then(() => setMuted(false))
+        .catch(() => {
+          // Hardware missing or permission denied -> remain muted/listen-only cleanly
+          setMuted(true);
+        });
+    }
+
+    if (mode === 'video' && !camInitializedRef.current) {
+      camInitializedRef.current = true;
+      room.localParticipant.setCameraEnabled(true).catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg) {
+          toast({
+            title: 'Camera unavailable',
+            description: 'Continuing call without local camera. You can still share your screen.',
+          });
+        }
+      });
+    }
+  }, [connectionState, room, mode, setMuted]);
+
+  return null;
+}
+
+function CallRoomSync({
+  connectedAt,
+  onDurationTick,
+}: {
+  connectedAt?: string;
+  onDurationTick: (sec: number) => void;
+}) {
+  const room = useRoomContext();
+  const setPeerDisconnected = useCallStore((s) => s.setPeerDisconnected);
+
+  useEffect(() => {
+    if (!room) return;
+
+    const handleReconnecting = () => {
+      const current = useCallStore.getState().state;
+      if (current.kind === 'active') {
+        useCallStore.getState().setState({
+          ...current,
+          kind: 'reconnecting',
+        });
+      }
+    };
+
+    const handleReconnected = () => {
+      setPeerDisconnected(false);
+      const current = useCallStore.getState().state;
+      if (current.kind === 'reconnecting') {
+        useCallStore.getState().setState({
+          ...current,
+          kind: 'active',
+        });
+      }
+    };
+
+    const handleParticipantConnected = () => {
+      setPeerDisconnected(false);
+    };
+
+    room.on(RoomEvent.Reconnecting, handleReconnecting);
+    room.on(RoomEvent.Reconnected, handleReconnected);
+    room.on(RoomEvent.ParticipantConnected, handleParticipantConnected);
+
+    return () => {
+      room.off(RoomEvent.Reconnecting, handleReconnecting);
+      room.off(RoomEvent.Reconnected, handleReconnected);
+      room.off(RoomEvent.ParticipantConnected, handleParticipantConnected);
+    };
+  }, [room, setPeerDisconnected]);
+
+  useEffect(() => {
+    const startTime = connectedAt ? new Date(connectedAt).getTime() : Date.now();
+    const interval = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTime) / 1000);
+      onDurationTick(Math.max(0, elapsed));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [connectedAt, onDurationTick]);
+
+  return null;
+}
+
+function ActiveTrackTile({
+  trackRef,
+  label,
+  className,
+  objectContain = false,
+  mirror = false,
+}: {
+  trackRef: TrackReference;
+  label?: string;
+  className?: string;
+  objectContain?: boolean;
+  mirror?: boolean;
+}) {
+  return (
+    <div className={cn('relative overflow-hidden bg-zinc-950', className)}>
+      <VideoTrack
+        key={trackRef.publication?.trackSid || `${trackRef.participant.identity}-${trackRef.source}`}
+        trackRef={trackRef}
+        className={cn(
+          'w-full h-full',
+          objectContain ? 'object-contain' : 'object-cover',
+          mirror && '-scale-x-100'
+        )}
+      />
+      {label && (
+        <div className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/65 backdrop-blur-md px-2 py-0.5 text-[11px] font-medium text-white border border-white/10">
+          {label}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CallStageUI({
   callId,
   peerId,
   connectedAt,
+  mode,
 }: {
   callId: string;
   peerId: string;
-  startedAt: string;
   connectedAt?: string;
+  mode: 'audio' | 'video';
 }) {
-  const {
-    state,
-    setState,
-    peerDisconnected,
-    setPeerDisconnected,
-  } = useCallStore();
-
+  const { state, peerDisconnected } = useCallStore();
   const { data: peerUser } = useUser(peerId);
   const { localParticipant } = useLocalParticipant();
   const remoteParticipants = useRemoteParticipants();
   const peerParticipant = remoteParticipants[0];
   const activeParticipant = peerParticipant || localParticipant;
-  const room = useRoomContext();
 
   const [durationSeconds, setDurationSeconds] = useState(0);
 
-  // Sync LiveKit room reconnecting events
-  useEffect(() => {
-    if (!room) return;
-
-    const handleReconnecting = () => {
-      if (state.kind === 'active') {
-        setState({
-          ...state,
-          kind: 'reconnecting',
-        });
-      }
-    };
-
-    const handleReconnected = () => {
-      setPeerDisconnected(false);
-      if (state.kind === 'reconnecting') {
-        setState({
-          ...state,
-          kind: 'active',
-        });
-      }
-    };
-
-    room.on('reconnecting', handleReconnecting);
-    room.on('reconnected', handleReconnected);
-
-    return () => {
-      room.off('reconnecting', handleReconnecting);
-      room.off('reconnected', handleReconnected);
-    };
-  }, [room, state, setState, setPeerDisconnected]);
-
-  // Compute duration based on connectedAt timestamp
-  useEffect(() => {
-    const startTime = connectedAt ? new Date(connectedAt).getTime() : Date.now();
-
-    const interval = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - startTime) / 1000);
-      setDurationSeconds(Math.max(0, elapsed));
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [connectedAt]);
-
-  const displayName = peerUser?.name || peerUser?.username || 'Voice Call';
-  const initial = (displayName[0] || 'C').toUpperCase();
-
-  const formattedDuration = `${Math.floor(durationSeconds / 60)}:${(durationSeconds % 60)
-    .toString()
-    .padStart(2, '0')}`;
-
-  const isReconnecting = state.kind === 'reconnecting';
-
-  return (
-    <div className="w-full max-w-sm bg-card border shadow-2xl rounded-2xl p-6 text-center space-y-6 flex flex-col items-center relative">
-      {/* Top Bar: Connection status indicator */}
-      <div className="w-full flex items-center justify-between text-xs text-muted-foreground px-1">
-        <div className="flex items-center gap-1.5 font-medium">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Encrypted Voice</span>
-        </div>
-        <div className="flex items-center gap-1">
-          {activeParticipant ? (
-            <ParticipantContext.Provider value={activeParticipant}>
-              <ConnectionQualityIndicator participant={activeParticipant} />
-            </ParticipantContext.Provider>
-          ) : (
-            <Wifi className="w-3.5 h-3.5" />
-          )}
-        </div>
-      </div>
-
-      {/* Peer disconnected banner */}
-      {peerDisconnected && (
-        <div className="w-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs px-3 py-2 rounded-lg flex items-center gap-2 text-left">
-          <AlertCircle className="w-4 h-4 shrink-0 animate-bounce" />
-          <span>Peer disconnected. Waiting for reconnect...</span>
-        </div>
-      )}
-
-      {/* Reconnecting banner */}
-      {isReconnecting && (
-        <div className="w-full bg-destructive/10 border border-destructive/20 text-destructive text-xs px-3 py-2 rounded-lg flex items-center gap-2 text-left">
-          <Wifi className="w-4 h-4 shrink-0 animate-pulse" />
-          <span>Network dropped. Reconnecting audio...</span>
-        </div>
-      )}
-
-      {/* Peer Avatar */}
-      <div className="relative my-1">
-        <Avatar className="w-24 h-24 border-4 border-background shadow-lg relative">
-          <AvatarImage src={peerUser?.avatarUrl || undefined} alt={displayName} />
-          <AvatarFallback className="text-2xl font-bold bg-primary/10 text-primary">
-            {initial}
-          </AvatarFallback>
-        </Avatar>
-      </div>
-
-      {/* Peer Name & Duration */}
-      <div className="space-y-1">
-        <h3 className="text-lg font-bold tracking-tight">{displayName}</h3>
-        <p className="text-xs text-muted-foreground">
-          {peerUser?.username ? `@${peerUser.username}` : ''}
-        </p>
-        <p className="text-sm font-semibold tracking-wider text-foreground pt-1">
-          {formattedDuration}
-        </p>
-      </div>
-
-      {/* Reusable Call Controls */}
-      <CallControls callId={callId} mode="audio" />
-    </div>
+  const tracks = useTracks(
+    [
+      { source: Track.Source.Camera, withPlaceholder: false },
+      { source: Track.Source.ScreenShare, withPlaceholder: false },
+    ],
+    { onlySubscribed: false }
   );
-}
 
-function VideoCallUI({
-  callId,
-  peerId,
-  connectedAt,
-}: {
-  callId: string;
-  peerId: string;
-  connectedAt?: string;
-}) {
-  const { state, setState, peerDisconnected, setPeerDisconnected } = useCallStore();
-  const { data: peerUser } = useUser(peerId);
-  const room = useRoomContext();
-  const [durationSeconds, setDurationSeconds] = useState(0);
+  const activeTracks = tracks.filter(
+    (t): t is TrackReference =>
+      Boolean(t.publication?.track && !t.publication.isMuted)
+  );
 
-  useEffect(() => {
-    if (!room) return;
+  const screenTracks = activeTracks.filter(
+    (t) => t.source === Track.Source.ScreenShare
+  );
+  const cameraTracks = activeTracks.filter(
+    (t) => t.source === Track.Source.Camera
+  );
 
-    const handleReconnecting = () => {
-      if (state.kind === 'active') {
-        setState({
-          ...state,
-          kind: 'reconnecting',
-        });
-      }
-    };
+  const remoteScreen = screenTracks.find((t) => !t.participant.isLocal);
+  const localScreen = screenTracks.find((t) => t.participant.isLocal);
+  const primaryScreen = remoteScreen || localScreen;
 
-    const handleReconnected = () => {
-      setPeerDisconnected(false);
-      if (state.kind === 'reconnecting') {
-        setState({
-          ...state,
-          kind: 'active',
-        });
-      }
-    };
+  const remoteCamera = cameraTracks.find((t) => !t.participant.isLocal);
+  const localCamera = cameraTracks.find((t) => t.participant.isLocal);
 
-    room.on('reconnecting', handleReconnecting);
-    room.on('reconnected', handleReconnected);
-
-    return () => {
-      room.off('reconnecting', handleReconnecting);
-      room.off('reconnected', handleReconnected);
-    };
-  }, [room, state, setState, setPeerDisconnected]);
-
-  useEffect(() => {
-    const startTime = connectedAt ? new Date(connectedAt).getTime() : Date.now();
-    const interval = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - startTime) / 1000);
-      setDurationSeconds(Math.max(0, elapsed));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [connectedAt]);
-
-  const displayName = peerUser?.name || peerUser?.username || 'Video Call';
+  const hasAnyVisualMedia = screenTracks.length > 0 || cameraTracks.length > 0 || mode === 'video';
+  const isReconnecting = state.kind === 'reconnecting';
+  const displayName = peerUser?.name || peerUser?.username || (hasAnyVisualMedia ? 'Video Call' : 'Voice Call');
+  const initial = (displayName[0] || 'C').toUpperCase();
   const formattedDuration = `${Math.floor(durationSeconds / 60)}:${(durationSeconds % 60)
     .toString()
     .padStart(2, '0')}`;
 
-  const isReconnecting = state.kind === 'reconnecting';
+  if (!hasAnyVisualMedia) {
+    return (
+      <>
+        <CallRoomSync connectedAt={connectedAt} onDurationTick={setDurationSeconds} />
+        <div className="w-full max-w-sm bg-card border shadow-2xl rounded-2xl p-6 text-center space-y-6 flex flex-col items-center relative">
+          <div className="w-full flex items-center justify-between text-xs text-muted-foreground px-1">
+            <div className="flex items-center gap-1.5 font-medium">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Encrypted Voice</span>
+            </div>
+            <div className="flex items-center gap-1">
+              {activeParticipant ? (
+                <ParticipantContext.Provider value={activeParticipant}>
+                  <ConnectionQualityIndicator participant={activeParticipant} />
+                </ParticipantContext.Provider>
+              ) : (
+                <Wifi className="w-3.5 h-3.5" />
+              )}
+            </div>
+          </div>
+
+          {peerDisconnected && (
+            <div className="w-full bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs px-3 py-2 rounded-lg flex items-center gap-2 text-left">
+              <AlertCircle className="w-4 h-4 shrink-0 animate-bounce" />
+              <span>Peer disconnected. Waiting for reconnect...</span>
+            </div>
+          )}
+
+          {isReconnecting && (
+            <div className="w-full bg-destructive/10 border border-destructive/20 text-destructive text-xs px-3 py-2 rounded-lg flex items-center gap-2 text-left">
+              <Wifi className="w-4 h-4 shrink-0 animate-pulse" />
+              <span>Network dropped. Reconnecting audio...</span>
+            </div>
+          )}
+
+          <div className="relative my-1">
+            <Avatar className="w-24 h-24 border-4 border-background shadow-lg relative">
+              <AvatarImage src={peerUser?.avatarUrl || undefined} alt={displayName} />
+              <AvatarFallback className="text-2xl font-bold bg-primary/10 text-primary">
+                {initial}
+              </AvatarFallback>
+            </Avatar>
+          </div>
+
+          <div className="space-y-1">
+            <h3 className="text-lg font-bold tracking-tight">{displayName}</h3>
+            <p className="text-xs text-muted-foreground">
+              {peerUser?.username ? `@${peerUser.username}` : ''}
+            </p>
+            <p className="text-sm font-semibold tracking-wider text-foreground pt-1">
+              {formattedDuration}
+            </p>
+          </div>
+
+          <CallControls callId={callId} mode={mode} />
+        </div>
+      </>
+    );
+  }
 
   return (
-    <div className="w-full h-full flex flex-col bg-background text-foreground relative select-none">
-      {/* Top Bar */}
-      <div className="h-14 border-b px-4 flex items-center justify-between bg-card/80 backdrop-blur-md shrink-0 z-20">
-        <div className="flex items-center gap-3">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <div>
-            <h3 className="text-sm font-semibold leading-none">{displayName}</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">{formattedDuration}</p>
+    <>
+      <CallRoomSync connectedAt={connectedAt} onDurationTick={setDurationSeconds} />
+      <div className="w-full h-full flex flex-col bg-background text-foreground relative select-none">
+        {/* Top Bar */}
+        <div className="h-14 border-b px-4 flex items-center justify-between bg-card/80 backdrop-blur-md shrink-0 z-20">
+          <div className="flex items-center gap-3">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <div>
+              <h3 className="text-sm font-semibold leading-none">{displayName}</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">{formattedDuration}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {primaryScreen && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 border border-sky-500/30 px-2.5 py-0.5 text-xs font-medium text-sky-400">
+                <Monitor className="w-3.5 h-3.5" />
+                <span>{primaryScreen.participant.isLocal ? 'Sharing your screen' : `${displayName} is sharing screen`}</span>
+              </span>
+            )}
+            {peerDisconnected && (
+              <span className="text-xs text-amber-500 font-medium animate-pulse">
+                Peer reconnecting...
+              </span>
+            )}
+            {isReconnecting && (
+              <span className="text-xs text-destructive font-medium animate-pulse">
+                Reconnecting...
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {peerDisconnected && (
-            <span className="text-xs text-amber-500 font-medium animate-pulse">
-              Peer reconnecting...
-            </span>
+        {/* Main Video / Screen Share Stage */}
+        <div className="flex-1 relative overflow-hidden flex items-center justify-center min-h-0 bg-zinc-950 p-3">
+          {primaryScreen ? (
+            <ActiveTrackTile
+              trackRef={primaryScreen}
+              objectContain
+              className="w-full h-full rounded-2xl border border-white/10 shadow-2xl"
+              label={
+                primaryScreen.participant.isLocal
+                  ? 'Your screen share'
+                  : `${displayName}'s screen`
+              }
+            />
+          ) : remoteCamera ? (
+            <ActiveTrackTile
+              trackRef={remoteCamera}
+              objectContain
+              className="w-full h-full rounded-2xl border border-white/10 shadow-2xl"
+              label={displayName}
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-3 text-center text-white/90">
+              <Avatar className="w-28 h-28 border-4 border-white/15 shadow-2xl">
+                <AvatarImage src={peerUser?.avatarUrl || undefined} alt={displayName} />
+                <AvatarFallback className="text-3xl font-bold bg-zinc-800 text-white">
+                  {initial}
+                </AvatarFallback>
+              </Avatar>
+              <div className="space-y-1">
+                <p className="text-base font-semibold">{displayName}</p>
+                <p className="text-xs text-white/60">
+                  {peerParticipant ? 'Camera is turned off' : 'Waiting for peer to join...'}
+                </p>
+              </div>
+            </div>
           )}
-          {isReconnecting && (
-            <span className="text-xs text-destructive font-medium animate-pulse">
-              Reconnecting...
-            </span>
-          )}
+
+          {/* Floating PiP Tiles for secondary camera feeds */}
+          <div className="absolute bottom-4 right-4 z-20 flex items-end gap-2.5">
+            {primaryScreen && remoteCamera && (
+              <ActiveTrackTile
+                trackRef={remoteCamera}
+                label={displayName}
+                className="w-36 sm:w-48 aspect-video rounded-xl border-2 border-white/25 shadow-2xl"
+              />
+            )}
+            {localCamera && (
+              <ActiveTrackTile
+                trackRef={localCamera}
+                label="You"
+                mirror
+                className="w-32 sm:w-44 aspect-video rounded-xl border-2 border-primary/80 shadow-2xl"
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Controls */}
+        <div className="py-3 px-4 bg-card/90 backdrop-blur-md border-t flex justify-center shrink-0 z-20">
+          <CallControls callId={callId} mode={mode} />
         </div>
       </div>
-
-      {/* Main Video Conference Grid with PiP & Avatar placeholders */}
-      <div className="flex-1 relative overflow-hidden flex flex-col min-h-0 bg-black/90">
-        <VideoConference />
-      </div>
-
-      {/* Bottom Controls */}
-      <div className="py-3 px-4 bg-card/90 backdrop-blur-md border-t flex justify-center shrink-0 z-20">
-        <CallControls callId={callId} mode="video" />
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -283,21 +398,22 @@ export function ActiveCallScreen({
   connectedAt,
   mode = 'audio',
 }: ActiveCallScreenProps) {
-  const { state, setState, isDeafened, reset } = useCallStore();
+  const { setState, isDeafened, reset } = useCallStore();
+  const resolvedServerUrl = resolveLivekitPublicUrl(livekitUrl);
 
   const handleConnected = () => {
-    if (state.kind === 'connecting') {
+    const current = useCallStore.getState().state;
+    if (current.kind === 'connecting' || current.kind === 'reconnecting') {
       setState({
-        ...state,
+        ...current,
         kind: 'active',
-        connectedAt: connectedAt || new Date().toISOString(),
-        mode,
+        connectedAt: current.connectedAt || connectedAt || new Date().toISOString(),
+        mode: current.mode || mode,
       });
     }
   };
 
   const handleDisconnected = async () => {
-    // If disconnected unexpectedly, attempt token refresh
     const currentState = useCallStore.getState().state;
     if (
       currentState.kind === 'active' ||
@@ -314,8 +430,8 @@ export function ActiveCallScreen({
           token: fresh.token,
           peerId,
           startedAt,
-          connectedAt: connectedAt || new Date().toISOString(),
-          mode,
+          connectedAt: currentState.connectedAt || connectedAt || new Date().toISOString(),
+          mode: currentState.mode || mode,
         });
         return;
       } catch {
@@ -339,31 +455,25 @@ export function ActiveCallScreen({
       )}
     >
       <LiveKitRoom
+        data-lk-theme="default"
         token={token}
-        serverUrl={livekitUrl}
+        serverUrl={resolvedServerUrl}
         connect={true}
-        audio={true}
-        video={mode === 'video'}
+        audio={false}
+        video={false}
         onConnected={handleConnected}
         onDisconnected={handleDisconnected}
         onError={handleError}
-        className={mode === 'video' ? 'w-full h-full flex flex-col' : undefined}
+        className="w-full h-full flex flex-col items-center justify-center"
       >
+        <CallMediaInitializer mode={mode} />
         <RoomAudioRenderer muted={isDeafened} volume={isDeafened ? 0 : 1} />
-        {mode === 'video' ? (
-          <VideoCallUI
-            callId={callId}
-            peerId={peerId}
-            connectedAt={connectedAt}
-          />
-        ) : (
-          <CallActiveUI
-            callId={callId}
-            peerId={peerId}
-            startedAt={startedAt}
-            connectedAt={connectedAt}
-          />
-        )}
+        <CallStageUI
+          callId={callId}
+          peerId={peerId}
+          connectedAt={connectedAt}
+          mode={mode}
+        />
       </LiveKitRoom>
     </div>
   );

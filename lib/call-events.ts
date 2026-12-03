@@ -66,8 +66,10 @@ export function useCallEventHandlers() {
         callId: payload.callId,
         calleeId: payload.calleeId,
         roomName: payload.roomName || `call-${payload.callId}`,
-        startedAt: new Date().toISOString(),
+        startedAt: payload.startedAt || new Date().toISOString(),
         mode: payload.mode || 'audio',
+        isGroup: Boolean(payload.isGroup),
+        conversationId: payload.conversationId,
       });
     }
   });
@@ -79,6 +81,16 @@ export function useCallEventHandlers() {
     setIncomingRingtonePlaying(false);
 
     const currentState = useCallStore.getState().state;
+    // Group call hosts enter connecting/active immediately; do not replace their group call view.
+    if (
+      (currentState.kind === 'connecting' ||
+        currentState.kind === 'active' ||
+        currentState.kind === 'reconnecting') &&
+      currentState.callId === payload.callId
+    ) {
+      return;
+    }
+
     const peerId =
       currentState.kind === 'outgoing' ? currentState.calleeId : '';
     const startedAt =
@@ -87,8 +99,15 @@ export function useCallEventHandlers() {
         : new Date().toISOString();
     const mode =
       payload.mode || (currentState.kind === 'outgoing' ? currentState.mode : 'audio');
-    const isGroup = currentState.kind === 'outgoing' ? currentState.isGroup : false;
-    const conversationId = currentState.kind === 'outgoing' ? currentState.conversationId : undefined;
+    const isGroup =
+      typeof payload.isGroup === 'boolean'
+        ? payload.isGroup
+        : currentState.kind === 'outgoing'
+          ? currentState.isGroup
+          : false;
+    const conversationId =
+      payload.conversationId ??
+      (currentState.kind === 'outgoing' ? currentState.conversationId : undefined);
 
     setState({
       kind: 'connecting',
@@ -111,6 +130,15 @@ export function useCallEventHandlers() {
     setIncomingRingtonePlaying(false);
 
     const currentState = useCallStore.getState().state;
+    if (
+      (currentState.kind === 'connecting' ||
+        currentState.kind === 'active' ||
+        currentState.kind === 'reconnecting') &&
+      currentState.callId === payload.callId
+    ) {
+      return;
+    }
+
     const peerId =
       currentState.kind === 'incoming' ? currentState.callerId : '';
     const startedAt =
@@ -119,8 +147,15 @@ export function useCallEventHandlers() {
         : new Date().toISOString();
     const mode =
       payload.mode || (currentState.kind === 'incoming' ? currentState.mode : 'audio');
-    const isGroup = currentState.kind === 'incoming' ? currentState.isGroup : false;
-    const conversationId = currentState.kind === 'incoming' ? currentState.conversationId : undefined;
+    const isGroup =
+      typeof payload.isGroup === 'boolean'
+        ? payload.isGroup
+        : currentState.kind === 'incoming'
+          ? currentState.isGroup
+          : false;
+    const conversationId =
+      payload.conversationId ??
+      (currentState.kind === 'incoming' ? currentState.conversationId : undefined);
 
     setState({
       kind: 'connecting',
@@ -139,6 +174,11 @@ export function useCallEventHandlers() {
 
   // 5. call.rejected (caller receives)
   useWsEvent('call.rejected', (payload: any) => {
+    const currentState = useCallStore.getState().state;
+    if (currentState.kind === 'idle') return;
+    if (payload?.callId && 'callId' in currentState && currentState.callId !== payload.callId) {
+      return;
+    }
     ringtone.stop();
     setIncomingRingtonePlaying(false);
     toast({
@@ -150,6 +190,11 @@ export function useCallEventHandlers() {
 
   // 6. call.cancelled (callee receives when caller cancels before answer)
   useWsEvent('call.cancelled', (payload: any) => {
+    const currentState = useCallStore.getState().state;
+    if (currentState.kind === 'idle') return;
+    if (payload?.callId && 'callId' in currentState && currentState.callId !== payload.callId) {
+      return;
+    }
     ringtone.stop();
     setIncomingRingtonePlaying(false);
     toast({
@@ -169,7 +214,7 @@ export function useCallEventHandlers() {
     setIncomingRingtonePlaying(false);
     const currentState = useCallStore.getState().state;
     if (currentState.kind !== 'idle') {
-      if (!payload?.callId || currentState.callId === payload.callId) {
+      if (!payload?.callId || ('callId' in currentState && currentState.callId === payload.callId)) {
         toast({
           title: 'Call ended',
           description: payload?.reason ? `Reason: ${payload.reason}` : undefined,
@@ -179,15 +224,39 @@ export function useCallEventHandlers() {
     }
   });
 
-  // 8. call.missed (callee receives when call timed out with no answer)
+  // 8. call.missed (callee/caller receives when call timed out with no answer)
   useWsEvent('call.missed', (payload: any) => {
+    const currentState = useCallStore.getState().state;
+    if (currentState.kind === 'idle') return;
+    if (payload?.callId && 'callId' in currentState && currentState.callId !== payload.callId) {
+      return;
+    }
     ringtone.stop();
     setIncomingRingtonePlaying(false);
     toast({
       title: 'Missed call',
-      description: 'You missed a voice call.',
+      description: 'The call was not answered.',
     });
     reset();
+  });
+
+  // 8b. call.mode_changed (received when a participant switches audio <-> video/screen share)
+  useWsEvent('call.mode_changed', (payload: any) => {
+    if (!payload?.callId || (payload?.mode !== 'audio' && payload?.mode !== 'video')) return;
+    const currentState = useCallStore.getState().state;
+    if (
+      (currentState.kind === 'connecting' ||
+        currentState.kind === 'active' ||
+        currentState.kind === 'reconnecting' ||
+        currentState.kind === 'outgoing' ||
+        currentState.kind === 'incoming') &&
+      currentState.callId === payload.callId
+    ) {
+      setState({
+        ...currentState,
+        mode: payload.mode,
+      });
+    }
   });
 
   // 9. call.peer_disconnected (received when peer drops connection)
