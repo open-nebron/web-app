@@ -356,7 +356,7 @@ export function LiveHostDashboard({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-zinc-950 lg:static lg:z-auto lg:bg-transparent flex flex-col lg:grid lg:grid-cols-3 lg:gap-4"
+      className="fixed inset-0 z-40 h-[100dvh] bg-zinc-950 pb-[env(safe-area-inset-bottom)] lg:static lg:h-auto lg:pb-0 lg:z-auto lg:bg-transparent flex flex-col lg:grid lg:grid-cols-3 lg:gap-4"
       data-testid="host-live-dashboard"
     >
       <div className="relative flex-1 min-h-0 lg:flex-initial lg:col-span-2 flex flex-col justify-between lg:justify-start lg:space-y-4 overflow-hidden">

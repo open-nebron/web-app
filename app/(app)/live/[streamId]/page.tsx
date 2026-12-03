@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronUp,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   Share2,
   ShieldAlert,
+  Square,
   Users,
   Volume2,
   VolumeX,
@@ -23,6 +25,7 @@ import { LiveHeader } from '@/components/live/live-header';
 import { LivePlayer } from '@/components/live/live-player';
 import { LiveChat } from '@/components/live/live-chat';
 import { HeartAnimation, type HeartAnimationHandle } from '@/components/live/heart-animation';
+import { EndStreamConfirmModal } from '@/components/live/live-host-modals';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { ShareDialog } from '@/components/social/ShareDialog';
 import {
@@ -31,6 +34,7 @@ import {
   StreamFullError,
   type LiveStreamDTO,
 } from '@/lib/live-api';
+import { useAuthStore } from '@/lib/auth-store';
 import { useLiveStore } from '@/lib/live-store';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
 import { toast } from '@/components/ui/use-toast';
@@ -38,6 +42,8 @@ import { toast } from '@/components/ui/use-toast';
 export default function LiveWatchPage() {
   const params = useParams<{ streamId: string }>();
   const streamId = params?.streamId || '';
+  const queryClient = useQueryClient();
+  const currentUserId = useAuthStore((s) => s.user?.userId);
   const { subscribeLive, unsubscribeLive } = useWsClient();
 
   const [stream, setStream] = useState<LiveStreamDTO | null>(null);
@@ -55,8 +61,12 @@ export default function LiveWatchPage() {
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [endConfirmOpen, setEndConfirmOpen] = useState(false);
+  const [endingStream, setEndingStream] = useState(false);
   const [mutedAudio, setMutedAudio] = useState(false);
   const [overlayVisible, setOverlayVisible] = useState(true);
+
+  const isHostViewer = Boolean(stream && currentUserId && stream.hostId === currentUserId);
 
   const heartRef = useRef<HeartAnimationHandle>(null);
   const hideOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -184,6 +194,28 @@ export default function LiveWatchPage() {
     setShareOpen(true);
   };
 
+  const handleHostEndStream = async () => {
+    if (!streamId || endingStream) return;
+    setEndingStream(true);
+    try {
+      await liveApi.endStream(streamId, 'host_ended');
+      setStreamEnded(true);
+      setStream((prev) => (prev ? { ...prev, status: 'ended', viewerCount: 0 } : prev));
+      setEndConfirmOpen(false);
+      useLiveStore.getState().onLiveEnded(streamId);
+      queryClient.invalidateQueries({ queryKey: ['live-streams'] });
+      toast({ title: 'Stream ended', description: 'Your live broadcast has been stopped.' });
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to end stream',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    } finally {
+      setEndingStream(false);
+    }
+  };
+
   if (loading) {
     return (
       <div
@@ -274,7 +306,7 @@ export default function LiveWatchPage() {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black lg:static lg:z-auto lg:bg-transparent flex flex-col lg:h-[calc(100vh-1rem)] max-w-7xl mx-auto"
+      className="fixed inset-0 z-40 h-[100dvh] bg-black pb-[env(safe-area-inset-bottom)] lg:static lg:pb-0 lg:z-auto lg:bg-transparent flex flex-col lg:h-[calc(100vh-1rem)] max-w-7xl mx-auto"
       data-testid="live-watch-shell"
     >
       {/* Desktop Top Header */}
@@ -282,16 +314,19 @@ export default function LiveWatchPage() {
         <LiveHeader
           stream={stream}
           viewerCount={viewerCount}
+          isHost={isHostViewer}
+          onEndStream={() => setEndConfirmOpen(true)}
+          endingStream={endingStream}
           onShare={handleShare}
           onCopyLink={handleCopyLink}
           onReport={stream.hostId ? () => setReportOpen(true) : undefined}
         />
       </div>
 
-      {/* Mobile Floating Overlay Header (auto-fades on tap) */}
+      {/* Mobile Floating Overlay Header (auto-fades on tap unless host/ended) */}
       <div
         className={
-          overlayVisible || streamEnded
+          overlayVisible || isHostViewer || streamEnded
             ? 'lg:hidden absolute top-0 inset-x-0 z-30 transition-opacity duration-200 opacity-100'
             : 'lg:hidden absolute top-0 inset-x-0 z-30 transition-opacity duration-200 opacity-0 pointer-events-none'
         }
@@ -300,6 +335,9 @@ export default function LiveWatchPage() {
           stream={stream}
           viewerCount={viewerCount}
           overlayMode
+          isHost={isHostViewer}
+          onEndStream={() => setEndConfirmOpen(true)}
+          endingStream={endingStream}
           onShare={handleShare}
           onCopyLink={handleCopyLink}
           onReport={stream.hostId ? () => setReportOpen(true) : undefined}
@@ -356,7 +394,7 @@ export default function LiveWatchPage() {
                 Share
               </Button>
 
-              {stream.hostId && (
+              {stream.hostId && !isHostViewer && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -367,6 +405,25 @@ export default function LiveWatchPage() {
                 >
                   <Flag className="w-4 h-4" />
                   Report
+                </Button>
+              )}
+
+              {isHostViewer && !streamEnded && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setEndConfirmOpen(true)}
+                  disabled={endingStream}
+                  className="gap-1.5 font-semibold"
+                  data-testid="watch-end-stream-btn"
+                >
+                  {endingStream ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  )}
+                  End Stream
                 </Button>
               )}
             </div>
@@ -454,14 +511,33 @@ export default function LiveWatchPage() {
           </Button>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => setMobileChatOpen((v) => !v)}
-          className="h-10 px-3 gap-1.5"
-          data-testid="mobile-viewer-chat-toggle"
-        >
+        <div className="flex items-center gap-1.5">
+          {isHostViewer && !streamEnded && (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              onClick={() => setEndConfirmOpen(true)}
+              disabled={endingStream}
+              className="h-10 px-3 gap-1.5 font-semibold"
+              data-testid="mobile-watch-end-stream-btn"
+            >
+              {endingStream ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Square className="w-3.5 h-3.5 fill-current" />
+              )}
+              <span>End</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => setMobileChatOpen((v) => !v)}
+            className="h-10 px-3 gap-1.5"
+            data-testid="mobile-viewer-chat-toggle"
+          >
           <MessageSquare className="w-4 h-4" />
           <span>Chat</span>
           {mobileChatOpen ? (
@@ -470,7 +546,16 @@ export default function LiveWatchPage() {
             <ChevronUp className="w-3.5 h-3.5" />
           )}
         </Button>
+        </div>
       </div>
+
+      <EndStreamConfirmModal
+        open={endConfirmOpen}
+        onOpenChange={setEndConfirmOpen}
+        viewerCount={viewerCount}
+        ending={endingStream}
+        onConfirmEnd={handleHostEndStream}
+      />
 
       {stream.hostId && (
         <ReportDialog

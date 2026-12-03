@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import '@livekit/components-styles';
 import {
   Camera,
@@ -63,6 +64,7 @@ import {
   type LiveStreamSummaryStats,
 } from '@/lib/live-api';
 import { useAuthStore } from '@/lib/auth-store';
+import { useLiveStore } from '@/lib/live-store';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
 import { triggerHaptic } from '@/lib/haptics';
 import { toast } from '@/components/ui/use-toast';
@@ -114,6 +116,7 @@ function renderFallbackThumbnail(title: string, category: LiveStreamCategory): s
 
 export default function GoLiveCreatePage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const { subscribeLive, unsubscribeLive } = useWsClient();
 
@@ -159,8 +162,53 @@ export default function GoLiveCreatePage() {
   const localMediaRef = useRef<MediaStream | null>(null);
   const whipDisconnectRef = useRef<(() => void) | null>(null);
   const thumbInputRef = useRef<HTMLInputElement | null>(null);
+  const micMutedRef = useRef(micMuted);
+  const recoveryCheckedRef = useRef(false);
+
+  useEffect(() => {
+    micMutedRef.current = micMuted;
+  }, [micMuted]);
 
   const userId = user?.userId ?? '';
+
+  // Recover an already-live broadcast if the host refreshes or navigates back to /live/create
+  useEffect(() => {
+    if (!userId || createdStream || isLive || recoveryCheckedRef.current) return;
+    recoveryCheckedRef.current = true;
+    let active = true;
+    liveApi
+      .listUserStreams(userId, 5)
+      .then((list) => {
+        if (!active) return;
+        const ongoing = list.find((s) => s.status === 'live');
+        if (!ongoing) return;
+        setTitle(ongoing.title);
+        setCategory(ongoing.category);
+        setIngestType(ongoing.ingestType);
+        if (ongoing.thumbnailUrl) {
+          setThumbnailUrl(ongoing.thumbnailUrl);
+          setCustomThumbSet(true);
+        }
+        setViewerCount(ongoing.viewerCount);
+        setIngressConnected(Boolean(ongoing.ingressConnected));
+        if (ongoing.host?.username) setHostUsername(ongoing.host.username);
+        setStartedAtMs(ongoing.startedAt ? new Date(ongoing.startedAt).getTime() : Date.now());
+        setCreatedStream({
+          id: ongoing.id,
+          roomName: ongoing.roomName,
+          ingestType: ongoing.ingestType,
+        });
+        setIsLive(true);
+        toast({
+          title: 'Resumed active stream',
+          description: 'Manage your ongoing broadcast or click End to stop it.',
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userId, createdStream, isLive]);
 
   const capturePreviewThumbnail = useCallback(() => {
     if (customThumbSet) return;
@@ -251,7 +299,7 @@ export default function GoLiveCreatePage() {
               source.connect(analyser);
               const data = new Uint8Array(analyser.frequencyBinCount);
               analyserTimer = setInterval(() => {
-                if (micMuted) {
+                if (micMutedRef.current) {
                   setMicLevel(0);
                   return;
                 }
@@ -287,7 +335,7 @@ export default function GoLiveCreatePage() {
       }
       setActiveMediaStream(null);
     };
-  }, [ingestType, selectedCameraId, useLivekitFallbackRoom, micMuted, refreshDevices]);
+  }, [ingestType, selectedCameraId, useLivekitFallbackRoom, refreshDevices]);
 
   // Sync mute state to local preview tracks
   useEffect(() => {
@@ -503,9 +551,21 @@ export default function GoLiveCreatePage() {
     if (!createdStream?.id || ending) return;
     setEnding(true);
     try {
-      whipDisconnectRef.current?.();
+      try {
+        whipDisconnectRef.current?.();
+      } catch {
+        // Ensure WHIP teardown never blocks ending the stream on the backend
+      }
       whipDisconnectRef.current = null;
       await liveApi.endStream(createdStream.id, 'host_ended');
+      setUseLivekitFallbackRoom(false);
+      if (localMediaRef.current) {
+        localMediaRef.current.getTracks().forEach((t) => t.stop());
+        localMediaRef.current = null;
+      }
+      setActiveMediaStream(null);
+      useLiveStore.getState().onLiveEnded(createdStream.id);
+      queryClient.invalidateQueries({ queryKey: ['live-streams'] });
       const finalStream = await liveApi.getStream(createdStream.id).catch(() => null);
       setSummaryStats(
         finalStream?.summary ?? {

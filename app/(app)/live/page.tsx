@@ -2,14 +2,18 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { Compass, Plus, Radio, RefreshCw, Users } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Compass, Loader2, Plus, Radio, RefreshCw, Square, Users } from 'lucide-react';
 import { AppHeader } from '@/components/layout/app-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LiveStreamCard } from '@/components/live/live-stream-card';
+import { EndStreamConfirmModal } from '@/components/live/live-host-modals';
 import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
 import { liveApi, type LiveStreamCategory } from '@/lib/live-api';
+import { useAuthStore } from '@/lib/auth-store';
+import { useLiveStore } from '@/lib/live-store';
+import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 
 type FeedFilterTab = 'all' | 'following' | LiveStreamCategory;
@@ -25,8 +29,12 @@ const FILTER_TABS: Array<{ value: FeedFilterTab; label: string }> = [
 ];
 
 export default function LiveDirectoryPage() {
+  const queryClient = useQueryClient();
+  const currentUserId = useAuthStore((s) => s.user?.userId);
   const [activeTab, setActiveTab] = useState<FeedFilterTab>('all');
   const [limit, setLimit] = useState(18);
+  const [endConfirmOpen, setEndConfirmOpen] = useState(false);
+  const [endingStream, setEndingStream] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const selectedCategory: LiveStreamCategory | undefined =
@@ -42,6 +50,32 @@ export default function LiveDirectoryPage() {
       }),
     refetchInterval: 15_000,
   });
+
+  const myLiveStream = useMemo(
+    () => (currentUserId ? streams.find((s) => s.hostId === currentUserId && s.status === 'live') ?? null : null),
+    [streams, currentUserId]
+  );
+
+  const handleEndMyLive = async () => {
+    if (!myLiveStream || endingStream) return;
+    setEndingStream(true);
+    try {
+      await liveApi.endStream(myLiveStream.id, 'host_ended');
+      setEndConfirmOpen(false);
+      useLiveStore.getState().onLiveEnded(myLiveStream.id);
+      await queryClient.invalidateQueries({ queryKey: ['live-streams'] });
+      await refetch();
+      toast({ title: 'Stream ended', description: 'Your live broadcast has been stopped.' });
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to end stream',
+        description: err instanceof Error ? err.message : 'Please try again.',
+      });
+    } finally {
+      setEndingStream(false);
+    }
+  };
 
   const visibleStreams = useMemo(() => {
     const filtered =
@@ -107,6 +141,45 @@ export default function LiveDirectoryPage() {
             </Button>
           </div>
         </div>
+
+        {/* Active Broadcast Host Banner */}
+        {myLiveStream && (
+          <div
+            data-testid="my-active-live-banner"
+            className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400 flex items-center gap-1.5">
+                <Radio className="w-3.5 h-3.5 animate-pulse" />
+                You are currently live
+              </p>
+              <p className="text-sm font-semibold truncate">
+                {myLiveStream.title} · {myLiveStream.viewerCount.toLocaleString()} watching
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button asChild size="sm" variant="outline">
+                <Link href="/live/create">Manage</Link>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => setEndConfirmOpen(true)}
+                disabled={endingStream}
+                className="gap-1.5 font-semibold"
+                data-testid="directory-end-stream-btn"
+              >
+                {endingStream ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                )}
+                End Stream
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* All / Following / Categories tabs */}
         <div className="flex flex-wrap items-center gap-2" data-testid="live-filter-tabs">
@@ -205,6 +278,16 @@ export default function LiveDirectoryPage() {
           </>
         )}
       </div>
+
+      {myLiveStream && (
+        <EndStreamConfirmModal
+          open={endConfirmOpen}
+          onOpenChange={setEndConfirmOpen}
+          viewerCount={myLiveStream.viewerCount}
+          ending={endingStream}
+          onConfirmEnd={handleEndMyLive}
+        />
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Copy, Flag, MoreVertical, Radio, Share2 } from 'lucide-react';
+import { ArrowLeft, Copy, Flag, Loader2, MoreVertical, Radio, Share2, Square } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,6 +22,9 @@ interface LiveHeaderProps {
   stream: LiveStreamDTO;
   viewerCount: number;
   overlayMode?: boolean;
+  isHost?: boolean;
+  onEndStream?: () => void;
+  endingStream?: boolean;
   onShare?: () => void;
   onCopyLink?: () => void;
   onReport?: () => void;
@@ -41,6 +44,9 @@ export function LiveHeader({
   stream,
   viewerCount,
   overlayMode = false,
+  isHost = false,
+  onEndStream,
+  endingStream = false,
   onShare,
   onCopyLink,
   onReport,
@@ -134,9 +140,28 @@ export function LiveHeader({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
+        {isHost && stream.status === 'live' && onEndStream && (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={onEndStream}
+            disabled={endingStream}
+            className="h-8 px-2.5 gap-1 text-xs font-semibold"
+            data-testid="watch-header-end-stream-btn"
+          >
+            {endingStream ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Square className="w-3 h-3 fill-current" />
+            )}
+            <span>End</span>
+          </Button>
+        )}
+
         <ViewerCountBadge count={viewerCount} />
 
-        {(onShare || onCopyLink || onReport) && (
+        {(onShare || onCopyLink || onReport || (isHost && stream.status === 'live' && onEndStream)) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -166,7 +191,20 @@ export function LiveHeader({
                   Copy link
                 </DropdownMenuItem>
               )}
-              {onReport && (
+              {isHost && stream.status === 'live' && onEndStream && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={onEndStream}
+                    disabled={endingStream}
+                    className="gap-2 text-xs text-destructive focus:text-destructive"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                    End stream
+                  </DropdownMenuItem>
+                </>
+              )}
+              {onReport && !isHost && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
