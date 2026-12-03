@@ -1,0 +1,45 @@
+import { apiFetch } from '@/lib/api';
+import type {
+  KeyBundlePublishPayload,
+  KeyReplenishPayload,
+  UserKeysResponse,
+} from '@/lib/crypto/types';
+
+/**
+ * HTTP client for E2E key registration, lookup, prekey consumption, and replenishment.
+ */
+export const keysApi = {
+  async publishKeys(payload: KeyBundlePublishPayload): Promise<void> {
+    await apiFetch<void>('/api/core/keys/publish', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getUserKeys(userId: string): Promise<UserKeysResponse> {
+    return apiFetch<UserKeysResponse>(
+      `/api/core/keys/${encodeURIComponent(userId)}`
+    );
+  },
+
+  async markPreKeyConsumed(
+    userId: string,
+    deviceId: string,
+    preKeyId: number
+  ): Promise<void> {
+    await apiFetch<void>(
+      `/api/core/keys/${encodeURIComponent(userId)}/${encodeURIComponent(deviceId)}/prekey-consumed`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ preKeyId }),
+      }
+    );
+  },
+
+  async replenishPreKeys(payload: KeyReplenishPayload): Promise<void> {
+    await apiFetch<void>('/api/core/keys/replenish', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+};

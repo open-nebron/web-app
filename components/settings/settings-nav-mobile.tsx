@@ -14,6 +14,7 @@ import {
   ChevronRight,
   CalendarClock,
   Mic,
+  Lock,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -59,6 +60,12 @@ export function SettingsNavMobile() {
       label: 'Privacy',
       description: 'Message requests and safety options',
       icon: Shield,
+    },
+    {
+      href: '/settings/security',
+      label: 'Encryption',
+      description: 'Safety numbers, Signal keys, and local storage',
+      icon: Lock,
     },
     {
       href: '/settings/notifications',

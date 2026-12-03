@@ -18,6 +18,7 @@ import {
   Mic,
   UserPlus,
   Sticker,
+  Lock,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -71,6 +72,11 @@ export function SettingsSidebar() {
       href: '/settings/privacy',
       label: 'Privacy',
       icon: Shield,
+    },
+    {
+      href: '/settings/security',
+      label: 'Encryption',
+      icon: Lock,
     },
     {
       href: '/settings/follow-requests',
