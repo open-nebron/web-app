@@ -5,15 +5,27 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useWsClient } from '@/hooks/use-ws';
 import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import { useAuthStore } from '@/lib/auth-store';
+import { useCrypto } from '@/hooks/use-crypto';
+import { keysApi } from '@/lib/keys-api';
+import {
+  cacheSentEncryptedMessage,
+  encryptDmMessage,
+} from '@/lib/crypto/dm-e2e';
+import { toast } from '@/components/ui/use-toast';
 import type { ChatMessage, Conversation } from '@/lib/chat-types';
 
 export function useSendMessage(
   conversationId: string,
-  options?: { onSlowMode?: (retryAfterSeconds: number) => void }
+  options?: {
+    onSlowMode?: (retryAfterSeconds: number) => void;
+    encrypted?: boolean;
+    peerUserId?: string;
+  }
 ) {
   const queryClient = useQueryClient();
   const { sendMessage: wsSendMessage, status: wsStatus } = useWsClient();
   const user = useAuthStore((s) => s.user);
+  const { client: cryptoClient } = useCrypto();
   const onSlowMode = options?.onSlowMode;
 
   const sendMessage = useCallback(
@@ -29,6 +41,22 @@ export function useSendMessage(
       const tempId = 'temp-' + clientId;
       const nowIso = new Date().toISOString();
 
+      const convList = queryClient.getQueriesData<Conversation[]>({
+        queryKey: ['conversations'],
+      });
+      let activeConv: Conversation | undefined;
+      for (const [, list] of convList) {
+        activeConv = list?.find((c) => c.id === conversationId);
+        if (activeConv) break;
+      }
+
+      const isEncryptedConv = Boolean(
+        options?.encrypted ||
+          activeConv?.encryptionLocked ||
+          activeConv?.encryption_locked
+      );
+      const targetPeerId = options?.peerUserId || activeConv?.peerUserId;
+
       const optimisticMessage: ChatMessage = {
         id: tempId,
         conversationId,
@@ -39,6 +67,7 @@ export function useSendMessage(
         deleted: false,
         status: 'sending',
         clientId,
+        encrypted: isEncryptedConv,
         replyToId: replyToId || null,
         forwardedFrom: forwardOf
           ? {
@@ -83,6 +112,7 @@ export function useSendMessage(
               body: trimmedBody,
               senderId: user.userId,
               createdAt: nowIso,
+              encrypted: isEncryptedConv,
             },
             lastMessageAt: nowIso,
           };
@@ -90,16 +120,74 @@ export function useSendMessage(
         }
       );
 
-      // 3. Send via WebSocket (or HTTP fallback)
+      // 3. Encrypt if conversation is E2E, then send via WebSocket (or HTTP fallback)
       try {
+        let encryptionPayload:
+          | {
+              encrypted: true;
+              envelope: {
+                type: number;
+                ciphertext: string;
+                senderDeviceId: string;
+              };
+            }
+          | undefined;
+
+        if (isEncryptedConv) {
+          if (!targetPeerId) {
+            throw new Error('Cannot encrypt message without peer user ID');
+          }
+          const envelope = await encryptDmMessage({
+            client: cryptoClient,
+            keysApi,
+            peerUserId: targetPeerId,
+            plaintext: trimmedBody,
+          });
+          encryptionPayload = { encrypted: true, envelope };
+        }
+
         let confirmedMessage: ChatMessage | null = null;
 
         if (wsStatus === 'connected') {
-          const res = await wsSendMessage(conversationId, trimmedBody, clientId, replyToId, forwardOf);
+          const res = await wsSendMessage(
+            conversationId,
+            encryptionPayload ? null : trimmedBody,
+            clientId,
+            replyToId,
+            forwardOf,
+            encryptionPayload
+          );
           confirmedMessage = res?.payload?.message ?? null;
         } else {
-          const res = await chatApi.sendMessageHttp(conversationId, trimmedBody, clientId, replyToId, forwardOf);
+          const res = await chatApi.sendMessageHttp(
+            conversationId,
+            encryptionPayload ? null : trimmedBody,
+            clientId,
+            replyToId,
+            forwardOf,
+            encryptionPayload
+          );
           confirmedMessage = res?.message ?? null;
+        }
+
+        if (encryptionPayload && confirmedMessage?.id) {
+          await cacheSentEncryptedMessage({
+            client: cryptoClient,
+            messageId: confirmedMessage.id,
+            conversationId,
+            senderId: user.userId,
+            plaintext: trimmedBody,
+            sentAt: confirmedMessage.createdAt || nowIso,
+          });
+          queryClient.setQueriesData<Conversation[]>(
+            { queryKey: ['conversations'] },
+            (old) =>
+              old?.map((c) =>
+                c.id === conversationId
+                  ? { ...c, encryptionLocked: true, encryption_locked: true }
+                  : c
+              )
+          );
         }
 
         // 4. Update optimistic message to confirmed status
@@ -115,6 +203,7 @@ export function useSendMessage(
                     ...m,
                     id: confirmedMessage?.id || m.id,
                     createdAt: confirmedMessage?.createdAt || m.createdAt,
+                    encrypted: encryptionPayload ? true : m.encrypted,
                     status: 'sent' as const,
                   };
                 }
@@ -142,6 +231,16 @@ export function useSendMessage(
           });
           return;
         }
+        if (isEncryptedConv || errPayload?.code === 'encryption_required') {
+          toast({
+            variant: 'destructive',
+            title: 'Encrypted send failed',
+            description:
+              err instanceof Error
+                ? err.message
+                : 'Could not encrypt message for this locked conversation',
+          });
+        }
         console.error('[useSendMessage] Failed to send message:', err);
         // Mark optimistic message as failed
         queryClient.setQueryData<any>(messagesKey, (old: any) => {
@@ -161,7 +260,17 @@ export function useSendMessage(
         });
       }
     },
-    [conversationId, user, wsStatus, wsSendMessage, queryClient, onSlowMode]
+    [
+      conversationId,
+      user,
+      wsStatus,
+      wsSendMessage,
+      queryClient,
+      onSlowMode,
+      cryptoClient,
+      options?.encrypted,
+      options?.peerUserId,
+    ]
   );
 
   return { sendMessage };

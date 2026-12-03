@@ -6,11 +6,14 @@ import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import type { ChatMessage, Conversation, WSMessageNewPayload, WSMessageReadPayload } from '@/lib/chat-types';
 import { useWsEvent, useWsClient } from '@/hooks/use-ws';
 import { useAuthStore } from '@/lib/auth-store';
+import { useCrypto } from '@/hooks/use-crypto';
+import { cacheSentEncryptedMessage, decryptDmMessages } from '@/lib/crypto/dm-e2e';
 
 export function useMessages(conversationId: string) {
   const queryClient = useQueryClient();
-  const currentUserId = useAuthStore((s) => s.user?.userId);
+  const currentUserId = useAuthStore((s) => s.user?.userId || null);
   const accessToken = useAuthStore((s) => s.accessToken);
+  const { client: cryptoClient } = useCrypto();
   const { sendRead, status } = useWsClient();
   const isValidId = isValidConversationId(conversationId);
 
@@ -19,10 +22,19 @@ export function useMessages(conversationId: string) {
   const query = useInfiniteQuery({
     queryKey,
     queryFn: async ({ pageParam }) => {
-      return chatApi.listMessages(conversationId, {
+      const res = await chatApi.listMessages(conversationId, {
         before: pageParam as string | undefined,
         limit: 30,
       });
+      const decryptedData = await decryptDmMessages({
+        client: cryptoClient,
+        currentUserId,
+        messages: res.data || [],
+      });
+      return {
+        ...res,
+        data: decryptedData,
+      };
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => {
@@ -72,44 +84,115 @@ export function useMessages(conversationId: string) {
     }
 
     const incoming = payload.message;
-    const newMsg: ChatMessage = {
-      ...incoming,
-      status: incoming.senderId === currentUserId ? 'sent' : undefined,
+    const upsertIncomingMessage = (resolvedMsg: ChatMessage) => {
+      const newMsg: ChatMessage = {
+        ...resolvedMsg,
+        status: resolvedMsg.senderId === currentUserId ? 'sent' : undefined,
+      };
+
+      queryClient.setQueryData<any>(queryKey, (old: any) => {
+        if (!old || !old.pages || old.pages.length === 0) {
+          return {
+            pages: [{ data: [newMsg], hasMore: false }],
+            pageParams: [undefined],
+          };
+        }
+
+        // Check if message already exists (e.g. from optimistic UI)
+        const firstPage = old.pages[0];
+        const items: ChatMessage[] = firstPage.data || [];
+        const matchIndex = items.findIndex(
+          (m) => m.id === newMsg.id || (m.clientId && m.clientId === newMsg.clientId)
+        );
+
+        let updatedFirstPageItems: ChatMessage[];
+        if (matchIndex !== -1) {
+          updatedFirstPageItems = items.map((m, idx) =>
+            idx === matchIndex
+              ? {
+                  ...m,
+                  ...newMsg,
+                  // Keep optimistic plaintext for own encrypted sends
+                  body:
+                    newMsg.encrypted && newMsg.senderId === currentUserId && m.body
+                      ? m.body
+                      : newMsg.body,
+                  status: 'sent',
+                }
+              : m
+          );
+        } else {
+          // Prepend to first page (since pages are newest-first)
+          updatedFirstPageItems = [newMsg, ...items];
+        }
+
+        return {
+          ...old,
+          pages: [
+            { ...firstPage, data: updatedFirstPageItems },
+            ...old.pages.slice(1),
+          ],
+        };
+      });
     };
 
-    queryClient.setQueryData<any>(queryKey, (old: any) => {
-      if (!old || !old.pages || old.pages.length === 0) {
-        return {
-          pages: [{ data: [newMsg], hasMore: false }],
-          pageParams: [undefined],
-        };
-      }
-
-      // Check if message already exists (e.g. from optimistic UI)
-      const firstPage = old.pages[0];
-      const items: ChatMessage[] = firstPage.data || [];
-      const matchIndex = items.findIndex(
-        (m) => m.id === newMsg.id || (m.clientId && m.clientId === newMsg.clientId)
+    if (incoming.encrypted && incoming.senderId !== currentUserId) {
+      void decryptDmMessages({
+        client: cryptoClient,
+        currentUserId,
+        messages: [incoming],
+      }).then((res) => {
+        upsertIncomingMessage(res[0] || incoming);
+      });
+    } else if (incoming.encrypted && incoming.senderId === currentUserId) {
+      // Cache optimistic plaintext if matched, or decrypt local copy
+      const existingData = queryClient.getQueryData<any>(queryKey);
+      const firstItems: ChatMessage[] = existingData?.pages?.[0]?.data || [];
+      const existingMatch = firstItems.find(
+        (m) => m.id === incoming.id || (m.clientId && m.clientId === incoming.clientId)
       );
-
-      let updatedFirstPageItems: ChatMessage[];
-      if (matchIndex !== -1) {
-        updatedFirstPageItems = items.map((m, idx) =>
-          idx === matchIndex ? { ...m, ...newMsg, status: 'sent' } : m
-        );
-      } else {
-        // Prepend to first page (since pages are newest-first)
-        updatedFirstPageItems = [newMsg, ...items];
+      if (existingMatch?.body && cryptoClient) {
+        void cacheSentEncryptedMessage({
+          client: cryptoClient,
+          messageId: incoming.id,
+          conversationId,
+          senderId: incoming.senderId,
+          plaintext: existingMatch.body,
+          sentAt: incoming.createdAt,
+        });
       }
+      upsertIncomingMessage(incoming);
+    } else {
+      upsertIncomingMessage(incoming);
+    }
 
-      return {
-        ...old,
-        pages: [
-          { ...firstPage, data: updatedFirstPageItems },
-          ...old.pages.slice(1),
-        ],
-      };
-    });
+    if (incoming.encrypted) {
+      queryClient.setQueriesData<Conversation[]>(
+        { queryKey: ['conversations'] },
+        (old) =>
+          old?.map((c) =>
+            c.id === conversationId
+              ? { ...c, encryptionLocked: true, encryption_locked: true }
+              : c
+          )
+      );
+    }
+  });
+
+  // Update conversation lock flag immediately when server notifies encryption lock
+  useWsEvent('conversation.encryption_locked', (payload: { conversationId?: string }) => {
+    if (!payload?.conversationId || payload.conversationId !== conversationId) {
+      return;
+    }
+    queryClient.setQueriesData<Conversation[]>(
+      { queryKey: ['conversations'] },
+      (old) =>
+        old?.map((c) =>
+          c.id === conversationId
+            ? { ...c, encryptionLocked: true, encryption_locked: true }
+            : c
+        )
+    );
   });
 
   // Handle message.read to update delivered/read checkmarks

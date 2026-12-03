@@ -174,6 +174,11 @@ export default function SingleReportReviewPage() {
             <div className="p-4 rounded-lg border bg-muted/20 space-y-3">
               {report.target ? (
                 <div>
+                  {(report.target as { encrypted?: boolean }).encrypted && (
+                    <Badge variant="secondary" className="mb-2 text-xs">
+                      Encrypted message (metadata-only report)
+                    </Badge>
+                  )}
                   {report.target.body && (
                     <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
                       {report.target.body}

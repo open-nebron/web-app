@@ -5,6 +5,7 @@ export interface MessageSummary {
   body: string;
   senderId: string;
   createdAt: string;
+  encrypted?: boolean;
 }
 
 export interface Conversation {
@@ -25,6 +26,8 @@ export interface Conversation {
   isPending?: boolean;
   senderId?: string;
   createdAt?: string;
+  encryptionLocked?: boolean;
+  encryption_locked?: boolean;
 }
 
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
@@ -91,6 +94,13 @@ export interface SpaceThread {
   } | null;
 }
 
+export interface ChatMessageEnvelope {
+  type: number | string;
+  ciphertext: string;
+  senderDeviceId?: string;
+  iv?: string;
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -111,6 +121,9 @@ export interface ChatMessage {
   pinnedAt?: string | null;
   pinnedBy?: string | null;
   threadSummary?: ThreadSummary;
+  encrypted?: boolean;
+  envelope?: ChatMessageEnvelope | null;
+  decryptionError?: boolean;
 }
 
 export interface MentionItem {
@@ -214,32 +227,11 @@ export interface WSMessageSentPayload {
   conversationId: string;
   clientId?: string;
   delivered: boolean;
-  message?: {
-    id: string;
-    conversationId: string;
-    senderId: string;
-    body: string;
-    createdAt: string;
-    editedAt: string | null;
-    deleted: boolean;
-  };
+  message?: ChatMessage;
 }
 
 export interface WSMessageNewPayload {
-  message: {
-    id: string;
-    conversationId: string;
-    senderId: string;
-    body: string;
-    createdAt: string;
-    editedAt: string | null;
-    deleted: boolean;
-    kind?: string | null;
-    mentions?: string[];
-    forwardedFrom?: ForwardedFromInfo | null;
-    replyToId?: string | null;
-    replyTo?: MessagePreview | null;
-  };
+  message: ChatMessage;
   senderId: string;
 }
 

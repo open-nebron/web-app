@@ -46,6 +46,8 @@ import {
   Flag,
   UserCheck,
   Loader2,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -53,6 +55,9 @@ import { voiceApi } from '@/lib/voice-api';
 import { useCallStore } from '@/lib/call-store';
 import { useChatStore } from '@/lib/chat-store';
 import { useSearchStore } from '@/lib/search-store';
+import { useCrypto } from '@/hooks/use-crypto';
+import type { SafetyNumberResult } from '@/lib/crypto/types';
+import { Badge } from '@/components/ui/badge';
 import { toast } from '@/components/ui/use-toast';
 
 interface ConversationHeaderProps {
@@ -70,7 +75,15 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
   const [startGroupCallOpen, setStartGroupCallOpen] = useState(false);
   const [showBlockDialog, setShowBlockDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
+  const [showSafetyDialog, setShowSafetyDialog] = useState(false);
+  const [safetyLoading, setSafetyLoading] = useState(false);
+  const [safetyResult, setSafetyResult] = useState<SafetyNumberResult | null>(null);
+  const [safetyError, setSafetyError] = useState<string | null>(null);
+  const { getSafetyNumber } = useCrypto();
   const isDirect = conversation.kind === 'direct';
+  const isEncryptionLocked = Boolean(
+    isDirect && (conversation.encryptionLocked || conversation.encryption_locked)
+  );
   const isPinned = pinnedConversationIds.includes(conversation.id);
 
   const { data: peerUser } = useUser(isDirect ? conversation.peerUserId : undefined);
@@ -207,13 +220,25 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
                     {title}
                     <VerifiedBadge verified={peerUser?.verified} category={peerUser?.verificationCategory} size="sm" />
                   </h3>
-                  <p className="text-[11px] text-muted-foreground truncate leading-normal">
-                    {presence.status === 'online' ? (
-                      <span className="text-emerald-500 font-medium">Online</span>
-                    ) : (
-                      'Offline'
+                  <div className="flex items-center gap-2 min-w-0">
+                    <p className="text-[11px] text-muted-foreground truncate leading-normal">
+                      {presence.status === 'online' ? (
+                        <span className="text-emerald-500 font-medium">Online</span>
+                      ) : (
+                        'Offline'
+                      )}
+                    </p>
+                    {isEncryptionLocked && (
+                      <Badge
+                        variant="secondary"
+                        className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                        data-testid="header-e2e-badge"
+                      >
+                        <Lock className="w-2.5 h-2.5 mr-1" />
+                        End-to-end encrypted
+                      </Badge>
                     )}
-                  </p>
+                  </div>
                 </div>
               </div>
             </UserPopover>
@@ -351,6 +376,29 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
                 <Pin className="w-4 h-4 mr-2" />
                 {isPinned ? 'Unpin conversation' : 'Pin conversation'}
               </DropdownMenuItem>
+              {isDirect && conversation.peerUserId && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setShowSafetyDialog(true);
+                    setSafetyLoading(true);
+                    setSafetyError(null);
+                    setSafetyResult(null);
+                    void getSafetyNumber(conversation.peerUserId!)
+                      .then((res) => setSafetyResult(res))
+                      .catch((err) =>
+                        setSafetyError(
+                          err instanceof Error
+                            ? err.message
+                            : 'Safety number unavailable'
+                        )
+                      )
+                      .finally(() => setSafetyLoading(false));
+                  }}
+                >
+                  <ShieldCheck className="w-4 h-4 mr-2" />
+                  Verify safety number
+                </DropdownMenuItem>
+              )}
 
               {isDirect && conversation.peerUserId && (
                 <>
@@ -486,6 +534,50 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
           targetId={conversation.peerUserId}
           targetTitle={title}
         />
+      )}
+
+      {/* Verify safety number dialog */}
+      {isDirect && conversation.peerUserId && (
+        <Dialog open={showSafetyDialog} onOpenChange={setShowSafetyDialog}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-500" />
+                Safety Number with {title}
+              </DialogTitle>
+              <DialogDescription>
+                Compare this 60-digit Signal safety number with {title} out-of-band to verify your end-to-end encrypted session.
+              </DialogDescription>
+            </DialogHeader>
+            {safetyLoading ? (
+              <div className="flex items-center justify-center py-8 text-sm text-muted-foreground gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Computing safety number...
+              </div>
+            ) : safetyError ? (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                {safetyError}
+              </div>
+            ) : safetyResult ? (
+              <div
+                data-testid="dialog-safety-number"
+                className="grid grid-cols-4 gap-2 rounded-lg border bg-muted/30 p-3 font-mono text-sm tracking-wider text-center"
+              >
+                {safetyResult.formatted
+                  .split(' ')
+                  .filter(Boolean)
+                  .map((block, idx) => (
+                    <span key={`${block}-${idx}`}>{block}</span>
+                  ))}
+              </div>
+            ) : null}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowSafetyDialog(false)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );

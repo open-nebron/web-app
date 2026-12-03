@@ -231,16 +231,34 @@ export const chatApi = {
 
   async sendMessageHttp(
     conversationId: string,
-    body: string,
+    body: string | null,
     clientId?: string,
     replyToId?: string,
-    forwardOf?: { messageId: string; conversationId: string; senderId?: string }
+    forwardOf?: { messageId: string; conversationId: string; senderId?: string },
+    encryption?: {
+      encrypted: boolean;
+      envelope: {
+        type: number | string;
+        ciphertext: string;
+        senderDeviceId?: string;
+        iv?: string;
+      };
+    }
   ): Promise<{ message: ChatMessage }> {
+    const payload = encryption?.encrypted
+      ? {
+          encrypted: true,
+          envelope: encryption.envelope,
+          replyToId,
+          forwardOf,
+        }
+      : { body: body ?? '', clientId, replyToId, forwardOf };
+
     const raw = await apiFetch<{ message?: ChatMessage } | { data?: ChatMessage } | ChatMessage>(
       `/api/chat/conversations/${conversationId}/messages`,
       {
         method: 'POST',
-        body: JSON.stringify({ body, clientId, replyToId, forwardOf }),
+        body: JSON.stringify(payload),
       }
     );
     if (raw && typeof raw === 'object') {
@@ -268,6 +286,17 @@ export const chatApi = {
       method: 'POST',
       body: JSON.stringify({ messageId }),
     });
+  },
+
+  async enableConversationEncryption(
+    conversationId: string
+  ): Promise<{ id: string; encryptionLocked: boolean; encryption_locked: boolean }> {
+    const res = await apiFetch<{
+      data: { id: string; encryptionLocked: boolean; encryption_locked: boolean };
+    }>(`/api/chat/conversations/${conversationId}/encryption`, {
+      method: 'POST',
+    });
+    return res.data;
   },
 
   async deleteMessage(conversationId: string, messageId: string): Promise<void> {

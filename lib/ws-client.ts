@@ -508,15 +508,26 @@ export class WsClient {
 
   public sendMessage(
     conversationId: string,
-    body: string,
+    body: string | null,
     clientId?: string,
     replyToId?: string,
-    forwardOf?: { messageId: string; conversationId: string; senderId?: string }
+    forwardOf?: { messageId: string; conversationId: string; senderId?: string },
+    encryption?: {
+      encrypted: boolean;
+      envelope: {
+        type: number | string;
+        ciphertext: string;
+        senderDeviceId?: string;
+        iv?: string;
+      };
+    }
   ): Promise<any> {
     const cid = clientId || 'c-' + Math.random().toString(36).substring(2, 12);
     return this.send('message.send', {
       conversationId,
-      body,
+      ...(encryption?.encrypted
+        ? { encrypted: true, envelope: encryption.envelope }
+        : { body: body ?? '' }),
       clientId: cid,
       ...(replyToId ? { replyToId } : {}),
       ...(forwardOf ? { forwardOf } : {}),

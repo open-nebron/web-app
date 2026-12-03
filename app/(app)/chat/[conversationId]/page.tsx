@@ -19,10 +19,19 @@ import { useChatStore } from '@/lib/chat-store';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/use-toast';
-import { Loader2, Phone } from 'lucide-react';
+import { Loader2, Phone, Lock } from 'lucide-react';
 import type { ChatMessage, Conversation } from '@/lib/chat-types';
 import { voiceApi } from '@/lib/voice-api';
 import { useCallStore } from '@/lib/call-store';
+import { keysApi } from '@/lib/keys-api';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function ConversationPage() {
   const params = useParams();
@@ -82,8 +91,6 @@ export default function ConversationPage() {
     deleteMessage,
   } = useMessages(conversationId);
 
-  const { sendMessage } = useSendMessage(conversationId);
-
   useEffect(() => {
     if (conversationId && !isValidId) {
       router.replace('/chat');
@@ -139,6 +146,65 @@ export default function ConversationPage() {
   );
 
   const isDirect = activeConversation.kind === 'direct';
+  const [locallyEncrypted, setLocallyEncrypted] = React.useState(false);
+  const [enableE2EDialogOpen, setEnableE2EDialogOpen] = React.useState(false);
+  const [enablingE2E, setEnablingE2E] = React.useState(false);
+  const isEncryptionLocked = Boolean(
+    isDirect &&
+      (activeConversation.encryptionLocked ||
+        activeConversation.encryption_locked ||
+        locallyEncrypted)
+  );
+  const { sendMessage } = useSendMessage(conversationId, {
+    encrypted: isEncryptionLocked,
+    peerUserId: activeConversation.peerUserId,
+  });
+
+  React.useEffect(() => {
+    setLocallyEncrypted(false);
+  }, [conversationId]);
+
+  const handleConfirmEnableEncryption = async () => {
+    const peerId = activeConversation.peerUserId;
+    if (!peerId) return;
+    setEnablingE2E(true);
+    try {
+      const peerKeys = await keysApi.getUserKeys(peerId);
+      if (!peerKeys.devices?.length) {
+        toast({
+          variant: 'destructive',
+          title: 'Peer keys unavailable',
+          description: 'This user has not published end-to-end encryption keys yet.',
+        });
+        return;
+      }
+      await chatApi.enableConversationEncryption(conversationId);
+      setLocallyEncrypted(true);
+      queryClient.setQueriesData<Conversation[]>(
+        { queryKey: ['conversations'] },
+        (old) =>
+          old?.map((c) =>
+            c.id === conversationId
+              ? { ...c, encryptionLocked: true, encryption_locked: true }
+              : c
+          )
+      );
+      setEnableE2EDialogOpen(false);
+      toast({
+        title: 'End-to-end encryption enabled',
+        description: 'All future messages in this conversation are encrypted.',
+      });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not enable encryption',
+        description:
+          err instanceof Error ? err.message : 'Unable to enable encryption',
+      });
+    } finally {
+      setEnablingE2E(false);
+    }
+  };
   const { data: relationship } = useQuery({
     queryKey: ['relationship', activeConversation.peerUserId],
     queryFn: () => chatApi.getRelationship(activeConversation.peerUserId!),
@@ -363,6 +429,27 @@ export default function ConversationPage() {
           }}
         />
 
+        {/* End-to-end encryption opt-in banner for unlocked 1:1 DMs */}
+        {isDirect && !isEncryptionLocked && activeConversation.peerUserId && !isPendingForMe && (
+          <div
+            data-testid="e2e-available-banner"
+            className="bg-muted/50 border-b border-border/70 px-4 py-2 flex items-center justify-between gap-3 text-xs shrink-0"
+          >
+            <div className="flex items-center gap-2 text-muted-foreground min-w-0">
+              <Lock className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">End-to-end encryption available</span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 px-2.5 text-xs shrink-0"
+              onClick={() => setEnableE2EDialogOpen(true)}
+            >
+              Enable encryption
+            </Button>
+          </div>
+        )}
+
         {/* Active Group Call Recovery Banner */}
         {showCallBanner && activeGroupCall && (
           <div className="bg-emerald-500/10 border-b border-emerald-500/20 px-4 py-2.5 flex items-center justify-between text-xs text-foreground shrink-0 animate-in fade-in">
@@ -482,9 +569,40 @@ export default function ConversationPage() {
         <MessageComposer
           conversationId={conversationId}
           onSend={(text, replyToId) => sendMessage(text, replyToId)}
+          isEncrypted={isEncryptionLocked}
           disabled={isPeerBlocked || isPendingForMe}
           placeholder={isPendingForMe ? 'Accept this request to reply' : undefined}
         />
+
+        <Dialog open={enableE2EDialogOpen} onOpenChange={setEnableE2EDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-emerald-500" />
+                Enable End-to-End Encryption?
+              </DialogTitle>
+              <DialogDescription>
+                This conversation will be encrypted. Search and moderation won&apos;t work on future messages.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                onClick={() => setEnableE2EDialogOpen(false)}
+                disabled={enablingE2E}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => void handleConfirmEnableEncryption()}
+                disabled={enablingE2E}
+              >
+                {enablingE2E ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                Enable Encryption
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
