@@ -57,6 +57,7 @@ function SubscriberStage({
   landscapeMode,
   stageRef,
   onPipSupportedChange,
+  onRetryConnection,
 }: {
   hostUsername?: string;
   thumbnailUrl?: string | null;
@@ -64,6 +65,7 @@ function SubscriberStage({
   landscapeMode: boolean;
   stageRef: React.RefObject<HTMLDivElement>;
   onPipSupportedChange: (supported: boolean) => void;
+  onRetryConnection: () => void;
 }) {
   const connectionState = useConnectionState();
   const tracks = useTracks(
@@ -94,8 +96,23 @@ function SubscriberStage({
   }, [primaryTrack, mutedAudio, stageRef, onPipSupportedChange]);
 
   const isReconnecting = connectionState === ConnectionState.Reconnecting;
+  const isConnecting = connectionState === ConnectionState.Connecting;
+  const isDisconnected = connectionState === ConnectionState.Disconnected;
 
   if (!primaryTrack) {
+    let headline = `Waiting for ${hostUsername ? `@${hostUsername}` : 'broadcaster'} video feed...`;
+    let subtitle = 'Connected to room. Video will appear once broadcaster publishes media.';
+    if (isConnecting) {
+      headline = 'Connecting to video stream...';
+      subtitle = 'Establishing real-time media connection.';
+    } else if (isReconnecting) {
+      headline = 'Reconnecting to stream...';
+      subtitle = 'Restoring connection automatically.';
+    } else if (isDisconnected) {
+      headline = 'Video connection interrupted';
+      subtitle = 'Unable to maintain media connection. Tap Reconnect to try again.';
+    }
+
     return (
       <div className="relative flex flex-col items-center justify-center h-full w-full text-center p-6 text-white/85 space-y-2.5 overflow-hidden">
         {thumbnailUrl && (
@@ -106,17 +123,28 @@ function SubscriberStage({
           />
         )}
         <div className="relative z-10 flex flex-col items-center space-y-2">
-          <Radio className="w-10 h-10 text-red-500 animate-pulse" />
-          <p className="text-sm font-semibold">
-            {isReconnecting
-              ? 'Reconnecting to stream...'
-              : `Waiting for ${hostUsername ? `@${hostUsername}` : 'broadcaster'} video feed...`}
-          </p>
-          <p className="text-xs text-white/70 max-w-sm">
-            {isReconnecting
-              ? 'Restoring connection automatically.'
-              : 'Connected to room. Video will appear once broadcaster publishes media.'}
-          </p>
+          {isConnecting || isReconnecting ? (
+            <Loader2 className="w-9 h-9 text-amber-400 animate-spin" />
+          ) : (
+            <Radio className="w-10 h-10 text-red-500 animate-pulse" />
+          )}
+          <p className="text-sm font-semibold">{headline}</p>
+          <p className="text-xs text-white/70 max-w-sm">{subtitle}</p>
+          {isDisconnected && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRetryConnection();
+              }}
+              className="mt-1"
+              data-testid="live-player-reconnect-btn"
+            >
+              Reconnect
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -168,6 +196,7 @@ export function LivePlayer({
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [landscapeMode, setLandscapeMode] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
+  const [roomAttempt, setRoomAttempt] = useState(0);
 
   const handleStageTap = useCallback(() => {
     const now = Date.now();
@@ -309,6 +338,7 @@ export function LivePlayer({
       className="relative w-full h-full min-h-[320px] lg:rounded-xl overflow-hidden bg-black lg:border select-none"
     >
       <LiveKitRoom
+        key={roomAttempt}
         serverUrl={serverUrl}
         token={token}
         connect={true}
@@ -323,6 +353,7 @@ export function LivePlayer({
           landscapeMode={landscapeMode}
           stageRef={containerRef}
           onPipSupportedChange={setPipSupported}
+          onRetryConnection={() => setRoomAttempt((n) => n + 1)}
         />
       </LiveKitRoom>
 
