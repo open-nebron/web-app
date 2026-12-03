@@ -389,7 +389,7 @@ export function LiveHostDashboard({
         )}
 
         {/* Video stage */}
-        <div className="relative flex-1 min-h-[260px] lg:min-h-0 lg:flex-initial lg:aspect-video lg:rounded-xl overflow-hidden bg-zinc-950 lg:border">
+        <div className="relative flex-1 min-h-[260px] lg:min-h-0 lg:flex-initial lg:aspect-video lg:rounded-2xl overflow-hidden bg-zinc-950 lg:border lg:border-border/70 lg:shadow-xl">
           {ingestType === 'whip' ? (
             <video
               ref={videoPreviewRef}
@@ -397,7 +397,8 @@ export function LiveHostDashboard({
               muted
               playsInline
               className={cn(
-                'absolute inset-0 w-full h-full object-cover',
+                'absolute inset-0 w-full h-full',
+                screenTrack ? 'object-contain' : 'object-cover',
                 mirrored && !screenTrack && '-scale-x-100'
               )}
               data-testid="host-video-preview"
@@ -496,7 +497,7 @@ export function LiveHostDashboard({
         )}
 
         {/* Controls Bar */}
-        <div className="bg-black/85 lg:bg-card lg:border lg:rounded-xl px-3 py-3 pb-4 lg:pb-3 flex items-center justify-between gap-2 z-20 shrink-0">
+        <div className="bg-black/85 lg:bg-card/95 backdrop-blur lg:border lg:border-border/70 lg:rounded-2xl lg:shadow-sm px-3.5 py-3 pb-4 lg:pb-3 flex items-center justify-between gap-2 z-20 shrink-0">
           {ingestType === 'whip' ? (
             <div className="flex items-center gap-1.5 sm:gap-2">
               <Button
@@ -504,7 +505,7 @@ export function LiveHostDashboard({
                 variant={micMuted ? 'destructive' : 'secondary'}
                 size="sm"
                 onClick={onToggleMic}
-                className="h-10 lg:h-9 px-2.5 sm:px-3 gap-1.5"
+                className="h-10 lg:h-9 px-3 rounded-full gap-1.5"
                 data-testid="host-toggle-mic-btn"
               >
                 {micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -516,7 +517,7 @@ export function LiveHostDashboard({
                 size="sm"
                 onClick={onToggleCam}
                 disabled={Boolean(screenTrack)}
-                className="h-10 lg:h-9 px-2.5 sm:px-3 gap-1.5"
+                className="h-10 lg:h-9 px-3 rounded-full gap-1.5"
                 data-testid="host-toggle-cam-btn"
               >
                 {camMuted ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
@@ -529,7 +530,7 @@ export function LiveHostDashboard({
                   size="sm"
                   onClick={onFlipCamera}
                   disabled={Boolean(screenTrack)}
-                  className="h-10 lg:h-9 px-2.5 sm:px-3 gap-1.5"
+                  className="h-10 lg:h-9 px-3 rounded-full gap-1.5"
                   data-testid="host-flip-cam-btn"
                   aria-label="Flip camera"
                 >
@@ -542,7 +543,7 @@ export function LiveHostDashboard({
                 variant={screenTrack ? 'default' : 'secondary'}
                 size="sm"
                 onClick={handleToggleScreenShare}
-                className="h-10 lg:h-9 px-2.5 sm:px-3 gap-1.5"
+                className="h-10 lg:h-9 px-3 rounded-full gap-1.5"
                 data-testid="host-share-screen-btn"
               >
                 {screenTrack ? (
@@ -588,7 +589,7 @@ export function LiveHostDashboard({
               size="sm"
               onClick={() => setConfirmEndOpen(true)}
               disabled={ending}
-              className="h-10 lg:h-9 px-3 sm:px-4 gap-1.5 font-semibold"
+              className="h-10 lg:h-9 px-4 rounded-full gap-1.5 font-semibold"
               data-testid="end-stream-btn"
             >
               {ending ? (
@@ -614,7 +615,7 @@ export function LiveHostDashboard({
       </div>
 
       {/* Desktop Right Chat Sidebar */}
-      <div className="hidden lg:block lg:h-[540px]">
+      <div className="hidden lg:block lg:h-[min(calc(100vh-8rem),46rem)]">
         <LiveChat
           streamId={stream.id}
           hostId={userId}

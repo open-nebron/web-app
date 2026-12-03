@@ -306,11 +306,11 @@ export default function LiveWatchPage() {
 
   return (
     <div
-      className="fixed inset-0 z-40 h-[100dvh] bg-black pb-[env(safe-area-inset-bottom)] lg:static lg:pb-0 lg:z-auto lg:bg-transparent flex flex-col lg:h-[calc(100vh-1rem)] max-w-7xl mx-auto"
+      className="fixed inset-0 z-40 h-[100dvh] bg-black pb-[env(safe-area-inset-bottom)] lg:static lg:h-auto lg:pb-0 lg:z-auto lg:bg-transparent flex flex-col max-w-[1440px] w-full mx-auto lg:px-6 lg:py-4 lg:gap-3"
       data-testid="live-watch-shell"
     >
       {/* Desktop Top Header */}
-      <div className="hidden lg:block">
+      <div className="hidden lg:block shrink-0">
         <LiveHeader
           stream={stream}
           viewerCount={viewerCount}
@@ -344,9 +344,9 @@ export default function LiveWatchPage() {
         />
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:gap-4 lg:p-4 relative">
-        <div className="flex-1 min-h-0 flex flex-col lg:gap-3 relative">
-          <div className="flex-1 min-h-0 relative">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:items-start lg:gap-4 relative">
+        <div className="flex-1 min-h-0 min-w-0 flex flex-col lg:gap-3 relative">
+          <div className="flex-1 min-h-0 lg:flex-initial lg:aspect-video lg:max-h-[calc(100vh-12.5rem)] w-full relative">
             <LivePlayer
               token={token}
               livekitUrl={livekitUrl}
@@ -366,7 +366,7 @@ export default function LiveWatchPage() {
           </div>
 
           {/* Desktop Action Bar */}
-          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-2.5">
+          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-card/95 backdrop-blur px-4 py-2.5 shadow-sm">
             <div className="flex items-center gap-2">
               <HeartAnimation ref={heartRef} streamId={streamId} disabled={streamEnded} />
 
@@ -375,7 +375,7 @@ export default function LiveWatchPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setMutedAudio((v) => !v)}
-                className="gap-1.5"
+                className="gap-1.5 rounded-full"
                 data-testid="live-desktop-mute-btn"
               >
                 {mutedAudio ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -387,7 +387,7 @@ export default function LiveWatchPage() {
                 variant="outline"
                 size="sm"
                 onClick={handleShare}
-                className="gap-1.5"
+                className="gap-1.5 rounded-full"
                 data-testid="live-share-btn"
               >
                 <Share2 className="w-4 h-4" />
@@ -400,7 +400,7 @@ export default function LiveWatchPage() {
                   variant="ghost"
                   size="sm"
                   onClick={() => setReportOpen(true)}
-                  className="gap-1.5 text-muted-foreground hover:text-destructive"
+                  className="gap-1.5 rounded-full text-muted-foreground hover:text-destructive"
                   data-testid="live-report-btn"
                 >
                   <Flag className="w-4 h-4" />
@@ -415,7 +415,7 @@ export default function LiveWatchPage() {
                   size="sm"
                   onClick={() => setEndConfirmOpen(true)}
                   disabled={endingStream}
-                  className="gap-1.5 font-semibold"
+                  className="gap-1.5 rounded-full font-semibold"
                   data-testid="watch-end-stream-btn"
                 >
                   {endingStream ? (
@@ -433,7 +433,7 @@ export default function LiveWatchPage() {
               variant="outline"
               size="sm"
               onClick={() => setChatOpen((v) => !v)}
-              className="gap-1.5"
+              className="gap-1.5 rounded-full"
               data-testid="live-toggle-chat-btn"
             >
               {chatOpen ? (
@@ -457,8 +457,8 @@ export default function LiveWatchPage() {
             data-testid={mobileChatOpen ? 'mobile-viewer-chat-sheet' : 'desktop-viewer-chat-sidebar'}
             className={
               mobileChatOpen
-                ? 'fixed inset-x-0 bottom-16 z-30 h-[50vh] px-2 pb-2 lg:static lg:inset-auto lg:bottom-auto lg:z-auto lg:w-[340px] lg:h-full lg:p-0 shrink-0'
-                : 'hidden lg:block w-[340px] h-full shrink-0'
+                ? 'fixed inset-x-0 bottom-16 z-30 h-[50vh] px-2 pb-2 lg:static lg:inset-auto lg:bottom-auto lg:z-auto lg:w-[360px] lg:h-[min(calc(100vh-8rem),46rem)] lg:p-0 shrink-0'
+                : 'hidden lg:block w-[360px] h-[min(calc(100vh-8rem),46rem)] shrink-0'
             }
           >
             <LiveChat

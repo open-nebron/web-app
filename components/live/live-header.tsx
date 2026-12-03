@@ -67,10 +67,10 @@ export function LiveHeader({
     <div
       data-testid="live-watch-header"
       className={cn(
-        'flex items-center justify-between gap-2.5 px-3 py-2.5 lg:px-4 lg:py-3',
+        'flex items-center justify-between gap-3 px-3 py-2.5 lg:px-5 lg:py-3',
         overlayMode
-          ? 'bg-gradient-to-b from-black/80 via-black/45 to-transparent text-white border-b-0'
-          : 'border-b bg-card/90 backdrop-blur'
+          ? 'bg-gradient-to-b from-black/85 via-black/45 to-transparent text-white border-b-0'
+          : 'rounded-2xl border border-border/70 bg-card/95 backdrop-blur shadow-sm'
       )}
     >
       <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -92,7 +92,12 @@ export function LiveHeader({
           href={host ? `/profile/${encodeURIComponent(host.username)}` : '#'}
           className="flex items-center gap-2 min-w-0"
         >
-          <Avatar className="w-8 h-8 lg:w-9 lg:h-9 border shrink-0">
+          <Avatar
+            className={cn(
+              'w-9 h-9 lg:w-10 lg:h-10 border shrink-0',
+              stream.status === 'live' && 'ring-2 ring-red-500/80 ring-offset-2 ring-offset-background'
+            )}
+          >
             <AvatarImage src={host?.avatarUrl || undefined} alt={hostName} />
             <AvatarFallback className="text-xs font-semibold">{initial}</AvatarFallback>
           </Avatar>
@@ -120,9 +125,16 @@ export function LiveHeader({
             >
               <span className="truncate">@{host?.username || 'host'}</span>
               {host?.verified && <VerifiedBadge size="sm" />}
-              <span className="hidden sm:inline capitalize">• {stream.category}</span>
+              <span
+                className={cn(
+                  'hidden sm:inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium capitalize',
+                  overlayMode ? 'bg-white/15 text-white' : 'bg-muted text-muted-foreground'
+                )}
+              >
+                {stream.category}
+              </span>
               {stream.status === 'live' && stream.startedAt && (
-                <span className="font-mono hidden sm:inline">• {elapsed}</span>
+                <span className="font-mono hidden sm:inline tabular-nums">• {elapsed}</span>
               )}
             </div>
           </div>

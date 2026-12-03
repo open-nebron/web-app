@@ -53,6 +53,7 @@ interface LiveSystemNotice {
   id: string;
   kind: 'follow' | 'hearts';
   text: string;
+  count?: number;
 }
 
 const REACTION_CODEPOINTS = [0x1f44f, 0x1f525, 0x2764, 0x1f602, 0x1f389, 0x1f64c];
@@ -168,14 +169,29 @@ export function LiveChat({
         heartAggCountRef.current = 0;
         heartAggTimerRef.current = null;
         if (count >= 3) {
-          setSystemNotices((prev) => [
-            ...prev.slice(-19),
-            {
-              id: `hearts-${Date.now()}`,
-              kind: 'hearts',
-              text: `Viewers sent ${count} hearts`,
-            },
-          ]);
+          setSystemNotices((prev) => {
+            const last = prev[prev.length - 1];
+            if (last?.kind === 'hearts') {
+              const total = (last.count || 0) + count;
+              return [
+                ...prev.slice(-9, -1),
+                {
+                  ...last,
+                  count: total,
+                  text: `Viewers sent ${total.toLocaleString()} hearts`,
+                },
+              ];
+            }
+            return [
+              ...prev.slice(-9),
+              {
+                id: `hearts-${Date.now()}`,
+                kind: 'hearts',
+                count,
+                text: `Viewers sent ${count.toLocaleString()} hearts`,
+              },
+            ];
+          });
         }
       }, 2200);
     }
@@ -319,18 +335,22 @@ export function LiveChat({
   return (
     <div
       data-testid="live-chat-panel"
-      className={cn('flex flex-col h-full border rounded-xl bg-card overflow-hidden', className)}
+      className={cn(
+        'flex flex-col h-full border border-border/70 rounded-2xl bg-card/95 backdrop-blur shadow-sm overflow-hidden',
+        className
+      )}
     >
-      <div className="px-3.5 py-2.5 border-b flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="w-3.5 h-3.5" />
+      <div className="px-4 py-3 border-b border-border/70 flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground bg-muted/20">
+        <div className="flex items-center gap-2 text-foreground">
+          <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+          <MessageSquare className="w-3.5 h-3.5 text-muted-foreground" />
           <span>Live Chat</span>
         </div>
         <span
-          className="text-[10px] font-medium normal-case tracking-normal text-muted-foreground/80"
+          className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-muted-foreground"
           data-testid="live-chat-rate-limit"
         >
-          Rate limit: 30/min
+          30 msgs/min
         </span>
       </div>
 
@@ -365,27 +385,31 @@ export function LiveChat({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto p-3 space-y-2.5"
+          className="flex-1 overflow-y-auto px-3 py-2.5 space-y-1.5"
         >
-          {systemNotices.map((notice) => (
-            <div
-              key={notice.id}
-              className={cn(
-                'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px]',
-                notice.kind === 'hearts'
-                  ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-300'
-                  : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-300'
-              )}
-              data-testid={notice.kind === 'hearts' ? 'live-heart-notice' : 'live-follower-notice'}
-            >
-              {notice.kind === 'hearts' ? (
-                <Heart className="w-3.5 h-3.5 shrink-0 fill-current" />
-              ) : (
-                <UserPlus className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="font-medium">{notice.text}</span>
+          {systemNotices.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pb-1">
+              {systemNotices.slice(-3).map((notice) => (
+                <div
+                  key={notice.id}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium border',
+                    notice.kind === 'hearts'
+                      ? 'bg-rose-500/10 border-rose-500/20 text-rose-500 dark:text-rose-300'
+                      : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+                  )}
+                  data-testid={notice.kind === 'hearts' ? 'live-heart-notice' : 'live-follower-notice'}
+                >
+                  {notice.kind === 'hearts' ? (
+                    <Heart className="w-3 h-3 shrink-0 fill-current" />
+                  ) : (
+                    <UserPlus className="w-3 h-3 shrink-0" />
+                  )}
+                  <span>{notice.text}</span>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
 
           {loading ? (
             <div className="flex items-center justify-center h-full text-xs text-muted-foreground gap-1.5">
@@ -403,7 +427,13 @@ export function LiveChat({
                 const msgIsHost = msg.userId === hostId;
                 const isPinned = activePinned?.id === msg.id;
                 return (
-                  <div key={msg.id} className="flex items-start gap-2 text-xs group">
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      'flex items-start gap-2.5 text-xs group rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/40',
+                      isPinned && 'bg-amber-500/5 border border-amber-500/20'
+                    )}
+                  >
                     <Avatar className="w-6 h-6 shrink-0 mt-0.5">
                       <AvatarImage src={msg.avatarUrl || undefined} alt={msg.username} />
                       <AvatarFallback className="text-[10px]">
@@ -576,7 +606,7 @@ export function LiveChat({
                 ? 'Chat disabled'
                 : 'Say something nice...'
             }
-            className="h-8 text-xs"
+            className="h-9 rounded-full px-3.5 text-xs bg-background/80"
             data-testid="live-chat-input"
           />
 

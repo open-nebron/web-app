@@ -14,6 +14,8 @@ import { ConnectionState, Track } from 'livekit-client';
 import {
   Loader2,
   Maximize2,
+  Minimize2,
+  Monitor,
   PictureInPicture2,
   Radio,
   RotateCw,
@@ -81,7 +83,7 @@ function SubscriberStage({
   );
   const cameraTrackRef = tracks.find(
     (t) => t.source === Track.Source.Camera && Boolean(t.publication)
-  );
+  ) as import('@livekit/components-react').TrackReference | undefined;
   const primaryTrack = (screenTrackRef ?? cameraTrackRef) as
     | import('@livekit/components-react').TrackReference
     | undefined;
@@ -156,16 +158,39 @@ function SubscriberStage({
     );
   }
 
+  const isSharingScreen = Boolean(screenTrackRef && primaryTrack?.source === Track.Source.ScreenShare);
+
   return (
-    <div className="relative w-full h-full bg-black flex items-center justify-center">
+    <div className="relative w-full h-full bg-zinc-950 flex items-center justify-center">
       <VideoTrack
         key={primaryTrack.publication?.trackSid || primaryTrack.source}
         trackRef={primaryTrack}
         className={cn(
           'w-full h-full',
-          landscapeMode ? 'object-cover' : 'object-contain lg:object-contain'
+          landscapeMode ? 'object-cover' : 'object-contain'
         )}
       />
+
+      {isSharingScreen && (
+        <div className="pointer-events-none absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/15 px-2.5 py-1 text-[11px] font-medium text-white shadow">
+          <Monitor className="w-3.5 h-3.5 text-sky-400" />
+          <span>Screen share</span>
+        </div>
+      )}
+
+      {isSharingScreen && cameraTrackRef && (
+        <div
+          data-testid="live-player-pip-cam"
+          className="absolute bottom-14 left-3 sm:bottom-4 sm:left-4 z-20 w-24 sm:w-36 aspect-video rounded-xl overflow-hidden border border-white/25 bg-black shadow-2xl ring-1 ring-black/40"
+        >
+          <VideoTrack
+            key={`pip-${cameraTrackRef.publication?.trackSid || 'cam'}`}
+            trackRef={cameraTrackRef}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      )}
+
       {!mutedAudio && <RoomAudioRenderer />}
 
       {isReconnecting && (
@@ -202,8 +227,15 @@ export function LivePlayer({
   const lastTapMsRef = useRef(0);
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [landscapeMode, setLandscapeMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
   const [roomAttempt, setRoomAttempt] = useState(0);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
 
   const handleStageTap = useCallback(() => {
     const now = Date.now();
@@ -342,7 +374,7 @@ export function LivePlayer({
       ref={containerRef}
       onClick={handleStageTap}
       data-testid="live-player"
-      className="relative w-full h-full min-h-[320px] lg:rounded-xl overflow-hidden bg-black lg:border select-none"
+      className="group relative w-full h-full min-h-[260px] lg:rounded-2xl overflow-hidden bg-zinc-950 lg:border lg:border-border/70 lg:shadow-xl select-none"
     >
       <LiveKitRoom
         key={roomAttempt}
@@ -364,11 +396,17 @@ export function LivePlayer({
         />
       </LiveKitRoom>
 
-      {/* Subtle corner player controls overlay (PiP, Mute, Landscape/Fullscreen) */}
+      {/* Corner player controls overlay with subtle gradient scrim */}
+      <div
+        className={cn(
+          'pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/25 to-transparent transition-opacity duration-200 z-10',
+          showControls ? 'opacity-100' : 'opacity-0 lg:group-hover:opacity-100'
+        )}
+      />
       <div
         className={cn(
           'absolute bottom-3 right-3 z-20 flex items-center gap-1.5 transition-opacity duration-200',
-          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none lg:group-hover:opacity-100 lg:group-hover:pointer-events-auto'
         )}
       >
         {onToggleMuteAudio && (
@@ -380,7 +418,7 @@ export function LivePlayer({
               e.stopPropagation();
               onToggleMuteAudio();
             }}
-            className="h-8 w-8 rounded-full bg-black/65 hover:bg-black/80 text-white border border-white/15"
+            className="h-8 w-8 rounded-full bg-black/65 backdrop-blur-md hover:bg-black/85 text-white border border-white/15 shadow"
             aria-label={mutedAudio ? 'Unmute stream audio' : 'Mute stream audio'}
             data-testid="live-mute-audio-btn"
           >
@@ -394,7 +432,7 @@ export function LivePlayer({
             size="icon"
             variant="secondary"
             onClick={handlePictureInPicture}
-            className="h-8 w-8 rounded-full bg-black/65 hover:bg-black/80 text-white border border-white/15"
+            className="h-8 w-8 rounded-full bg-black/65 backdrop-blur-md hover:bg-black/85 text-white border border-white/15 shadow"
             aria-label="Picture in Picture"
             data-testid="live-pip-btn"
           >
@@ -407,11 +445,23 @@ export function LivePlayer({
           size="icon"
           variant="secondary"
           onClick={handleToggleLandscape}
-          className="h-8 w-8 rounded-full bg-black/65 hover:bg-black/80 text-white border border-white/15 lg:hidden"
+          className="h-8 w-8 rounded-full bg-black/65 backdrop-blur-md hover:bg-black/85 text-white border border-white/15 shadow lg:hidden"
           aria-label="Toggle landscape fill"
           data-testid="live-landscape-btn"
         >
-          {landscapeMode ? <Maximize2 className="w-4 h-4" /> : <RotateCw className="w-4 h-4" />}
+          {landscapeMode ? <Minimize2 className="w-4 h-4" /> : <RotateCw className="w-4 h-4" />}
+        </Button>
+
+        <Button
+          type="button"
+          size="icon"
+          variant="secondary"
+          onClick={handleToggleLandscape}
+          className="hidden lg:inline-flex h-8 w-8 rounded-full bg-black/65 backdrop-blur-md hover:bg-black/85 text-white border border-white/15 shadow"
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          data-testid="live-fullscreen-btn"
+        >
+          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </Button>
       </div>
     </div>
