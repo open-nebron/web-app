@@ -8,7 +8,15 @@ import {
   getCryptoClient,
   type CryptoRpcClient,
 } from '@/lib/crypto/rpc';
-import type { SafetyNumberResult } from '@/lib/crypto/types';
+import type {
+  PeerVerificationState,
+  SafetyNumberResult,
+} from '@/lib/crypto/types';
+import {
+  inspectPeerIdentity,
+  markPeerManuallyVerified,
+  verifyPeerSafetyByQr,
+} from '@/lib/crypto/safety-verification';
 
 export const E2E_INITIALIZED_KEY = 'e2e_initialized';
 
@@ -254,6 +262,47 @@ export function useCrypto() {
     });
   }, []);
 
+  const inspectPeerSafety = useCallback(async (peerUserId: string) => {
+    const client = getCryptoClient();
+    if (activeInitPromise) await activeInitPromise;
+    return inspectPeerIdentity({ client, keysApi, peerUserId });
+  }, []);
+
+  const setPeerVerified = useCallback(
+    async (params: {
+      peerUserId: string;
+      peerIdentityPublicKey: string;
+      verified: boolean;
+    }): Promise<PeerVerificationState> => {
+      const client = getCryptoClient();
+      if (activeInitPromise) await activeInitPromise;
+      return markPeerManuallyVerified({ client, ...params });
+    },
+    []
+  );
+
+  const verifyPeerQr = useCallback(
+    async (params: {
+      peerUserId: string;
+      peerIdentityPublicKey: string;
+      scannedText: string;
+    }) => {
+      const client = getCryptoClient();
+      if (activeInitPromise) await activeInitPromise;
+      return verifyPeerSafetyByQr({ client, ...params });
+    },
+    []
+  );
+
+  const acknowledgeIdentityChange = useCallback(
+    async (params: { peerUserId: string; peerIdentityPublicKey: string }) => {
+      const client = getCryptoClient();
+      if (activeInitPromise) await activeInitPromise;
+      return client.acknowledgeIdentityChange(params);
+    },
+    []
+  );
+
   return {
     ...cryptoState,
     client: typeof Worker !== 'undefined' ? getCryptoClient() : null,
@@ -261,5 +310,9 @@ export function useCrypto() {
     getOwnSafetyNumber,
     rotateSignedPreKeyNow,
     resetEncryption,
+    inspectPeerSafety,
+    setPeerVerified,
+    verifyPeerQr,
+    acknowledgeIdentityChange,
   };
 }

@@ -16,10 +16,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import { useWsClient } from '@/hooks/use-ws';
 import { useChatStore } from '@/lib/chat-store';
+import { useCrypto } from '@/hooks/use-crypto';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/use-toast';
-import { Loader2, Phone, Lock } from 'lucide-react';
+import { AlertTriangle, Loader2, Phone, Lock } from 'lucide-react';
 import type { ChatMessage, Conversation } from '@/lib/chat-types';
 import { voiceApi } from '@/lib/voice-api';
 import { useCallStore } from '@/lib/call-store';
@@ -49,7 +50,9 @@ export default function ConversationPage() {
   const [isActingOnRequest, setIsActingOnRequest] = React.useState(false);
   const [threadSearchOpen, setThreadSearchOpen] = React.useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = React.useState('');
+  const [encryptionDetailsOpen, setEncryptionDetailsOpen] = React.useState(false);
   const hasScrolledToMessageRef = useRef<string | null>(null);
+  const { inspectPeerSafety, acknowledgeIdentityChange } = useCrypto();
 
   // Cmd/Ctrl+F opens inline thread search inside conversation
   useEffect(() => {
@@ -216,6 +219,17 @@ export default function ConversationPage() {
     queryFn: () => chatApi.getRelationship(activeConversation.peerUserId!),
     enabled: Boolean(isDirect && activeConversation.peerUserId),
     staleTime: 60 * 1000,
+  });
+  const { data: peerSafetyState } = useQuery({
+    queryKey: ['peer-verification', activeConversation.peerUserId],
+    queryFn: () => inspectPeerSafety(activeConversation.peerUserId!),
+    enabled: Boolean(
+      isDirect &&
+        (activeConversation.encryptionLocked || activeConversation.encryption_locked) &&
+        activeConversation.peerUserId
+    ),
+    staleTime: 30 * 1000,
+    retry: false,
   });
   const isPeerBlocked = isDirect && Boolean(relationship?.blocked);
 
@@ -422,6 +436,8 @@ export default function ConversationPage() {
         <ConversationHeader
           conversation={activeConversation}
           onOpenThreadSearch={() => setThreadSearchOpen((prev) => !prev)}
+          encryptionDetailsOpen={encryptionDetailsOpen}
+          onEncryptionDetailsOpenChange={setEncryptionDetailsOpen}
         />
 
         <InThreadSearchBar
@@ -459,6 +475,54 @@ export default function ConversationPage() {
             </Button>
           </div>
         )}
+
+        {/* Identity / Security Code Change Warning Banner */}
+        {isDirect &&
+          isEncryptionLocked &&
+          peerSafetyState?.verification?.identityChanged && (
+            <div
+              data-testid="identity-change-warning-banner"
+              className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
+                <span>
+                  Security code changed. Verify before sending sensitive information.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setEncryptionDetailsOpen(true)}
+                >
+                  Verify safety number
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => {
+                    if (!activeConversation.peerUserId || !peerSafetyState?.peerIdentityPublicKey) {
+                      return;
+                    }
+                    void acknowledgeIdentityChange({
+                      peerUserId: activeConversation.peerUserId,
+                      peerIdentityPublicKey: peerSafetyState.peerIdentityPublicKey,
+                    }).then((next) => {
+                      queryClient.setQueryData(
+                        ['peer-verification', activeConversation.peerUserId],
+                        { ...peerSafetyState, verification: next }
+                      );
+                    });
+                  }}
+                >
+                  Accept risk
+                </Button>
+              </div>
+            </div>
+          )}
 
         {/* Active Group Call Recovery Banner */}
         {showCallBanner && activeGroupCall && (

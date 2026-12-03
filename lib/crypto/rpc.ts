@@ -12,6 +12,7 @@ import type {
   KeyReplenishPayload,
   OfflineOutboxItem,
   PeerDeviceKeyBundle,
+  PeerVerificationState,
   SafetyNumberResult,
   SignalCiphertextEnvelope,
 } from '@/lib/crypto/types';
@@ -217,6 +218,34 @@ export class CryptoRpcClient {
     scannedBase64: string;
   }): Promise<boolean> {
     return this.call<boolean>('verifySafetyNumber', params);
+  }
+
+  checkPeerIdentity(params: {
+    peerUserId: string;
+    peerIdentityPublicKey: string;
+  }): Promise<PeerVerificationState> {
+    return this.call<PeerVerificationState>('checkPeerIdentity', params);
+  }
+
+  getPeerVerification(params: {
+    peerUserId: string;
+  }): Promise<PeerVerificationState | null> {
+    return this.call<PeerVerificationState | null>('getPeerVerification', params);
+  }
+
+  setPeerVerified(params: {
+    peerUserId: string;
+    peerIdentityPublicKey: string;
+    verified: boolean;
+  }): Promise<PeerVerificationState> {
+    return this.call<PeerVerificationState>('setPeerVerified', params);
+  }
+
+  acknowledgeIdentityChange(params: {
+    peerUserId: string;
+    peerIdentityPublicKey: string;
+  }): Promise<PeerVerificationState> {
+    return this.call<PeerVerificationState>('acknowledgeIdentityChange', params);
   }
 
   rotateSignedPreKey(

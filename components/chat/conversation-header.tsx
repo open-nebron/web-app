@@ -29,6 +29,7 @@ import { GroupSettingsDialog } from '@/components/groups/group-settings-dialog';
 import { StartGroupCallDialog } from '@/components/call/start-group-call-dialog';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { CallButton } from '@/components/call/call-button';
+import { EncryptionDetailsDialog } from '@/components/chat/encryption-details-dialog';
 import type { Conversation } from '@/lib/chat-types';
 import {
   ArrowLeft,
@@ -56,16 +57,23 @@ import { useCallStore } from '@/lib/call-store';
 import { useChatStore } from '@/lib/chat-store';
 import { useSearchStore } from '@/lib/search-store';
 import { useCrypto } from '@/hooks/use-crypto';
-import type { SafetyNumberResult } from '@/lib/crypto/types';
+import { AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/components/ui/use-toast';
 
 interface ConversationHeaderProps {
   conversation: Conversation;
   onOpenThreadSearch?: () => void;
+  encryptionDetailsOpen?: boolean;
+  onEncryptionDetailsOpenChange?: (open: boolean) => void;
 }
 
-export function ConversationHeader({ conversation, onOpenThreadSearch }: ConversationHeaderProps) {
+export function ConversationHeader({
+  conversation,
+  onOpenThreadSearch,
+  encryptionDetailsOpen,
+  onEncryptionDetailsOpenChange,
+}: ConversationHeaderProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const openSearch = useSearchStore((state) => state.openSearch);
@@ -75,16 +83,28 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
   const [startGroupCallOpen, setStartGroupCallOpen] = useState(false);
   const [showBlockDialog, setShowBlockDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
-  const [showSafetyDialog, setShowSafetyDialog] = useState(false);
-  const [safetyLoading, setSafetyLoading] = useState(false);
-  const [safetyResult, setSafetyResult] = useState<SafetyNumberResult | null>(null);
-  const [safetyError, setSafetyError] = useState<string | null>(null);
-  const { getSafetyNumber } = useCrypto();
+  const [internalSafetyDialogOpen, setInternalSafetyDialogOpen] = useState(false);
+  const showSafetyDialog =
+    encryptionDetailsOpen !== undefined
+      ? encryptionDetailsOpen
+      : internalSafetyDialogOpen;
+  const setShowSafetyDialog =
+    onEncryptionDetailsOpenChange ?? setInternalSafetyDialogOpen;
+  const { inspectPeerSafety } = useCrypto();
   const isDirect = conversation.kind === 'direct';
   const isEncryptionLocked = Boolean(
     conversation.encryptionLocked || conversation.encryption_locked
   );
   const isPinned = pinnedConversationIds.includes(conversation.id);
+
+  const { data: peerVerificationData } = useQuery({
+    queryKey: ['peer-verification', conversation.peerUserId],
+    queryFn: () => inspectPeerSafety(conversation.peerUserId!),
+    enabled: Boolean(isDirect && isEncryptionLocked && conversation.peerUserId),
+    staleTime: 30 * 1000,
+    retry: false,
+  });
+  const peerVerification = peerVerificationData?.verification;
 
   const { data: peerUser } = useUser(isDirect ? conversation.peerUserId : undefined);
   const presence = usePresence(isDirect ? conversation.peerUserId : undefined);
@@ -229,13 +249,42 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
                       )}
                     </p>
                     {isEncryptionLocked && (
-                      <Badge
-                        variant="secondary"
-                        className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                        data-testid="header-e2e-badge"
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowSafetyDialog(true);
+                        }}
+                        className="inline-flex items-center focus:outline-none"
                       >
-                        <Lock className="w-2.5 h-2.5 mr-1" />
-                        End-to-end encrypted
+                        <Badge
+                          variant="secondary"
+                          className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer"
+                          data-testid="header-e2e-badge"
+                        >
+                          <Lock className="w-2.5 h-2.5 mr-1" />
+                          End-to-end encrypted
+                        </Badge>
+                      </button>
+                    )}
+                    {isEncryptionLocked && peerVerification?.verified && (
+                      <Badge
+                        variant="outline"
+                        className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                        data-testid="header-verified-badge"
+                      >
+                        <ShieldCheck className="w-2.5 h-2.5 mr-1" />
+                        Verified
+                      </Badge>
+                    )}
+                    {isEncryptionLocked && peerVerification?.identityChanged && (
+                      <Badge
+                        variant="outline"
+                        className="h-4 px-1.5 text-[10px] font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                        data-testid="header-key-changed-badge"
+                      >
+                        <AlertTriangle className="w-2.5 h-2.5 mr-1" />
+                        Key changed
                       </Badge>
                     )}
                   </div>
@@ -389,26 +438,9 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
                 {isPinned ? 'Unpin conversation' : 'Pin conversation'}
               </DropdownMenuItem>
               {isDirect && conversation.peerUserId && (
-                <DropdownMenuItem
-                  onClick={() => {
-                    setShowSafetyDialog(true);
-                    setSafetyLoading(true);
-                    setSafetyError(null);
-                    setSafetyResult(null);
-                    void getSafetyNumber(conversation.peerUserId!)
-                      .then((res) => setSafetyResult(res))
-                      .catch((err) =>
-                        setSafetyError(
-                          err instanceof Error
-                            ? err.message
-                            : 'Safety number unavailable'
-                        )
-                      )
-                      .finally(() => setSafetyLoading(false));
-                  }}
-                >
+                <DropdownMenuItem onClick={() => setShowSafetyDialog(true)}>
                   <ShieldCheck className="w-4 h-4 mr-2" />
-                  Verify safety number
+                  Encryption details
                 </DropdownMenuItem>
               )}
 
@@ -548,48 +580,14 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
         />
       )}
 
-      {/* Verify safety number dialog */}
+      {/* Encryption details & safety number verification dialog */}
       {isDirect && conversation.peerUserId && (
-        <Dialog open={showSafetyDialog} onOpenChange={setShowSafetyDialog}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                Safety Number with {title}
-              </DialogTitle>
-              <DialogDescription>
-                Compare this 60-digit Signal safety number with {title} out-of-band to verify your end-to-end encrypted session.
-              </DialogDescription>
-            </DialogHeader>
-            {safetyLoading ? (
-              <div className="flex items-center justify-center py-8 text-sm text-muted-foreground gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Computing safety number...
-              </div>
-            ) : safetyError ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-                {safetyError}
-              </div>
-            ) : safetyResult ? (
-              <div
-                data-testid="dialog-safety-number"
-                className="grid grid-cols-4 gap-2 rounded-lg border bg-muted/30 p-3 font-mono text-sm tracking-wider text-center"
-              >
-                {safetyResult.formatted
-                  .split(' ')
-                  .filter(Boolean)
-                  .map((block, idx) => (
-                    <span key={`${block}-${idx}`}>{block}</span>
-                  ))}
-              </div>
-            ) : null}
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowSafetyDialog(false)}>
-                Close
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <EncryptionDetailsDialog
+          open={showSafetyDialog}
+          onOpenChange={setShowSafetyDialog}
+          peerUserId={conversation.peerUserId}
+          peerTitle={title}
+        />
       )}
     </>
   );

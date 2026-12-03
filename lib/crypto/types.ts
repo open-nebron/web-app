@@ -97,6 +97,16 @@ export interface SafetyNumberResult {
   scannableBase64: string;
 }
 
+export interface PeerVerificationState {
+  peerUserId: string;
+  identityPublicKey: string;
+  verified: boolean;
+  verifiedAt: number | null;
+  identityChanged: boolean;
+  previousIdentityPublicKey?: string;
+  safetyNumberDisplayable?: string;
+}
+
 export interface InitResult {
   initialized: boolean;
   hasIdentity: boolean;
@@ -141,6 +151,10 @@ export type CryptoWorkerMethod =
   | 'decryptGroup'
   | 'getSafetyNumber'
   | 'verifySafetyNumber'
+  | 'checkPeerIdentity'
+  | 'getPeerVerification'
+  | 'setPeerVerified'
+  | 'acknowledgeIdentityChange'
   | 'rotateSignedPreKey'
   | 'replenishPreKeys'
   | 'storeLocalMessage'

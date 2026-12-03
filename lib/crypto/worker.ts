@@ -72,6 +72,7 @@ import type {
   KeyReplenishPayload,
   OfflineOutboxItem,
   PeerDeviceKeyBundle,
+  PeerVerificationState,
   SafetyNumberResult,
   SignalCiphertextEnvelope,
 } from '@/lib/crypto/types';
@@ -998,6 +999,97 @@ export class CryptoEngine {
     );
   }
 
+  async checkPeerIdentity(params: {
+    peerUserId: string;
+    peerIdentityPublicKey: string;
+  }): Promise<PeerVerificationState> {
+    this.requireIdentity();
+    const db = await this.getDb();
+    const metaKey = `verified_peer::${params.peerUserId}`;
+    const existing = await getMeta<PeerVerificationState>(db, metaKey);
+
+    if (!existing) {
+      const sn = await this.getSafetyNumber(params);
+      const initial: PeerVerificationState = {
+        peerUserId: params.peerUserId,
+        identityPublicKey: params.peerIdentityPublicKey,
+        verified: false,
+        verifiedAt: null,
+        identityChanged: false,
+        safetyNumberDisplayable: sn.displayable,
+      };
+      await setMeta(db, metaKey, initial);
+      return initial;
+    }
+
+    if (existing.identityPublicKey === params.peerIdentityPublicKey) {
+      return existing;
+    }
+
+    const sn = await this.getSafetyNumber(params);
+    const changed: PeerVerificationState = {
+      peerUserId: params.peerUserId,
+      identityPublicKey: params.peerIdentityPublicKey,
+      verified: false,
+      verifiedAt: null,
+      identityChanged: true,
+      previousIdentityPublicKey: existing.identityPublicKey,
+      safetyNumberDisplayable: sn.displayable,
+    };
+    await setMeta(db, metaKey, changed);
+    return changed;
+  }
+
+  async getPeerVerification(params: {
+    peerUserId: string;
+  }): Promise<PeerVerificationState | null> {
+    this.requireIdentity();
+    const db = await this.getDb();
+    return (await getMeta<PeerVerificationState>(db, `verified_peer::${params.peerUserId}`)) ?? null;
+  }
+
+  async setPeerVerified(params: {
+    peerUserId: string;
+    peerIdentityPublicKey: string;
+    verified: boolean;
+  }): Promise<PeerVerificationState> {
+    this.requireIdentity();
+    const db = await this.getDb();
+    const sn = await this.getSafetyNumber({
+      peerUserId: params.peerUserId,
+      peerIdentityPublicKey: params.peerIdentityPublicKey,
+    });
+    const next: PeerVerificationState = {
+      peerUserId: params.peerUserId,
+      identityPublicKey: params.peerIdentityPublicKey,
+      verified: params.verified,
+      verifiedAt: params.verified ? Date.now() : null,
+      identityChanged: false,
+      safetyNumberDisplayable: sn.displayable,
+    };
+    await setMeta(db, `verified_peer::${params.peerUserId}`, next);
+    return next;
+  }
+
+  async acknowledgeIdentityChange(params: {
+    peerUserId: string;
+    peerIdentityPublicKey: string;
+  }): Promise<PeerVerificationState> {
+    this.requireIdentity();
+    const db = await this.getDb();
+    const sn = await this.getSafetyNumber(params);
+    const next: PeerVerificationState = {
+      peerUserId: params.peerUserId,
+      identityPublicKey: params.peerIdentityPublicKey,
+      verified: false,
+      verifiedAt: null,
+      identityChanged: false,
+      safetyNumberDisplayable: sn.displayable,
+    };
+    await setMeta(db, `verified_peer::${params.peerUserId}`, next);
+    return next;
+  }
+
   async rotateSignedPreKey(params: {
     force?: boolean;
     now?: number;
@@ -1256,6 +1348,24 @@ export class CryptoEngine {
             peerIdentityPublicKey: string;
             scannedBase64: string;
           }
+        );
+      case 'checkPeerIdentity':
+        return this.checkPeerIdentity(
+          params as { peerUserId: string; peerIdentityPublicKey: string }
+        );
+      case 'getPeerVerification':
+        return this.getPeerVerification(params as { peerUserId: string });
+      case 'setPeerVerified':
+        return this.setPeerVerified(
+          params as {
+            peerUserId: string;
+            peerIdentityPublicKey: string;
+            verified: boolean;
+          }
+        );
+      case 'acknowledgeIdentityChange':
+        return this.acknowledgeIdentityChange(
+          params as { peerUserId: string; peerIdentityPublicKey: string }
         );
       case 'rotateSignedPreKey':
         return this.rotateSignedPreKey(
