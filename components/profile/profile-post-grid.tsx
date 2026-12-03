@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { FileText, Grid3x3, Heart, LayoutList, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { OptimizedImage } from '@/components/ui/optimized-image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PostList } from '@/components/social/PostList';
 import { normalizeStorageUrl } from '@/lib/utils';
@@ -122,10 +123,11 @@ export function ProfilePostGrid({
                 className="group relative aspect-square rounded-lg overflow-hidden border bg-card hover:border-primary/50 transition-colors"
               >
                 {post.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <OptimizedImage
                     src={normalizeStorageUrl(post.imageUrl)}
                     alt={post.body || 'Post media'}
+                    fill
+                    sizes="(max-width: 768px) 33vw, 280px"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (

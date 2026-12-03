@@ -1,5 +1,6 @@
 'use client';
 
+import * as React from 'react';
 import {
   Toast,
   ToastClose,
@@ -12,6 +13,25 @@ import { useToast } from '@/components/ui/use-toast';
 
 export function Toaster() {
   const { toasts } = useToast();
+  const [liveMessage, setLiveMessage] = React.useState('');
+
+  React.useEffect(() => {
+    const latest = toasts[0];
+    if (latest) {
+      const msg = [latest.title, latest.description].filter(Boolean).join(': ');
+      if (msg) setLiveMessage(String(msg));
+    }
+  }, [toasts]);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onAnnounce = (e: Event) => {
+      const text = (e as CustomEvent<{ message?: string }>).detail?.message;
+      if (text) setLiveMessage(text);
+    };
+    window.addEventListener('nebron:announce', onAnnounce);
+    return () => window.removeEventListener('nebron:announce', onAnnounce);
+  }, []);
 
   return (
     <ToastProvider duration={3000}>
@@ -30,7 +50,9 @@ export function Toaster() {
         );
       })}
       <ToastViewport />
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveMessage}
+      </div>
     </ToastProvider>
   );
 }
-

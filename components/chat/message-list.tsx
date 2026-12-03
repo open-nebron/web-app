@@ -7,6 +7,7 @@ import { DayDivider } from './day-divider';
 import { UnreadDivider } from './unread-divider';
 import { NewMessageButton } from './new-message-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { throttle16ms } from '@/lib/performance';
 import { isSameDay } from 'date-fns';
 
 interface MessageListProps {
@@ -222,8 +223,8 @@ export function MessageList({
     previousScrollHeightRef.current = 0;
   }, [messages.length]);
 
-  // Handle scroll events (fetch older messages and update scroll button)
-  const handleScroll = () => {
+  // Handle scroll events (fetch older messages and update scroll button), throttled to 16ms
+  const handleScrollImpl = React.useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
 
@@ -242,7 +243,11 @@ export function MessageList({
       previousScrollHeightRef.current = container.scrollHeight;
       onLoadMore();
     }
-  };
+  }, [hasMore, isLoadingMore, onLoadMore]);
+
+  const handleScroll = React.useMemo(() => throttle16ms(handleScrollImpl), [handleScrollImpl]);
+
+  useEffect(() => () => handleScroll.cancel(), [handleScroll]);
 
   return (
     <div className="relative flex-1 overflow-hidden flex flex-col bg-background/50">

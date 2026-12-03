@@ -20,6 +20,7 @@ export function PresenceDot({ status = 'offline', className, size = 'md' }: Pres
 
   return (
     <span
+      role="img"
       className={cn(
         'rounded-full ring-background inline-block shrink-0 transition-colors',
         sizeClasses[size],

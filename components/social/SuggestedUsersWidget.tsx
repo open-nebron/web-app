@@ -66,7 +66,7 @@ export function SuggestedUsersWidget() {
             >
               <Link
                 href={`/${user.username}`}
-                className="flex items-center gap-2.5 min-w-0 group"
+                className="flex items-center gap-2.5 min-w-0 flex-1 group"
               >
                 <Avatar className="w-9 h-9 shrink-0 transition-opacity group-hover:opacity-85">
                   <AvatarImage
@@ -76,9 +76,9 @@ export function SuggestedUsersWidget() {
                   <AvatarFallback className="text-xs">{initials}</AvatarFallback>
                 </Avatar>
 
-                <div className="min-w-0">
-                  <div className="font-medium text-xs truncate group-hover:underline text-foreground inline-flex items-center gap-1">
-                    {user.name || user.username}
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-xs group-hover:underline text-foreground flex items-center gap-1 min-w-0">
+                    <span className="truncate">{user.name || user.username}</span>
                     <VerifiedBadge verified={user.verified} size="sm" />
                   </div>
                   <div className="text-[11px] text-muted-foreground truncate">
@@ -98,6 +98,7 @@ export function SuggestedUsersWidget() {
                 initialFollowerCount={user.followerCount}
                 followSource="suggestion"
                 size="sm"
+                className="shrink-0"
               />
             </div>
           );

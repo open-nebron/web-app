@@ -38,6 +38,7 @@ export default function PostDetailPage() {
             size="icon"
             onClick={handleBack}
             className="h-8 w-8 mr-2"
+            aria-label="Go back"
           >
             <ArrowLeft className="h-4 w-4" />
             <span className="sr-only">Go back</span>

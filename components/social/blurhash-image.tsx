@@ -2,13 +2,16 @@
 
 import * as React from 'react';
 import { decode } from 'blurhash';
+import { OptimizedImage } from '@/components/ui/optimized-image';
 import { cn } from '@/lib/utils';
 
-interface BlurhashImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
+interface BlurhashImageProps extends React.HTMLAttributes<HTMLImageElement> {
   src: string;
   alt: string;
   blurhash?: string | null;
   containerClassName?: string;
+  sizes?: string;
+  loading?: 'lazy' | 'eager';
 }
 
 const CANVAS_W = 32;
@@ -59,6 +62,7 @@ export function BlurhashImage({
   blurhash,
   className,
   containerClassName,
+  sizes = '(max-width: 768px) 100vw, 600px',
   onLoad,
   onError,
   ...rest
@@ -83,10 +87,12 @@ export function BlurhashImage({
           )}
         </div>
       )}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <OptimizedImage
         src={src}
         alt={alt}
+        width={800}
+        height={600}
+        sizes={sizes}
         onLoad={(e) => {
           setLoaded(true);
           onLoad?.(e);

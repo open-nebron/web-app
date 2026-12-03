@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { triggerHaptic } from '@/lib/haptics';
 import type { ReelItem } from '@/lib/types';
 
 interface ReelActionsProps {
@@ -38,6 +39,7 @@ export function ReelActions({ reel, isOwn, onOpenComments }: ReelActionsProps) {
 
   const handleLike = (e: React.MouseEvent) => {
     e.stopPropagation();
+    triggerHaptic('light');
     toggleLike.mutate({ reelId: reel.id, likedByMe: reel.likedByMe });
   };
 

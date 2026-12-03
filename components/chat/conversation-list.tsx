@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { ConversationItem } from './conversation-item';
 import { CreateGroupDialog } from '@/components/groups/create-group-dialog';
 import { MemberPicker } from '@/components/groups/member-picker';
@@ -158,12 +158,13 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
       {/* Header with New chat & New group buttons */}
       <div className="p-3.5 border-b space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold tracking-tight">Messages</h2>
+          <h1 className="text-lg font-bold tracking-tight">Messages</h1>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              aria-label="New direct chat"
               title="New direct chat"
               onClick={() => setStartDirectOpen(true)}
             >
@@ -173,6 +174,7 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              aria-label="New group chat"
               title="New group chat"
               onClick={() => setCreateGroupOpen(true)}
             >
@@ -193,23 +195,39 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
         </div>
 
         {/* Filter Tabs */}
-        <Tabs
-          value={filter}
-          onValueChange={(v) => setFilter(v as 'all' | 'direct' | 'group')}
-          className="w-full"
+        <div
+          role="tablist"
+          aria-label="Filter conversations"
+          className="grid grid-cols-3 w-full h-7 p-0.5 items-center rounded-md bg-muted text-muted-foreground"
         >
-          <TabsList className="grid grid-cols-3 w-full h-7 p-0.5">
-            <TabsTrigger value="all" className="text-xs py-1">
-              All
-            </TabsTrigger>
-            <TabsTrigger value="direct" className="text-xs py-1">
-              Direct
-            </TabsTrigger>
-            <TabsTrigger value="group" className="text-xs py-1">
-              Groups
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+          {(
+            [
+              { value: 'all', label: 'All' },
+              { value: 'direct', label: 'Direct' },
+              { value: 'group', label: 'Groups' },
+            ] as const
+          ).map((tab) => {
+            const selected = filter === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                data-state={selected ? 'active' : 'inactive'}
+                onClick={() => setFilter(tab.value)}
+                className={cn(
+                  'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-2 py-1 text-xs font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                  selected
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'hover:text-foreground'
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Message Requests Banner (if any pending) */}

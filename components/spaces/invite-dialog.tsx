@@ -185,6 +185,7 @@ export function SpaceInviteDialog({
                   size="icon"
                   variant="ghost"
                   className="h-6 w-6 shrink-0"
+                  aria-label="Copy invite link"
                   onClick={() => handleCopy(latestCreatedCode)}
                 >
                   {copiedCode === latestCreatedCode ? (

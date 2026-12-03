@@ -175,6 +175,7 @@ export function ReelComments({
               type="submit"
               size="icon"
               disabled={!body.trim() || addComment.isPending}
+              aria-label="Post reel comment"
               data-testid="reel-comment-submit"
             >
               {addComment.isPending ? (

@@ -3,7 +3,9 @@ import {
   apiFetch,
   authApi,
   ApiError,
+  GET_NETWORK_RETRY_DELAYS_MS,
   isTransientAuthRefreshStatus,
+  parseRetryAfterSeconds,
   shouldSkipInitialRefresh,
 } from './api';
 import { useAuthStore } from './auth-store';
@@ -21,6 +23,7 @@ describe('apiFetch token refresh error handling', () => {
   });
 
   afterEach(() => {
+    GET_NETWORK_RETRY_DELAYS_MS.splice(0, GET_NETWORK_RETRY_DELAYS_MS.length, 300, 900);
     vi.restoreAllMocks();
     global.fetch = originalFetch;
   });
@@ -100,5 +103,69 @@ describe('apiFetch token refresh error handling', () => {
     expect(isTransientAuthRefreshStatus(0)).toBe(true);
     expect(isTransientAuthRefreshStatus(401)).toBe(false);
     expect(isTransientAuthRefreshStatus(403)).toBe(false);
+  });
+
+  it('retries GET requests up to 3 attempts on network errors and does not retry POST', async () => {
+    GET_NETWORK_RETRY_DELAYS_MS.splice(0, GET_NETWORK_RETRY_DELAYS_MS.length, 1, 1);
+
+    const getFetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+    global.fetch = getFetch as typeof fetch;
+
+    const res = await apiFetch<{ ok: boolean }>('/api/core/posts');
+    expect(res.ok).toBe(true);
+    expect(getFetch).toHaveBeenCalledTimes(3);
+
+    const postFetch = vi.fn().mockRejectedValueOnce(new TypeError('Network down'));
+    global.fetch = postFetch as typeof fetch;
+    await expect(
+      apiFetch('/api/core/posts', { method: 'POST', body: JSON.stringify({ body: 'hi' }) })
+    ).rejects.toMatchObject({ status: 0 });
+    expect(postFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses 429 Retry-After headers and surfaces countdown seconds', async () => {
+    expect(parseRetryAfterSeconds('45')).toBe(45);
+    expect(parseRetryAfterSeconds(null)).toBeNull();
+
+    global.fetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Slow down' }), {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': '12',
+        },
+      })
+    ) as typeof fetch;
+
+    await expect(apiFetch('/api/core/feed')).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 12,
+      message: expect.stringContaining('12s'),
+    });
+  });
+
+  it('aborts requests after configured timeoutMs', async () => {
+    GET_NETWORK_RETRY_DELAYS_MS.splice(0, GET_NETWORK_RETRY_DELAYS_MS.length);
+    global.fetch = vi.fn((_url: string | URL | Request, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted', 'AbortError'));
+        });
+      });
+    }) as typeof fetch;
+
+    await expect(apiFetch('/api/core/feed', { timeoutMs: 20 })).rejects.toMatchObject({
+      status: 0,
+      message: expect.stringMatching(/timed out/i),
+    });
   });
 });

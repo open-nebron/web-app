@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatDistanceToNow } from 'date-fns';
@@ -23,14 +24,16 @@ import { useDeletePost, useEditPost } from '@/hooks/usePosts';
 import { useDeleteReel } from '@/hooks/useReels';
 import { useImpressionBeacon } from '@/lib/beacons';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
+import { triggerHaptic } from '@/lib/haptics';
 import { toast } from '@/components/ui/use-toast';
-import { Lightbox } from './Lightbox';
-import { CommentSheet } from './CommentSheet';
-import { SharePostDialog } from './SharePostDialog';
 import { RichText } from './rich-text';
 import { BlurhashImage } from './blurhash-image';
-import { ReportDialog } from '@/components/reports/ReportDialog';
 import type { AnalyticsSource, Post } from '@/lib/types';
+
+const Lightbox = dynamic(() => import('./Lightbox').then((m) => m.Lightbox), { ssr: false });
+const CommentSheet = dynamic(() => import('./CommentSheet').then((m) => m.CommentSheet), { ssr: false });
+const SharePostDialog = dynamic(() => import('./SharePostDialog').then((m) => m.SharePostDialog), { ssr: false });
+const ReportDialog = dynamic(() => import('@/components/reports/ReportDialog').then((m) => m.ReportDialog), { ssr: false });
 import {
   Bookmark,
   Film,
@@ -58,7 +61,7 @@ interface PostCardProps {
   isFocused?: boolean;
 }
 
-export function PostCard({
+export const PostCard = React.memo(function PostCard({
   post,
   className,
   onPostClick,
@@ -532,10 +535,12 @@ export function PostCard({
                 <div className="flex items-center gap-6 mt-3.5 pt-1 text-muted-foreground">
                   <button
                     type="button"
-                    onClick={toggleLike}
+                    onClick={(e) => {
+                      triggerHaptic('light');
+                      toggleLike(e);
+                    }}
                     disabled={isLikeLoading}
                     data-testid={`post-like-btn-${post.id}`}
-                    aria-label={liked ? 'Unlike post' : 'Like post'}
                     className={cn(
                       'flex items-center gap-1.5 text-xs transition-colors hover:text-rose-500 group',
                       liked && 'text-rose-500 font-semibold'
@@ -547,6 +552,7 @@ export function PostCard({
                         liked && 'fill-rose-500 text-rose-500'
                       )}
                     />
+                    <span className="sr-only">{liked ? 'Unlike post ' : 'Like post '}</span>
                     <span>{likeCount}</span>
                   </button>
 
@@ -554,10 +560,10 @@ export function PostCard({
                     type="button"
                     onClick={handleCommentClick}
                     data-testid={`post-comment-btn-${post.id}`}
-                    aria-label="Open comments"
                     className="flex items-center gap-1.5 text-xs transition-colors hover:text-primary group"
                   >
                     <MessageCircle className="w-4 h-4 transition-transform group-hover:scale-110" />
+                    <span className="sr-only">Open comments </span>
                     <span>{post.commentCount}</span>
                   </button>
 
@@ -565,10 +571,10 @@ export function PostCard({
                     type="button"
                     onClick={handleOpenShareToChat}
                     data-testid={`post-share-btn-${post.id}`}
-                    aria-label="Share post"
                     className="flex items-center gap-1.5 text-xs transition-colors hover:text-primary group"
                   >
                     <Share2 className="w-4 h-4 transition-transform group-hover:scale-110" />
+                    <span className="sr-only">Share post </span>
                     <span data-testid={`post-share-count-${post.id}`}>
                       {shareCount > 0 ? shareCount : 'Share'}
                     </span>
@@ -579,7 +585,6 @@ export function PostCard({
                     onClick={handleToggleSave}
                     disabled={saveMutation.isPending || reelSaveMutation.isPending}
                     data-testid={`post-save-btn-${post.id}`}
-                    aria-label={isSaved ? `Unsave ${contentType}` : `Save ${contentType}`}
                     className={cn(
                       'ml-auto flex items-center gap-1.5 text-xs transition-colors hover:text-primary group',
                       isSaved && 'text-primary font-semibold'
@@ -591,8 +596,11 @@ export function PostCard({
                         isSaved && 'fill-primary text-primary'
                       )}
                     />
+                    <span className="sr-only">
+                      {isSaved ? `Unsave ${contentType}` : `Save ${contentType}`}
+                    </span>
                     {saveCount > 0 && (
-                      <span data-testid={`post-save-count-${post.id}`}>{saveCount}</span>
+                      <span data-testid={`post-save-count-${post.id}`}> {saveCount}</span>
                     )}
                   </button>
                 </div>
@@ -652,4 +660,4 @@ export function PostCard({
       )}
     </>
   );
-}
+});

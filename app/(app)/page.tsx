@@ -19,10 +19,11 @@ import { FollowButton } from '@/components/social/FollowButton';
 import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
+import { throttle16ms } from '@/lib/performance';
+import { triggerHaptic } from '@/lib/haptics';
 import { ArrowUp, MessageSquareOff, RefreshCw, Sparkles, UserPlus, Users, X } from 'lucide-react';
 
 const COLD_START_DISMISS_KEY = 'nebron:coldstart_banner_dismissed';
@@ -135,9 +136,10 @@ export default function HomePage() {
       }
     };
 
-    const onScroll = () => saveScroll();
+    const onScroll = throttle16ms(saveScroll);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      onScroll.cancel();
       window.removeEventListener('scroll', onScroll);
       saveScroll();
     };
@@ -180,6 +182,7 @@ export default function HomePage() {
   }, [newPostCount]);
 
   const handleManualRefresh = React.useCallback(async () => {
+    triggerHaptic('light');
     setNewPostCount(0);
     setPullTimedOut(false);
     setIsRefreshingPull(true);
@@ -397,22 +400,40 @@ export default function HomePage() {
           />
 
           {/* Feed mode tabs */}
-          <Tabs
-            value={feedMode}
-            onValueChange={(v) => handleTabChange(v as 'for_you' | 'following' | 'following_tags')}
+          <div
+            role="tablist"
+            aria-label="Feed views"
+            className="grid w-full grid-cols-3 h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground"
           >
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="for_you" data-testid="feed-tab-for-you">
-                For you
-              </TabsTrigger>
-              <TabsTrigger value="following" data-testid="feed-tab-following">
-                Following
-              </TabsTrigger>
-              <TabsTrigger value="following_tags" data-testid="feed-tab-following-tags">
-                Following tags
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+            {(
+              [
+                { value: 'for_you', label: 'For you', testId: 'feed-tab-for-you' },
+                { value: 'following', label: 'Following', testId: 'feed-tab-following' },
+                { value: 'following_tags', label: 'Following tags', testId: 'feed-tab-following-tags' },
+              ] as const
+            ).map((tab) => {
+              const selected = feedMode === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  data-state={selected ? 'active' : 'inactive'}
+                  data-testid={tab.testId}
+                  onClick={() => handleTabChange(tab.value)}
+                  className={cn(
+                    'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                    selected
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'hover:text-foreground'
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
           {isForYou && recommended.isColdStart && !coldStartDismissed && (
             <div

@@ -8,6 +8,7 @@ import { useFollow } from '@/hooks/useFollow';
 import { useProfile } from '@/hooks/use-profile';
 import type { FollowSourceType } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { triggerHaptic } from '@/lib/haptics';
 import { UserPlus, UserCheck, UserX, Clock } from 'lucide-react';
 
 interface FollowButtonProps {
@@ -55,6 +56,7 @@ export function FollowButton({
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    triggerHaptic('light');
     toggleFollow();
   };
 

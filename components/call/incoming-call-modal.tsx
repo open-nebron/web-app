@@ -138,6 +138,7 @@ export function IncomingCallModal({
               className="w-14 h-14 rounded-full shadow-md hover:scale-105 transition-transform"
               onClick={handleDecline}
               disabled={isDeclining || isAccepting}
+              aria-label="Decline call"
               title="Decline call"
             >
               {isDeclining ? (
@@ -158,6 +159,7 @@ export function IncomingCallModal({
               className="w-14 h-14 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-md hover:scale-105 transition-transform"
               onClick={handleAccept}
               disabled={isDeclining || isAccepting}
+              aria-label="Accept call"
               title="Accept call"
             >
               {isAccepting ? (

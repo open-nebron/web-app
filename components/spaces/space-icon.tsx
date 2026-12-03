@@ -77,7 +77,6 @@ export function SpaceIcon({
 
                 <Link
                   href={`/spaces/${space.id}`}
-                  aria-label={space.name}
                   data-testid={`space-rail-item-${space.id}`}
                   className={cn(
                     'relative w-9 h-9 flex items-center justify-center text-xs font-bold transition-all duration-150 overflow-hidden border',
@@ -94,12 +93,16 @@ export function SpaceIcon({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span>{initials || 'S'}</span>
+                    <>
+                      <span>{initials || 'S'}</span>
+                      <span className="sr-only"> {space.name}</span>
+                    </>
                   )}
                 </Link>
 
                 {mentionCount > 0 ? (
                   <span
+                    role="status"
                     aria-label={`${mentionCount} mentions`}
                     className="pointer-events-none absolute -bottom-0.5 right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-destructive text-destructive-foreground text-[9px] font-bold flex items-center justify-center ring-2 ring-card"
                   >
@@ -107,6 +110,7 @@ export function SpaceIcon({
                   </span>
                 ) : unreadCount > 0 ? (
                   <span
+                    role="status"
                     aria-label={`${unreadCount} unread messages`}
                     className="pointer-events-none absolute -bottom-0.5 right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center ring-2 ring-card"
                   >

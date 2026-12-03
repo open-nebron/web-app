@@ -15,6 +15,7 @@ import {
 import { useAuthStore } from '@/lib/auth-store';
 import { toast } from '@/components/ui/use-toast';
 import { BanBanner } from '@/components/auth/ban-banner';
+import { NetworkStatusBanner } from '@/components/layout/network-status-banner';
 import { initAnalytics, identifyUser, resetUser } from '@/lib/analytics';
 
 let initAuthPromise: Promise<void> | null = null;
@@ -101,6 +102,7 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <NetworkStatusBanner />
       <BanBanner />
       {children}
     </>

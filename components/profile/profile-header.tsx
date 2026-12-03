@@ -8,6 +8,7 @@ import { Calendar, Globe, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } f
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Button } from '@/components/ui/button';
+import { OptimizedImage } from '@/components/ui/optimized-image';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -133,10 +134,11 @@ export function ProfileHeader({
       {/* Banner */}
       <div className="group relative h-48 sm:h-64 w-full bg-gradient-to-r from-muted/80 via-muted to-muted/60 overflow-hidden">
         {profile.bannerUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <OptimizedImage
             src={normalizeStorageUrl(profile.bannerUrl)}
             alt="Profile Banner"
+            fill
+            sizes="(max-width: 768px) 100vw, 1024px"
             className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
           />
         )}
@@ -154,7 +156,7 @@ export function ProfileHeader({
       {/* Profile info section */}
       <div className="max-w-4xl mx-auto px-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between -mt-16 sm:-mt-20 mb-4 gap-4">
-          <div className="relative inline-block">
+          <div className="relative inline-block self-start">
             <div
               role={hasActiveStories ? 'button' : undefined}
               tabIndex={hasActiveStories ? 0 : undefined}

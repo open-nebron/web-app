@@ -30,7 +30,7 @@ interface ReelCardProps {
   impressionSource?: AnalyticsSource;
 }
 
-export function ReelCard({
+export const ReelCard = React.memo(function ReelCard({
   reel,
   index,
   isActive,
@@ -174,6 +174,7 @@ export function ReelCard({
                             ? normalizeStorageUrl(reel.author.avatarUrl)
                             : undefined
                         }
+                        alt={reel.author.name || reel.author.username || 'Creator avatar'}
                       />
                       <AvatarFallback className="bg-zinc-800 text-white text-xs">
                         {(reel.author.name || reel.author.username || 'U')[0].toUpperCase()}
@@ -246,4 +247,4 @@ export function ReelCard({
       />
     </div>
   );
-}
+});

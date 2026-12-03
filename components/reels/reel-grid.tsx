@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Film, Play, Eye, Loader2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { OptimizedImage } from '@/components/ui/optimized-image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useUserReels } from '@/hooks/useReels';
 import { normalizeStorageUrl } from '@/lib/utils';
@@ -90,10 +91,11 @@ export function ReelGrid({ userId, isOwnProfile = false }: ReelGridProps) {
               className="group relative aspect-[9/16] rounded-lg overflow-hidden bg-black border border-border/50 hover:opacity-95 transition-opacity"
             >
               {reel.thumbnailUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <OptimizedImage
                   src={normalizeStorageUrl(reel.thumbnailUrl)}
                   alt={reel.caption || 'Reel thumbnail'}
+                  fill
+                  sizes="(max-width: 768px) 33vw, 240px"
                   className="w-full h-full object-cover"
                 />
               ) : (

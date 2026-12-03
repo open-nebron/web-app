@@ -24,6 +24,7 @@ import type { StickerItem } from '@/lib/stickers-api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { toast } from '@/components/ui/use-toast';
+import { triggerHaptic } from '@/lib/haptics';
 
 interface MessageComposerProps {
   conversationId: string;
@@ -228,6 +229,7 @@ export function MessageComposer({
 
   const handleSend = async () => {
     if (disabled || (cooldownSeconds > 0 && !isEditing)) return;
+    triggerHaptic('light');
     if (pendingSticker && !text.trim() && !isEditing) {
       await handleSendSticker();
       return;

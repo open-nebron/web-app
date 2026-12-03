@@ -106,6 +106,7 @@ export function OutgoingCallScreen({
               className="w-14 h-14 rounded-full shadow-md hover:scale-105 transition-transform"
               onClick={handleCancel}
               disabled={isCancelling}
+              aria-label="Cancel call"
               title="Cancel call"
             >
               {isCancelling ? (

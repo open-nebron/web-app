@@ -17,13 +17,34 @@ import type {
 export class ApiError extends Error {
   status: number;
   data?: unknown;
+  retryAfterSeconds?: number;
 
-  constructor(status: number, message: string, data?: unknown) {
+  constructor(status: number, message: string, data?: unknown, retryAfterSeconds?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+export const GET_NETWORK_RETRY_DELAYS_MS = [300, 900];
+
+export function parseRetryAfterSeconds(header: string | null): number | null {
+  if (!header) return null;
+  const trimmed = header.trim();
+  if (!trimmed) return null;
+  if (/^\d+$/.test(trimmed)) {
+    const secs = Number(trimmed);
+    return Number.isFinite(secs) && secs > 0 ? secs : 1;
+  }
+  const targetMs = Date.parse(trimmed);
+  if (Number.isFinite(targetMs)) {
+    const diffSec = Math.ceil((targetMs - Date.now()) / 1000);
+    return diffSec > 0 ? diffSec : 1;
+  }
+  return null;
 }
 
 export class PrivateAccountError extends ApiError {
@@ -35,6 +56,7 @@ export class PrivateAccountError extends ApiError {
 
 interface FetchOptions extends RequestInit {
   _retry?: boolean;
+  timeoutMs?: number;
 }
 
 let refreshPromise: Promise<RefreshResponse> | null = null;
@@ -154,7 +176,7 @@ async function performAuthedFetch(
   path: string,
   options: FetchOptions = {}
 ): Promise<Response> {
-  const { headers: customHeaders, _retry, ...restOptions } = options;
+  const { headers: customHeaders, _retry, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, signal: callerSignal, ...restOptions } = options;
   let token = useAuthStore.getState().accessToken;
 
   if (token && !_retry && !isAuthLifecyclePath(path) && isTokenExpiringSoon(token, 15)) {
@@ -175,14 +197,63 @@ async function performAuthedFetch(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      ...restOptions,
-      headers,
-    });
-  } catch {
-    throw new ApiError(0, 'Cannot reach server. Please check your connection.');
+  const method = (restOptions.method || 'GET').toUpperCase();
+  const canRetryNetwork = method === 'GET' && !isAuthLifecyclePath(path);
+  let response: Response | undefined;
+  let lastNetworkError: ApiError | null = null;
+
+  for (let attempt = 0; attempt <= (canRetryNetwork ? GET_NETWORK_RETRY_DELAYS_MS.length : 0); attempt++) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const onCallerAbort = () => controller.abort();
+
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        controller.abort();
+      } else {
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+      }
+    }
+
+    const timeoutId =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeoutMs)
+        : null;
+
+    try {
+      response = await fetch(path, {
+        ...restOptions,
+        headers,
+        signal: controller.signal,
+      });
+      lastNetworkError = null;
+      break;
+    } catch {
+      if (callerSignal?.aborted && !timedOut) {
+        throw new ApiError(0, 'Request cancelled.');
+      }
+      lastNetworkError = new ApiError(
+        0,
+        timedOut
+          ? 'Request timed out. Please check your connection and try again.'
+          : 'Cannot reach server. Please check your connection.'
+      );
+      if (canRetryNetwork && attempt < GET_NETWORK_RETRY_DELAYS_MS.length) {
+        await new Promise((resolve) => setTimeout(resolve, GET_NETWORK_RETRY_DELAYS_MS[attempt]));
+        continue;
+      }
+      throw lastNetworkError;
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
+      if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  }
+
+  if (!response) {
+    throw lastNetworkError ?? new ApiError(0, 'Cannot reach server. Please check your connection.');
   }
 
   if (
@@ -206,6 +277,10 @@ async function performAuthedFetch(
   if (!response.ok) {
     let errorData: unknown = null;
     let errorMessage = `Request failed with status ${response.status}`;
+    const retryAfterSeconds =
+      response.status === 429
+        ? parseRetryAfterSeconds(response.headers.get('Retry-After')) ?? 30
+        : undefined;
 
     try {
       const json = await response.json();
@@ -228,6 +303,17 @@ async function performAuthedFetch(
       // Body not JSON
     }
 
+    if (response.status === 429 && retryAfterSeconds !== undefined) {
+      if (!errorMessage.toLowerCase().includes('try again')) {
+        errorMessage = `Rate limit exceeded. Try again in ${retryAfterSeconds}s.`;
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('nebron:rate-limit', { detail: { retryAfterSeconds, message: errorMessage } })
+        );
+      }
+    }
+
     if (
       response.status === 403 &&
       (((errorData as { error?: { code?: string } } | undefined)?.error?.code === 'private_account') ||
@@ -236,7 +322,7 @@ async function performAuthedFetch(
       throw new PrivateAccountError(errorMessage, errorData);
     }
 
-    throw new ApiError(response.status, errorMessage, errorData);
+    throw new ApiError(response.status, errorMessage, errorData, retryAfterSeconds);
   }
 
   return response;

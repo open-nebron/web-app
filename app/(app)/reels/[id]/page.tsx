@@ -119,7 +119,12 @@ export default function ReelDetailPage() {
                 placeholder="Add a comment..."
                 className="flex-1"
               />
-              <Button type="submit" size="icon" disabled={!commentBody.trim() || addComment.isPending}>
+              <Button
+                type="submit"
+                size="icon"
+                aria-label="Post comment"
+                disabled={!commentBody.trim() || addComment.isPending}
+              >
                 {addComment.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               </Button>
             </form>

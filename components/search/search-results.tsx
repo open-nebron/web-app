@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { OptimizedImage } from '@/components/ui/optimized-image';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FollowButton } from '@/components/social/FollowButton';
 import { HashtagFollowButton } from '@/components/hashtag/follow-button';
@@ -171,10 +172,12 @@ export function PostSearchRow({
       )}
     >
       {thumb ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <OptimizedImage
           src={thumb}
           alt="Post attachment"
+          width={48}
+          height={48}
+          sizes="48px"
           className="w-12 h-12 rounded-md object-cover border shrink-0 bg-muted"
         />
       ) : (
@@ -224,8 +227,13 @@ export function ReelSearchRow({
     >
       <div className="relative w-10 h-14 rounded-md overflow-hidden bg-muted border shrink-0 flex items-center justify-center">
         {poster ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={poster} alt={reel.caption || 'Reel'} className="w-full h-full object-cover" />
+          <OptimizedImage
+            src={poster}
+            alt={reel.caption || 'Reel'}
+            fill
+            sizes="48px"
+            className="w-full h-full object-cover"
+          />
         ) : (
           <Film className="w-4 h-4 text-muted-foreground" />
         )}

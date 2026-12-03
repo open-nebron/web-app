@@ -1,14 +1,20 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useCallEventHandlers } from '@/lib/call-events';
 import { useCallStore } from '@/lib/call-store';
 import { voiceApi } from '@/lib/voice-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { ringtone } from '@/lib/ringtone';
-import { CallOverlay } from './call-overlay';
+
+const CallOverlay = dynamic(
+  () => import('./call-overlay').then((m) => m.CallOverlay),
+  { ssr: false }
+);
 
 export function CallProvider({ children }: { children: React.ReactNode }) {
+  const callKind = useCallStore((s) => s.state.kind);
   useCallEventHandlers();
 
   // App crash / refresh recovery
@@ -85,7 +91,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
-      <CallOverlay />
+      {callKind !== 'idle' && <CallOverlay />}
     </>
   );
 }

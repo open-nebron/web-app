@@ -37,16 +37,16 @@ export default function ReelsPage() {
     <div className="relative h-full w-full bg-zinc-950 text-white overflow-hidden">
       {/* Top floating header */}
       <div className="absolute top-3 left-4 right-4 z-30 flex items-center justify-between gap-2 pointer-events-none">
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-sm border border-white/10 pointer-events-auto">
+        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-sm border border-white/10 pointer-events-auto">
           <Film className="w-4 h-4 text-primary" />
-          <span className="text-sm font-semibold hidden sm:inline">Reels</span>
+          <span className="text-sm font-semibold">Reels</span>
         </div>
 
         {/* For you / Following tabs */}
         <div
           role="tablist"
           aria-label="Reels feed filter"
-          className="pointer-events-auto inline-flex items-center rounded-full bg-black/55 backdrop-blur-sm border border-white/15 p-0.5 text-xs"
+          className="pointer-events-auto inline-flex items-center rounded-full bg-black/55 backdrop-blur-sm border border-white/15 p-0.5 text-xs shrink-0"
         >
           {(
             [
@@ -64,7 +64,7 @@ export default function ReelsPage() {
                 data-testid={`reels-tab-${key}`}
                 onClick={() => handleSelectTab(key)}
                 className={cn(
-                  'px-3 py-1 rounded-full font-medium transition-colors',
+                  'whitespace-nowrap px-3 py-1 rounded-full font-medium transition-colors',
                   active
                     ? 'bg-white text-black'
                     : 'text-white/75 hover:text-white'

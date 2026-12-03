@@ -143,13 +143,12 @@ export function AppSidebar() {
                 type="button"
                 onClick={() => openSearch()}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
-                aria-label="Search messages"
               >
                 <div className="flex items-center space-x-3">
                   <Search className="h-4 w-4" />
                   <span>Search</span>
                 </div>
-                <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
+                <kbd aria-hidden="true" className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
                   ⌘K
                 </kbd>
               </button>
@@ -162,18 +161,18 @@ export function AppSidebar() {
                   );
                 }}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
-                aria-label="Keyboard shortcuts"
               >
                 <div className="flex items-center space-x-3">
                   <Keyboard className="h-4 w-4" />
                   <span>Shortcuts</span>
                 </div>
-                <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
+                <kbd aria-hidden="true" className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
                   ⌘?
                 </kbd>
               </button>
 
               <Link
+                prefetch
                 href="/"
                 className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname === '/'
@@ -186,6 +185,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/reels"
                 className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/reels')
@@ -198,6 +198,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/live"
                 className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/live')
@@ -210,6 +211,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/saved"
                 className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/saved')
@@ -222,6 +224,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/explore"
                 className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/explore')
@@ -234,6 +237,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/spaces"
                 data-testid="sidebar-nav-spaces"
                 className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -257,6 +261,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/chat"
                 className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   isChatActive
@@ -325,6 +330,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/profile"
                 className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/profile')
@@ -361,6 +367,7 @@ export function AppSidebar() {
               </Link>
 
               <Link
+                prefetch
                 href="/settings"
                 className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/settings')
@@ -420,9 +427,10 @@ export function AppSidebar() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                aria-label="User navigation menu"
+                type="button"
                 className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-accent transition-colors text-left"
               >
+                <span className="sr-only">Account menu:</span>
                 <div className="flex items-center space-x-3 min-w-0">
                   <Avatar className="h-9 w-9">
                     {profile?.avatarUrl && (

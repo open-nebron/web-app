@@ -446,6 +446,7 @@ export function VoiceStage({
                         size="icon"
                         variant={rs?.serverMuted ? 'destructive' : 'ghost'}
                         className="h-6 w-6"
+                        aria-label={rs?.serverMuted ? 'Remove server mute' : 'Server mute'}
                         title={rs?.serverMuted ? 'Remove server mute' : 'Server mute'}
                         onClick={() =>
                           handleModerate(p.identity, { serverMuted: !rs?.serverMuted })
@@ -458,6 +459,7 @@ export function VoiceStage({
                         size="icon"
                         variant={rs?.serverDeafened ? 'destructive' : 'ghost'}
                         className="h-6 w-6"
+                        aria-label={rs?.serverDeafened ? 'Remove server deafen' : 'Server deafen'}
                         title={rs?.serverDeafened ? 'Remove server deafen' : 'Server deafen'}
                         onClick={() =>
                           handleModerate(p.identity, { serverDeafened: !rs?.serverDeafened })
