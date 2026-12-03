@@ -30,11 +30,14 @@ describe('V6-6 Live Streaming API helpers', () => {
       title: 'Test Stream',
       category: 'gaming',
       ingestType: 'rtmp',
+      audience: 'followers',
+      thumbnailUrl: 'https://cdn.example.com/thumb.jpg',
     });
     expect(created.id).toBe('st_1');
     expect(spy.mock.calls[0]?.[0]).toBe('/api/core/live/streams');
+    expect(spy.mock.calls[0]?.[1]?.body).toContain('"audience":"followers"');
 
-    await liveApi.goLive('st_1');
+    await liveApi.goLive('st_1', { notifyFollowers: true, testNotification: false });
     expect(spy.mock.calls[1]?.[0]).toBe('/api/core/live/streams/st_1/go-live');
 
     await expect(liveApi.getWatchToken('st_1')).rejects.toBeInstanceOf(StreamFullError);

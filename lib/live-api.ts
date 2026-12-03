@@ -2,9 +2,26 @@ import { ApiError, apiFetch } from './api';
 import { normalizeStorageUrl } from './utils';
 
 export type LiveStreamCategory = 'gaming' | 'music' | 'talk' | 'education' | 'other';
+export type LiveStreamAudience = 'everyone' | 'followers';
 export type LiveStreamStatus = 'scheduled' | 'live' | 'ended';
 export type LiveStreamIngestType = 'rtmp' | 'whip';
 export type LiveStreamEndReason = 'host_ended' | 'livekit_closed' | 'max_duration' | 'error';
+
+export interface LiveRecentViewerSummary {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+}
+
+export interface LiveStreamSummaryStats {
+  durationSeconds: number;
+  peakViewerCount: number;
+  chatMessagesCount: number;
+  newFollowersCount: number;
+  heartsCount: number;
+  topSupporter: (LiveRecentViewerSummary & { hearts: number }) | null;
+}
 
 export interface LiveHostSummary {
   userId: string;
@@ -20,6 +37,8 @@ export interface LiveStreamDTO {
   hostId: string;
   title: string;
   category: LiveStreamCategory;
+  audience?: LiveStreamAudience;
+  thumbnailUrl?: string | null;
   roomName: string;
   status: LiveStreamStatus;
   ingestType: LiveStreamIngestType;
@@ -33,6 +52,9 @@ export interface LiveStreamDTO {
   createdAt: string;
   host: LiveHostSummary | null;
   isFollowingHost?: boolean;
+  ingressConnected?: boolean;
+  recentViewers?: LiveRecentViewerSummary[];
+  summary?: LiveStreamSummaryStats;
   rtmpUrl?: string;
   streamKey?: string;
   whipUrl?: string;
@@ -94,6 +116,23 @@ function normalizeStream(s: LiveStreamDTO): LiveStreamDTO {
   return {
     ...s,
     host: normalizeHost(s.host),
+    recentViewers: s.recentViewers?.map((rv) => ({
+      ...rv,
+      avatarUrl: rv.avatarUrl ? normalizeStorageUrl(rv.avatarUrl) : null,
+    })),
+    summary: s.summary
+      ? {
+          ...s.summary,
+          topSupporter: s.summary.topSupporter
+            ? {
+                ...s.summary.topSupporter,
+                avatarUrl: s.summary.topSupporter.avatarUrl
+                  ? normalizeStorageUrl(s.summary.topSupporter.avatarUrl)
+                  : null,
+              }
+            : null,
+        }
+      : undefined,
   };
 }
 
@@ -159,6 +198,8 @@ export const liveApi = {
     title: string;
     category: LiveStreamCategory;
     ingestType: LiveStreamIngestType;
+    audience?: LiveStreamAudience;
+    thumbnailUrl?: string | null;
   }): Promise<CreateLiveStreamResponse> {
     return apiFetch<CreateLiveStreamResponse>('/api/core/live/streams', {
       method: 'POST',
@@ -166,9 +207,13 @@ export const liveApi = {
     });
   },
 
-  async goLive(streamId: string): Promise<void> {
+  async goLive(
+    streamId: string,
+    options?: { notifyFollowers?: boolean; testNotification?: boolean }
+  ): Promise<void> {
     await apiFetch<void>(`/api/core/live/streams/${encodeURIComponent(streamId)}/go-live`, {
       method: 'POST',
+      body: JSON.stringify(options ?? {}),
     });
   },
 
