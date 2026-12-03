@@ -2,15 +2,29 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Radio } from 'lucide-react';
+import { ArrowLeft, Copy, Flag, MoreVertical, Radio, Share2 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { VerifiedBadge } from '@/components/social/verified-badge';
+import { FollowButton } from '@/components/social/FollowButton';
 import { ViewerCountBadge } from './viewer-count-badge';
 import type { LiveStreamDTO } from '@/lib/live-api';
+import { cn } from '@/lib/utils';
 
 interface LiveHeaderProps {
   stream: LiveStreamDTO;
   viewerCount: number;
+  overlayMode?: boolean;
+  onShare?: () => void;
+  onCopyLink?: () => void;
+  onReport?: () => void;
 }
 
 function formatElapsed(startedAt: string | null): string {
@@ -23,7 +37,14 @@ function formatElapsed(startedAt: string | null): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-export function LiveHeader({ stream, viewerCount }: LiveHeaderProps) {
+export function LiveHeader({
+  stream,
+  viewerCount,
+  overlayMode = false,
+  onShare,
+  onCopyLink,
+  onReport,
+}: LiveHeaderProps) {
   const [elapsed, setElapsed] = useState(() => formatElapsed(stream.startedAt));
 
   useEffect(() => {
@@ -37,49 +58,129 @@ export function LiveHeader({ stream, viewerCount }: LiveHeaderProps) {
   const initial = hostName.slice(0, 2).toUpperCase();
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-card/90 backdrop-blur px-4 py-3">
-      <div className="flex items-center gap-3 min-w-0">
+    <div
+      data-testid="live-watch-header"
+      className={cn(
+        'flex items-center justify-between gap-2.5 px-3 py-2.5 lg:px-4 lg:py-3',
+        overlayMode
+          ? 'bg-gradient-to-b from-black/80 via-black/45 to-transparent text-white border-b-0'
+          : 'border-b bg-card/90 backdrop-blur'
+      )}
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         <Link
           href="/live"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+          className={cn(
+            'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors',
+            overlayMode
+              ? 'bg-black/40 text-white hover:bg-black/60'
+              : 'hover:bg-muted text-muted-foreground hover:text-foreground'
+          )}
           aria-label="Back to live directory"
+          data-testid="live-header-back-btn"
         >
           <ArrowLeft className="w-4 h-4" />
         </Link>
 
-        <Link href={host ? `/${host.username}` : '#'} className="flex items-center gap-2.5 min-w-0">
-          <Avatar className="w-9 h-9 border">
+        <Link
+          href={host ? `/profile/${encodeURIComponent(host.username)}` : '#'}
+          className="flex items-center gap-2 min-w-0"
+        >
+          <Avatar className="w-8 h-8 lg:w-9 lg:h-9 border shrink-0">
             <AvatarImage src={host?.avatarUrl || undefined} alt={hostName} />
             <AvatarFallback className="text-xs font-semibold">{initial}</AvatarFallback>
           </Avatar>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-semibold truncate">{stream.title}</span>
+              <span className="text-xs lg:text-sm font-semibold truncate max-w-[150px] sm:max-w-xs">
+                {stream.title}
+              </span>
               {stream.status === 'live' ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white shrink-0">
-                  <Radio className="w-3 h-3 animate-pulse" />
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shrink-0">
+                  <Radio className="w-2.5 h-2.5 animate-pulse" />
                   LIVE
                 </span>
               ) : (
-                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground shrink-0">
+                <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted-foreground shrink-0">
                   ENDED
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1 text-xs text-muted-foreground truncate">
+            <div
+              className={cn(
+                'flex items-center gap-1 text-[11px] truncate',
+                overlayMode ? 'text-white/80' : 'text-muted-foreground'
+              )}
+            >
               <span className="truncate">@{host?.username || 'host'}</span>
               {host?.verified && <VerifiedBadge size="sm" />}
-              <span className="capitalize">• {stream.category}</span>
+              <span className="hidden sm:inline capitalize">• {stream.category}</span>
               {stream.status === 'live' && stream.startedAt && (
-                <span className="font-mono">• {elapsed}</span>
+                <span className="font-mono hidden sm:inline">• {elapsed}</span>
               )}
             </div>
           </div>
         </Link>
+
+        {stream.hostId && (
+          <div className="ml-1 shrink-0 hidden sm:block">
+            <FollowButton
+              userId={stream.hostId}
+              initialIsFollowing={Boolean(stream.isFollowingHost)}
+              size="sm"
+            />
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 shrink-0">
         <ViewerCountBadge count={viewerCount} />
+
+        {(onShare || onCopyLink || onReport) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="icon"
+                variant={overlayMode ? 'ghost' : 'outline'}
+                className={cn(
+                  'h-8 w-8 rounded-full',
+                  overlayMode && 'text-white hover:bg-black/50 hover:text-white'
+                )}
+                aria-label="More stream options"
+                data-testid="live-header-more-btn"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              {onShare && (
+                <DropdownMenuItem onClick={onShare} className="gap-2 text-xs">
+                  <Share2 className="w-3.5 h-3.5" />
+                  Share stream
+                </DropdownMenuItem>
+              )}
+              {onCopyLink && (
+                <DropdownMenuItem onClick={onCopyLink} className="gap-2 text-xs">
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy link
+                </DropdownMenuItem>
+              )}
+              {onReport && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={onReport}
+                    className="gap-2 text-xs text-destructive focus:text-destructive"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    Report stream
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </div>
   );

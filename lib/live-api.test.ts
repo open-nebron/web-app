@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
+  formatCompactViewerCount,
   liveApi,
   resolveLivekitPublicUrl,
   StreamEndedError,
@@ -46,5 +47,12 @@ describe('V6-6 Live Streaming API helpers', () => {
 
   it('resolves LiveKit server URL cleanly on localhost', () => {
     expect(resolveLivekitPublicUrl('ws://localhost:7880')).toBe('ws://localhost:7880');
+  });
+
+  it('formats compact viewer counts (1.2K, 15K, 150K)', () => {
+    expect(formatCompactViewerCount(42)).toBe('42');
+    expect(formatCompactViewerCount(1234)).toBe('1.2K');
+    expect(formatCompactViewerCount(15000)).toBe('15K');
+    expect(formatCompactViewerCount(150000)).toBe('150K');
   });
 });

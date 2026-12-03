@@ -3,8 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Radio } from 'lucide-react';
-import { liveApi, type LiveStreamDTO } from '@/lib/live-api';
+import { Eye, Radio } from 'lucide-react';
+import { formatCompactViewerCount, liveApi, type LiveStreamDTO } from '@/lib/live-api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { VerifiedBadge } from '@/components/social/verified-badge';
@@ -19,7 +19,7 @@ export function GoLiveBanner() {
 
   if (streams.length === 0) return null;
 
-  // Prioritize streams from hosts followed by viewer, cap at 3 cards
+  // Prioritize followed hosts first, then viewer count DESC, max 3 streams
   const prioritized = [...streams]
     .sort((a, b) => {
       const aFollow = a.isFollowingHost ? 1 : 0;
@@ -32,7 +32,7 @@ export function GoLiveBanner() {
   return (
     <div
       data-testid="go-live-banner"
-      className="rounded-xl border bg-card/80 p-3.5 space-y-2.5 shadow-2xs"
+      className="rounded-xl border bg-card/85 p-3.5 space-y-2.5 shadow-2xs"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -69,15 +69,24 @@ export function GoLiveBanner() {
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 text-xs font-semibold truncate">
-                    <span className="truncate">{host?.username || label}</span>
+                    <span className="truncate">{host?.name || host?.username || label}</span>
                     {host?.verified && <VerifiedBadge size="sm" />}
                   </div>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {stream.title}
-                  </p>
+                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground truncate">
+                    <span className="truncate">{stream.title}</span>
+                    <span className="inline-flex items-center gap-0.5 shrink-0 font-medium tabular-nums">
+                      <Eye className="w-3 h-3" />
+                      {formatCompactViewerCount(stream.viewerCount)}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-[11px] shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="h-7 px-2.5 text-[11px] shrink-0"
+              >
                 Watch
               </Button>
             </Link>

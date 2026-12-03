@@ -12,6 +12,9 @@ import {
   UserPlus,
   ArrowDown,
   X,
+  Heart,
+  Smile,
+  Clock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,9 +26,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { MentionText } from '@/components/chat/mention-text';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
+import { useAuthStore } from '@/lib/auth-store';
 import { liveApi, type LiveChatMessageDTO } from '@/lib/live-api';
 import { chatApi } from '@/lib/chat-api';
 import { toast } from '@/components/ui/use-toast';
@@ -36,37 +41,54 @@ export interface LiveChatProps {
   hostId: string;
   disabled?: boolean;
   isHost?: boolean;
+  isMuted?: boolean;
   pinnedMessage?: LiveChatMessageDTO | null;
   onPinMessage?: (msg: LiveChatMessageDTO | null) => void;
+  onQuickHeart?: () => void;
+  onBanned?: () => void;
   className?: string;
 }
 
 interface LiveSystemNotice {
   id: string;
-  username: string;
-  at: string;
+  kind: 'follow' | 'hearts';
+  text: string;
 }
+
+const REACTION_CODEPOINTS = [0x1f44f, 0x1f525, 0x2764, 0x1f602, 0x1f389, 0x1f64c];
 
 export function LiveChat({
   streamId,
   hostId,
   disabled = false,
   isHost = false,
+  isMuted = false,
   pinnedMessage: controlledPinnedMessage,
   onPinMessage,
+  onQuickHeart,
+  onBanned,
   className,
 }: LiveChatProps) {
   const { sendLiveChat } = useWsClient();
+  const currentUserId = useAuthStore((s) => s.user?.userId ?? '');
   const [messages, setMessages] = useState<LiveChatMessageDTO[]>([]);
   const [systemNotices, setSystemNotices] = useState<LiveSystemNotice[]>([]);
   const [localPinnedMessage, setLocalPinnedMessage] = useState<LiveChatMessageDTO | null>(null);
   const [mutedUserIds, setMutedUserIds] = useState<Set<string>>(new Set());
+  const [selfMuted, setSelfMuted] = useState(isMuted);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [throttleSeconds, setThrottleSeconds] = useState(0);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [hasUnreadBelow, setHasUnreadBelow] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const heartAggCountRef = useRef(0);
+  const heartAggTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setSelfMuted(isMuted);
+  }, [isMuted]);
 
   const activePinned =
     controlledPinnedMessage !== undefined ? controlledPinnedMessage : localPinnedMessage;
@@ -129,9 +151,69 @@ export function LiveChat({
     const noticeId = `follow-${p.userId}-${p.at || Date.now()}`;
     setSystemNotices((prev) => {
       if (prev.some((n) => n.id === noticeId)) return prev;
-      return [...prev.slice(-19), { id: noticeId, username: p.username || 'viewer', at: p.at }];
+      return [
+        ...prev.slice(-19),
+        { id: noticeId, kind: 'follow', text: `@${p.username || 'viewer'} followed` },
+      ];
     });
   });
+
+  useWsEvent('live.heart', (raw: unknown) => {
+    const p = (raw as { payload?: any })?.payload ?? (raw as any);
+    if (!p || p.streamId !== streamId) return;
+    heartAggCountRef.current += Math.max(1, Number(p.count) || 1);
+    if (!heartAggTimerRef.current) {
+      heartAggTimerRef.current = setTimeout(() => {
+        const count = heartAggCountRef.current;
+        heartAggCountRef.current = 0;
+        heartAggTimerRef.current = null;
+        if (count >= 3) {
+          setSystemNotices((prev) => [
+            ...prev.slice(-19),
+            {
+              id: `hearts-${Date.now()}`,
+              kind: 'hearts',
+              text: `Viewers sent ${count} hearts`,
+            },
+          ]);
+        }
+      }, 2200);
+    }
+  });
+
+  useWsEvent('live.moderation', (raw: unknown) => {
+    const p = (raw as { payload?: any })?.payload ?? (raw as any);
+    if (!p || p.streamId !== streamId || !currentUserId || p.targetUserId !== currentUserId) {
+      return;
+    }
+    if (p.action === 'muted') {
+      setSelfMuted(true);
+      toast({
+        variant: 'destructive',
+        title: 'You are muted in this stream',
+        description: 'You can keep watching, but chat messages are disabled.',
+      });
+    } else if (p.action === 'unmuted') {
+      setSelfMuted(false);
+    } else if (p.action === 'banned') {
+      setSelfMuted(true);
+      onBanned?.();
+    }
+  });
+
+  useEffect(() => {
+    if (throttleSeconds <= 0) return;
+    const t = setInterval(() => {
+      setThrottleSeconds((s) => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [throttleSeconds]);
+
+  useEffect(() => {
+    return () => {
+      if (heartAggTimerRef.current) clearTimeout(heartAggTimerRef.current);
+    };
+  }, []);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -160,12 +242,22 @@ export function LiveChat({
     setHasUnreadBelow(false);
   };
 
-  const handleMuteUser = async (userId: string, username: string) => {
+  const handleMuteUser = async (
+    userId: string,
+    username: string,
+    durationMinutes: number | null
+  ) => {
+    const until = durationMinutes ? new Date(Date.now() + durationMinutes * 60_000).toISOString() : null;
     try {
-      await chatApi.muteUser(userId, { messages: true, calls: false });
+      await chatApi.muteUser(userId, { messages: true, calls: false, until });
       setMutedUserIds((prev) => new Set(prev).add(userId));
       setMessages((prev) => prev.filter((m) => m.userId !== userId));
-      toast({ title: `@${username} muted`, description: 'Messages hidden from this stream.' });
+      toast({
+        title: `@${username} muted`,
+        description: durationMinutes
+          ? `Muted in chat for ${durationMinutes >= 60 ? '1 hour' : `${durationMinutes} min`}.`
+          : 'Muted for the rest of this stream.',
+      });
     } catch (err) {
       toast({
         variant: 'destructive',
@@ -190,10 +282,12 @@ export function LiveChat({
     }
   };
 
+  const inputBlocked = disabled || selfMuted || throttleSeconds > 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = text.trim();
-    if (!trimmed || sending || disabled) return;
+    if (!trimmed || sending || inputBlocked) return;
 
     setSending(true);
     setText('');
@@ -206,10 +300,16 @@ export function LiveChat({
       }
     } catch (err) {
       setText(trimmed);
+      const errMsg = err instanceof Error ? err.message : 'Unable to send chat message';
+      if (/rate|limit|429|many requests/i.test(errMsg)) {
+        setThrottleSeconds(3);
+      } else if (/muted/i.test(errMsg)) {
+        setSelfMuted(true);
+      }
       toast({
         variant: 'destructive',
         title: 'Message failed',
-        description: err instanceof Error ? err.message : 'Unable to send chat message',
+        description: errMsg,
       });
     } finally {
       setSending(false);
@@ -270,12 +370,20 @@ export function LiveChat({
           {systemNotices.map((notice) => (
             <div
               key={notice.id}
-              className="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 text-[11px] text-emerald-600 dark:text-emerald-300"
-              data-testid="live-follower-notice"
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px]',
+                notice.kind === 'hearts'
+                  ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-300'
+                  : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+              )}
+              data-testid={notice.kind === 'hearts' ? 'live-heart-notice' : 'live-follower-notice'}
             >
-              <UserPlus className="w-3.5 h-3.5 shrink-0" />
-              <span className="font-semibold">@{notice.username}</span>
-              <span>followed</span>
+              {notice.kind === 'hearts' ? (
+                <Heart className="w-3.5 h-3.5 shrink-0 fill-current" />
+              ) : (
+                <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="font-medium">{notice.text}</span>
             </div>
           ))}
 
@@ -334,27 +442,43 @@ export function LiveChat({
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
-                              onClick={() => handleMuteUser(msg.userId, msg.username)}
+                              onClick={() => handleMuteUser(msg.userId, msg.username, 10)}
+                              className="gap-2 text-xs"
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              Mute 10 min
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleMuteUser(msg.userId, msg.username, 60)}
+                              className="gap-2 text-xs"
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              Mute 1 hour
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleMuteUser(msg.userId, msg.username, null)}
                               className="gap-2 text-xs"
                             >
                               <VolumeX className="w-3.5 h-3.5" />
-                              Mute user
+                              Mute rest of stream
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => handleBanUser(msg.userId, msg.username)}
                               className="gap-2 text-xs text-destructive focus:text-destructive"
                             >
                               <ShieldAlert className="w-3.5 h-3.5" />
-                              Ban user
+                              Ban from stream
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       ) : (
                         <span className="inline-flex items-center gap-1 font-semibold mr-1.5">
-                          <span>@{msg.username}</span>
+                          <span className={msgIsHost ? 'text-amber-500' : undefined}>
+                            @{msg.username}
+                          </span>
                           {msg.verified && <VerifiedBadge size="sm" />}
                           {msgIsHost && (
-                            <span className="rounded bg-red-600/15 text-red-600 px-1 py-0.2 text-[9px] font-bold uppercase">
+                            <span className="rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 px-1 py-0.2 text-[9px] font-bold uppercase">
                               Host
                             </span>
                           )}
@@ -394,26 +518,104 @@ export function LiveChat({
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="p-2.5 border-t flex items-center gap-2 bg-muted/30">
-        <Input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={200}
-          disabled={disabled || sending}
-          placeholder={disabled ? 'Chat disabled' : 'Send a message (max 200)...'}
-          className="h-8 text-xs"
-          data-testid="live-chat-input"
-        />
-        <Button
-          type="submit"
-          size="icon"
-          className="h-8 w-8 shrink-0"
-          disabled={disabled || sending || !text.trim()}
-          aria-label="Send live chat message"
-          data-testid="live-chat-send-btn"
+      {selfMuted && (
+        <div
+          data-testid="live-muted-banner"
+          className="px-3 py-1.5 border-t bg-amber-500/10 text-amber-600 dark:text-amber-300 text-[11px] font-medium flex items-center gap-1.5"
         >
-          {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-        </Button>
+          <VolumeX className="w-3.5 h-3.5 shrink-0" />
+          <span>You are muted in this stream</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="p-2.5 border-t space-y-1 bg-muted/30">
+        <div className="flex items-center gap-1.5">
+          {!disabled && !selfMuted && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                  aria-label="Open reactions"
+                  data-testid="live-chat-emoji-btn"
+                >
+                  <Smile className="w-4 h-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="start" className="w-auto p-1.5 flex items-center gap-1">
+                {REACTION_CODEPOINTS.map((cp) => {
+                  const sym = String.fromCodePoint(cp);
+                  return (
+                    <button
+                      key={cp}
+                      type="button"
+                      onClick={() => setText((prev) => `${prev}${sym}`.slice(0, 200))}
+                      className="h-8 w-8 rounded hover:bg-muted text-base flex items-center justify-center"
+                    >
+                      {sym}
+                    </button>
+                  );
+                })}
+              </PopoverContent>
+            </Popover>
+          )}
+
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={200}
+            disabled={inputBlocked || sending}
+            placeholder={
+              selfMuted
+                ? 'You are muted in chat'
+                : throttleSeconds > 0
+                ? `Wait ${throttleSeconds}s...`
+                : disabled
+                ? 'Chat disabled'
+                : 'Say something nice...'
+            }
+            className="h-8 text-xs"
+            data-testid="live-chat-input"
+          />
+
+          {onQuickHeart && !disabled && (
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              onClick={onQuickHeart}
+              className="h-8 w-8 shrink-0 text-rose-500 border-rose-500/30 hover:bg-rose-500/10"
+              aria-label="Send heart"
+              data-testid="live-chat-quick-heart-btn"
+            >
+              <Heart className="w-3.5 h-3.5 fill-rose-500" />
+            </Button>
+          )}
+
+          {text.trim().length > 0 && (
+            <Button
+              type="submit"
+              size="icon"
+              className="h-8 w-8 shrink-0"
+              disabled={inputBlocked || sending}
+              aria-label="Send live chat message"
+              data-testid="live-chat-send-btn"
+            >
+              {sending ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+            </Button>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between text-[10px] text-muted-foreground px-1">
+          <span>{throttleSeconds > 0 ? `Wait ${throttleSeconds}s` : 'Press Enter to send'}</span>
+          <span className="tabular-nums">{text.length}/200</span>
+        </div>
       </form>
     </div>
   );

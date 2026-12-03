@@ -1,38 +1,70 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Radio, RefreshCw } from 'lucide-react';
+import { Compass, Plus, Radio, RefreshCw, Users } from 'lucide-react';
 import { AppHeader } from '@/components/layout/app-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LiveStreamCard } from '@/components/live/live-stream-card';
+import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
 import { liveApi, type LiveStreamCategory } from '@/lib/live-api';
 import { cn } from '@/lib/utils';
 
-const CATEGORIES: Array<{ value: 'all' | LiveStreamCategory; label: string }> = [
+type FeedFilterTab = 'all' | 'following' | LiveStreamCategory;
+
+const FILTER_TABS: Array<{ value: FeedFilterTab; label: string }> = [
   { value: 'all', label: 'All' },
+  { value: 'following', label: 'Following' },
+  { value: 'talk', label: 'Talk' },
   { value: 'gaming', label: 'Gaming' },
   { value: 'music', label: 'Music' },
-  { value: 'talk', label: 'Talk' },
   { value: 'education', label: 'Education' },
   { value: 'other', label: 'Other' },
 ];
 
 export default function LiveDirectoryPage() {
-  const [category, setCategory] = useState<'all' | LiveStreamCategory>('all');
+  const [activeTab, setActiveTab] = useState<FeedFilterTab>('all');
+  const [limit, setLimit] = useState(18);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const selectedCategory: LiveStreamCategory | undefined =
+    activeTab !== 'all' && activeTab !== 'following' ? activeTab : undefined;
 
   const { data: streams = [], isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['live-streams', 'directory', category],
+    queryKey: ['live-streams', 'directory', selectedCategory ?? 'all', limit],
     queryFn: () =>
       liveApi.listStreams({
         status: 'live',
-        category: category === 'all' ? undefined : category,
-        limit: 30,
+        category: selectedCategory,
+        limit,
       }),
     refetchInterval: 15_000,
   });
+
+  const visibleStreams = useMemo(() => {
+    const filtered =
+      activeTab === 'following' ? streams.filter((s) => Boolean(s.isFollowingHost)) : streams;
+    return [...filtered].sort((a, b) => b.viewerCount - a.viewerCount);
+  }, [streams, activeTab]);
+
+  // Infinite scroll trigger when scrolling near bottom and server returned a full page
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || streams.length < limit || limit >= 50) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !isFetching) {
+          setLimit((prev) => Math.min(50, prev + 12));
+        }
+      },
+      { rootMargin: '160px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [streams.length, limit, isFetching]);
 
   return (
     <div>
@@ -46,7 +78,7 @@ export default function LiveDirectoryPage() {
               Live Streams
             </h1>
             <p className="text-sm text-muted-foreground">
-              Watch active broadcasts or start your own live stream from browser or OBS.
+              Watch live broadcasts from creators or go live from your browser or OBS.
             </p>
           </div>
 
@@ -62,7 +94,12 @@ export default function LiveDirectoryPage() {
               <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin')} />
               Refresh
             </Button>
-            <Button asChild size="sm" className="gap-1.5 bg-red-600 hover:bg-red-700 text-white" data-testid="go-live-cta">
+            <Button
+              asChild
+              size="sm"
+              className="gap-1.5 bg-red-600 hover:bg-red-700 text-white"
+              data-testid="go-live-cta"
+            >
               <Link href="/live/create">
                 <Plus className="w-4 h-4" />
                 Go Live
@@ -71,21 +108,25 @@ export default function LiveDirectoryPage() {
           </div>
         </div>
 
-        {/* Category Filter */}
-        <div className="flex flex-wrap items-center gap-2">
-          {CATEGORIES.map((c) => (
+        {/* All / Following / Categories tabs */}
+        <div className="flex flex-wrap items-center gap-2" data-testid="live-filter-tabs">
+          {FILTER_TABS.map((tab) => (
             <button
-              key={c.value}
+              key={tab.value}
               type="button"
-              onClick={() => setCategory(c.value)}
+              onClick={() => {
+                setActiveTab(tab.value);
+                setLimit(18);
+              }}
+              data-testid={`live-filter-tab-${tab.value}`}
               className={cn(
                 'px-3 py-1.5 rounded-full text-xs font-medium border transition-colors',
-                category === c.value
+                activeTab === tab.value
                   ? 'bg-primary text-primary-foreground border-primary'
                   : 'bg-card text-muted-foreground hover:text-foreground'
               )}
             >
-              {c.label}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -100,29 +141,68 @@ export default function LiveDirectoryPage() {
               </div>
             ))}
           </div>
-        ) : streams.length === 0 ? (
-          <div
-            data-testid="live-empty-state"
-            className="rounded-xl border border-dashed p-12 text-center space-y-3 bg-card/50"
-          >
-            <Radio className="w-10 h-10 text-muted-foreground mx-auto" />
-            <h2 className="text-base font-semibold">No live streams right now</h2>
-            <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Be the first to go live! Broadcast directly from your webcam or stream via OBS RTMP.
-            </p>
-            <Button asChild size="sm" className="gap-1.5 bg-red-600 hover:bg-red-700 text-white">
-              <Link href="/live/create">
-                <Plus className="w-4 h-4" />
-                Start Broadcast
-              </Link>
-            </Button>
+        ) : visibleStreams.length === 0 ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            <div
+              data-testid="live-empty-state"
+              className="lg:col-span-2 rounded-xl border border-dashed p-10 text-center space-y-4 bg-card/50"
+            >
+              <div className="mx-auto w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center">
+                <Radio className="w-7 h-7 text-red-500" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-base font-semibold">
+                  {activeTab === 'following'
+                    ? 'No followed creators are live right now'
+                    : 'No one is live right now'}
+                </h2>
+                <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                  Follow creators to catch their broadcasts in your live feed, or start streaming
+                  yourself right now.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <Button asChild size="sm" className="gap-1.5 bg-red-600 hover:bg-red-700 text-white">
+                  <Link href="/live/create">
+                    <Plus className="w-4 h-4" />
+                    Go live
+                  </Link>
+                </Button>
+                {activeTab === 'following' ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setActiveTab('all')}
+                    className="gap-1.5"
+                  >
+                    <Compass className="w-4 h-4" />
+                    Browse all live
+                  </Button>
+                ) : (
+                  <Button asChild size="sm" variant="outline" className="gap-1.5">
+                    <Link href="/explore">
+                      <Users className="w-4 h-4" />
+                      Follow creators to see them here
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-1">
+              <SuggestedUsersWidget />
+            </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {streams.map((stream) => (
-              <LiveStreamCard key={stream.id} stream={stream} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {visibleStreams.map((stream) => (
+                <LiveStreamCard key={stream.id} stream={stream} />
+              ))}
+            </div>
+            <div ref={sentinelRef} className="h-4" aria-hidden="true" />
+          </>
         )}
       </div>
     </div>

@@ -52,6 +52,7 @@ export interface LiveStreamDTO {
   createdAt: string;
   host: LiveHostSummary | null;
   isFollowingHost?: boolean;
+  isMutedInChat?: boolean;
   ingressConnected?: boolean;
   recentViewers?: LiveRecentViewerSummary[];
   summary?: LiveStreamSummaryStats;
@@ -134,6 +135,20 @@ function normalizeStream(s: LiveStreamDTO): LiveStreamDTO {
         }
       : undefined,
   };
+}
+
+export function formatCompactViewerCount(count: number): string {
+  const safe = Math.max(0, Math.floor(count || 0));
+  if (safe < 1000) return String(safe);
+  if (safe < 10_000) {
+    const val = (safe / 1000).toFixed(1).replace(/\.0$/, '');
+    return `${val}K`;
+  }
+  if (safe < 1_000_000) {
+    return `${Math.round(safe / 1000)}K`;
+  }
+  const m = (safe / 1_000_000).toFixed(1).replace(/\.0$/, '');
+  return `${m}M`;
 }
 
 export function resolveLivekitPublicUrl(serverUrl?: string | null): string {

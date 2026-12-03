@@ -1,13 +1,28 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Flag, Loader2, MessageSquare, PanelRightClose, Share2, Users } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Flag,
+  Heart,
+  Loader2,
+  MessageSquare,
+  PanelRightClose,
+  RefreshCw,
+  Share2,
+  ShieldAlert,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LiveHeader } from '@/components/live/live-header';
 import { LivePlayer } from '@/components/live/live-player';
 import { LiveChat } from '@/components/live/live-chat';
-import { HeartAnimation } from '@/components/live/heart-animation';
+import { HeartAnimation, type HeartAnimationHandle } from '@/components/live/heart-animation';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import {
   liveApi,
@@ -30,13 +45,39 @@ export default function LiveWatchPage() {
   const [loading, setLoading] = useState(true);
   const [streamEnded, setStreamEnded] = useState(false);
   const [streamFull, setStreamFull] = useState(false);
+  const [bannedFromStream, setBannedFromStream] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [chatOpen, setChatOpen] = useState(true);
-  const [reportOpen, setReportOpen] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
+  const [chatOpen, setChatOpen] = useState(true);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [mutedAudio, setMutedAudio] = useState(false);
+  const [overlayVisible, setOverlayVisible] = useState(true);
+
+  const heartRef = useRef<HeartAnimationHandle>(null);
+  const hideOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const resetOverlayTimer = useCallback(() => {
+    setOverlayVisible(true);
+    if (hideOverlayTimerRef.current) clearTimeout(hideOverlayTimerRef.current);
+    hideOverlayTimerRef.current = setTimeout(() => {
+      setOverlayVisible(false);
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    resetOverlayTimer();
+    return () => {
+      if (hideOverlayTimerRef.current) clearTimeout(hideOverlayTimerRef.current);
+    };
+  }, [resetOverlayTimer]);
+
+  // Load stream metadata + watch token; auto-retry after 5s on transient failure
   useEffect(() => {
     if (!streamId) return;
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     setLoading(true);
     setErrorMsg(null);
     setStreamFull(false);
@@ -66,7 +107,13 @@ export default function LiveWatchPage() {
         } else if (err instanceof StreamEndedError) {
           setStreamEnded(true);
         } else {
-          setErrorMsg(err instanceof Error ? err.message : 'Unable to load stream');
+          const msg = err instanceof Error ? err.message : 'Connection failed';
+          setErrorMsg(msg);
+          if (!/forbidden|private|followers|not found/i.test(msg)) {
+            retryTimer = setTimeout(() => {
+              if (!cancelled) setRetryCount((c) => c + 1);
+            }, 5000);
+          }
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -75,14 +122,33 @@ export default function LiveWatchPage() {
 
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [streamId]);
+  }, [streamId, retryCount]);
+
+  // 5s metadata/viewer count poll fallback while live
+  useEffect(() => {
+    if (!streamId || streamEnded || streamFull || errorMsg || bannedFromStream) return;
+    const id = setInterval(async () => {
+      try {
+        const updated = await liveApi.getStream(streamId);
+        setViewerCount(updated.viewerCount);
+        if (updated.status === 'ended') {
+          setStreamEnded(true);
+          setStream(updated);
+        }
+      } catch {
+        // Ignore transient poll hiccup
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [streamId, streamEnded, streamFull, errorMsg, bannedFromStream]);
 
   useEffect(() => {
-    if (!streamId || streamEnded || streamFull || errorMsg) return;
+    if (!streamId || streamEnded || streamFull || errorMsg || bannedFromStream) return;
     subscribeLive(streamId);
     return () => unsubscribeLive(streamId);
-  }, [streamId, streamEnded, streamFull, errorMsg, subscribeLive, unsubscribeLive]);
+  }, [streamId, streamEnded, streamFull, errorMsg, bannedFromStream, subscribeLive, unsubscribeLive]);
 
   useWsEvent('live.viewer_count', (raw: unknown) => {
     const p = (raw as { payload?: { streamId?: string; count?: number } })?.payload ??
@@ -100,6 +166,16 @@ export default function LiveWatchPage() {
     }
   });
 
+  const handleCopyLink = async () => {
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    try {
+      await navigator.clipboard.writeText(url);
+      toast({ title: 'Stream link copied' });
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
   const handleShare = async () => {
     const url = typeof window !== 'undefined' ? window.location.href : '';
     try {
@@ -107,8 +183,7 @@ export default function LiveWatchPage() {
         await navigator.share({ title: stream?.title || 'Live on Nebron', url });
         return;
       }
-      await navigator.clipboard.writeText(url);
-      toast({ title: 'Stream link copied' });
+      await handleCopyLink();
     } catch {
       // Ignore cancel
     }
@@ -116,9 +191,39 @@ export default function LiveWatchPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh] gap-2 text-sm text-muted-foreground">
-        <Loader2 className="w-5 h-5 animate-spin" />
-        Joining live broadcast...
+      <div
+        data-testid="live-watch-loading"
+        className="relative flex flex-col items-center justify-center min-h-[70vh] gap-3 text-sm text-muted-foreground p-6 text-center"
+      >
+        {stream?.thumbnailUrl && (
+          <img
+            src={stream.thumbnailUrl}
+            alt="Loading stream thumbnail"
+            className="w-64 aspect-video rounded-xl object-cover border opacity-75 shadow"
+          />
+        )}
+        <div className="flex items-center gap-2">
+          <Loader2 className="w-5 h-5 animate-spin text-red-500" />
+          <span>Connecting to stream...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (bannedFromStream) {
+    return (
+      <div
+        data-testid="live-stream-banned"
+        className="max-w-lg mx-auto my-16 rounded-xl border p-10 text-center space-y-3 bg-card"
+      >
+        <ShieldAlert className="w-10 h-10 text-destructive mx-auto" />
+        <h2 className="text-xl font-bold">You were removed from this stream</h2>
+        <p className="text-sm text-muted-foreground">
+          The host restricted your access to this live broadcast.
+        </p>
+        <Button asChild size="sm" variant="secondary">
+          <Link href="/live">Back to Live</Link>
+        </Button>
       </div>
     );
   }
@@ -132,39 +237,117 @@ export default function LiveWatchPage() {
         <Users className="w-10 h-10 text-amber-500 mx-auto" />
         <h2 className="text-xl font-bold">Stream full</h2>
         <p className="text-sm text-muted-foreground">
-          This broadcast has reached the maximum concurrent viewer capacity (10,000).
+          This broadcast has reached maximum concurrent viewer capacity.
         </p>
+        <Button asChild size="sm" variant="secondary">
+          <Link href="/live">Browse other streams</Link>
+        </Button>
       </div>
     );
   }
 
   if (errorMsg || !stream) {
     return (
-      <div className="max-w-lg mx-auto my-16 rounded-xl border p-10 text-center space-y-3 bg-card">
-        <h2 className="text-lg font-semibold">Unable to watch stream</h2>
-        <p className="text-sm text-muted-foreground">{errorMsg || 'Stream not found.'}</p>
+      <div
+        data-testid="live-watch-error"
+        className="max-w-lg mx-auto my-16 rounded-xl border p-10 text-center space-y-4 bg-card"
+      >
+        <div className="space-y-1.5">
+          <h2 className="text-lg font-semibold">Connection failed</h2>
+          <p className="text-sm text-muted-foreground">
+            {errorMsg || 'Unable to connect to this live stream.'}
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setRetryCount((c) => c + 1)}
+            className="gap-1.5"
+            data-testid="live-watch-retry-btn"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Retry
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link href="/live">Back to live</Link>
+          </Button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-1rem)] max-w-7xl mx-auto">
-      <LiveHeader stream={stream} viewerCount={viewerCount} />
+    <div
+      className="fixed inset-0 z-50 bg-black lg:static lg:z-auto lg:bg-transparent flex flex-col lg:h-[calc(100vh-1rem)] max-w-7xl mx-auto"
+      data-testid="live-watch-shell"
+    >
+      {/* Desktop Top Header */}
+      <div className="hidden lg:block">
+        <LiveHeader
+          stream={stream}
+          viewerCount={viewerCount}
+          onShare={handleShare}
+          onCopyLink={handleCopyLink}
+          onReport={stream.hostId ? () => setReportOpen(true) : undefined}
+        />
+      </div>
 
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-4 p-4">
-        <div className="flex-1 min-h-0 flex flex-col gap-3">
-          <div className="flex-1 min-h-[340px]">
+      {/* Mobile Floating Overlay Header (auto-fades on tap) */}
+      <div
+        className={
+          overlayVisible || streamEnded
+            ? 'lg:hidden absolute top-0 inset-x-0 z-30 transition-opacity duration-200 opacity-100'
+            : 'lg:hidden absolute top-0 inset-x-0 z-30 transition-opacity duration-200 opacity-0 pointer-events-none'
+        }
+      >
+        <LiveHeader
+          stream={stream}
+          viewerCount={viewerCount}
+          overlayMode
+          onShare={handleShare}
+          onCopyLink={handleCopyLink}
+          onReport={stream.hostId ? () => setReportOpen(true) : undefined}
+        />
+      </div>
+
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:gap-4 lg:p-4 relative">
+        <div className="flex-1 min-h-0 flex flex-col lg:gap-3 relative">
+          <div className="flex-1 min-h-0 relative">
             <LivePlayer
               token={token}
               livekitUrl={livekitUrl}
               streamEnded={streamEnded}
+              hostId={stream.hostId}
               hostUsername={stream.host?.username}
+              hostName={stream.host?.name}
+              hostAvatarUrl={stream.host?.avatarUrl}
+              isFollowingHost={stream.isFollowingHost}
+              thumbnailUrl={stream.thumbnailUrl}
+              mutedAudio={mutedAudio}
+              onToggleMuteAudio={() => setMutedAudio((v) => !v)}
+              onDoubleTapHeart={() => heartRef.current?.triggerBurst(1)}
+              onTapStage={resetOverlayTimer}
+              showControls={overlayVisible || streamEnded}
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-2.5">
+          {/* Desktop Action Bar */}
+          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-2.5">
             <div className="flex items-center gap-2">
-              <HeartAnimation streamId={streamId} disabled={streamEnded} />
+              <HeartAnimation ref={heartRef} streamId={streamId} disabled={streamEnded} />
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMutedAudio((v) => !v)}
+                className="gap-1.5"
+                data-testid="live-desktop-mute-btn"
+              >
+                {mutedAudio ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                {mutedAudio ? 'Unmute' : 'Audio'}
+              </Button>
 
               <Button
                 type="button"
@@ -216,15 +399,82 @@ export default function LiveWatchPage() {
           </div>
         </div>
 
-        {chatOpen && (
-          <div className="w-full lg:w-[340px] h-[360px] lg:h-full shrink-0">
+        {/* Responsive Live Chat Panel (sidebar on desktop, bottom sheet on mobile) */}
+        {(chatOpen || mobileChatOpen) && (
+          <div
+            data-testid={mobileChatOpen ? 'mobile-viewer-chat-sheet' : 'desktop-viewer-chat-sidebar'}
+            className={
+              mobileChatOpen
+                ? 'fixed inset-x-0 bottom-16 z-30 h-[50vh] px-2 pb-2 lg:static lg:inset-auto lg:bottom-auto lg:z-auto lg:w-[340px] lg:h-full lg:p-0 shrink-0'
+                : 'hidden lg:block w-[340px] h-full shrink-0'
+            }
+          >
             <LiveChat
               streamId={streamId}
               hostId={stream.hostId}
               disabled={streamEnded}
+              isMuted={Boolean(stream.isMutedInChat)}
+              onQuickHeart={() => heartRef.current?.triggerBurst(1)}
+              onBanned={() => setBannedFromStream(true)}
+              className="shadow-2xl lg:shadow-none"
             />
           </div>
         )}
+      </div>
+
+      {/* Mobile Floating Bottom Controls Bar */}
+      <div className="lg:hidden bg-black/85 border-t border-white/10 px-3 py-2.5 pb-4 flex items-center justify-between gap-2 z-30 shrink-0">
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => heartRef.current?.triggerBurst(1)}
+            disabled={streamEnded}
+            className="h-10 px-3 gap-1.5 text-rose-500"
+            data-testid="mobile-viewer-heart-btn"
+          >
+            <Heart className="w-4 h-4 fill-rose-500" />
+            <span>Like</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={handleShare}
+            className="h-10 px-3"
+            aria-label="Share stream"
+          >
+            <Share2 className="w-4 h-4" />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => setMutedAudio((v) => !v)}
+            className="h-10 px-3"
+            aria-label={mutedAudio ? 'Unmute audio' : 'Mute audio'}
+          >
+            {mutedAudio ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </Button>
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => setMobileChatOpen((v) => !v)}
+          className="h-10 px-3 gap-1.5"
+          data-testid="mobile-viewer-chat-toggle"
+        >
+          <MessageSquare className="w-4 h-4" />
+          <span>Chat</span>
+          {mobileChatOpen ? (
+            <ChevronDown className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronUp className="w-3.5 h-3.5" />
+          )}
+        </Button>
       </div>
 
       {stream.hostId && (
