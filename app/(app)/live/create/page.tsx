@@ -57,6 +57,7 @@ import {
   connectWhipBroadcast,
   liveApi,
   type CreateLiveStreamResponse,
+  type WhipBroadcastHandle,
   type LiveRecentViewerSummary,
   type LiveStreamAudience,
   type LiveStreamCategory,
@@ -160,7 +161,7 @@ export default function GoLiveCreatePage() {
 
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
   const localMediaRef = useRef<MediaStream | null>(null);
-  const whipDisconnectRef = useRef<(() => void) | null>(null);
+  const whipDisconnectRef = useRef<WhipBroadcastHandle | null>(null);
   const thumbInputRef = useRef<HTMLInputElement | null>(null);
   const micMutedRef = useRef(micMuted);
   const recoveryCheckedRef = useRef(false);
@@ -591,6 +592,10 @@ export default function GoLiveCreatePage() {
     }
   };
 
+  const handleReplaceWhipVideoTrack = useCallback((track: MediaStreamTrack | null) => {
+    whipDisconnectRef.current?.replaceVideoTrack?.(track).catch(() => {});
+  }, []);
+
   const handleFlipCamera = () => {
     if (cameras.length < 2) return;
     const idx = cameras.findIndex((c) => c.deviceId === selectedCameraId);
@@ -1012,6 +1017,7 @@ export default function GoLiveCreatePage() {
               initialTopSupporter={summaryStats?.topSupporter ?? null}
               videoPreviewRef={videoPreviewRef}
               activeMediaStream={activeMediaStream}
+              onReplaceWhipVideoTrack={handleReplaceWhipVideoTrack}
               onRequestEnd={handleEndStream}
               ending={ending}
             />

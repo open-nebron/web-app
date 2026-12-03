@@ -79,7 +79,6 @@ function HostLiveKitSync({
   }, [room, selectedCameraId, screenTrack, camMuted]);
 
   useEffect(() => {
-    let active = true;
     const syncScreen = async () => {
       if (screenTrack) {
         try {
@@ -92,15 +91,12 @@ function HostLiveKitSync({
         }
       } else {
         const pub = localParticipant.getTrackPublication(Track.Source.ScreenShare);
-        if (pub?.track && active) {
+        if (pub?.track) {
           await localParticipant.unpublishTrack(pub.track).catch(() => {});
         }
       }
     };
     syncScreen();
-    return () => {
-      active = false;
-    };
   }, [localParticipant, screenTrack]);
 
   useEffect(() => {
@@ -152,6 +148,7 @@ export interface LiveHostDashboardProps {
   initialTopSupporter: (LiveRecentViewerSummary & { hearts: number }) | null;
   videoPreviewRef: React.RefObject<HTMLVideoElement>;
   activeMediaStream: MediaStream | null;
+  onReplaceWhipVideoTrack?: (track: MediaStreamTrack | null) => void;
   onRequestEnd: () => Promise<void>;
   ending: boolean;
 }
@@ -178,6 +175,7 @@ export function LiveHostDashboard({
   initialTopSupporter,
   videoPreviewRef,
   activeMediaStream,
+  onReplaceWhipVideoTrack,
   onRequestEnd,
   ending,
 }: LiveHostDashboardProps) {
@@ -327,9 +325,10 @@ export function LiveHostDashboard({
     };
   }, [stopScreenShare]);
 
-  // Sync camera or screen track to preview element when NOT using LiveKitRoom fallback
+  // Sync camera or screen track to preview element & optional direct WHIP sender
   useEffect(() => {
     if (useLivekitFallbackRoom) return;
+    onReplaceWhipVideoTrack?.(screenTrack ?? activeMediaStream?.getVideoTracks()[0] ?? null);
     const el = videoPreviewRef.current;
     if (!el) return;
     if (screenTrack) {
@@ -341,7 +340,7 @@ export function LiveHostDashboard({
       el.srcObject = activeMediaStream;
       el.play().catch(() => {});
     }
-  }, [activeMediaStream, screenTrack, useLivekitFallbackRoom, videoPreviewRef]);
+  }, [activeMediaStream, screenTrack, useLivekitFallbackRoom, videoPreviewRef, onReplaceWhipVideoTrack]);
 
   const formatTimer = (secs: number) => {
     const h = Math.floor(secs / 3600);

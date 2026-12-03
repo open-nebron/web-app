@@ -162,11 +162,15 @@ export function resolveLivekitPublicUrl(serverUrl?: string | null): string {
   return serverUrl || process.env.NEXT_PUBLIC_LIVEKIT_URL || 'ws://localhost:7880';
 }
 
+export type WhipBroadcastHandle = (() => void) & {
+  replaceVideoTrack?: (track: MediaStreamTrack | null) => Promise<void>;
+};
+
 export async function connectWhipBroadcast(
   whipUrl: string,
   stream: MediaStream,
   bearerToken?: string
-): Promise<() => void> {
+): Promise<WhipBroadcastHandle> {
   const pc = new RTCPeerConnection({
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   });
@@ -196,7 +200,7 @@ export async function connectWhipBroadcast(
   await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
   const resourceLocation = res.headers.get('location');
-  return () => {
+  const disconnect: WhipBroadcastHandle = () => {
     try {
       pc.close();
     } catch {
@@ -206,6 +210,13 @@ export async function connectWhipBroadcast(
       fetch(resourceLocation, { method: 'DELETE' }).catch(() => {});
     }
   };
+  disconnect.replaceVideoTrack = async (track: MediaStreamTrack | null) => {
+    const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
+    if (videoSender) {
+      await videoSender.replaceTrack(track).catch(() => {});
+    }
+  };
+  return disconnect;
 }
 
 export const liveApi = {

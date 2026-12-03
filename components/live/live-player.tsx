@@ -76,7 +76,13 @@ function SubscriberStage({
     { onlySubscribed: true }
   );
 
-  const primaryTrack = tracks.find((t) => Boolean(t.publication)) as
+  const screenTrackRef = tracks.find(
+    (t) => t.source === Track.Source.ScreenShare && Boolean(t.publication)
+  );
+  const cameraTrackRef = tracks.find(
+    (t) => t.source === Track.Source.Camera && Boolean(t.publication)
+  );
+  const primaryTrack = (screenTrackRef ?? cameraTrackRef) as
     | import('@livekit/components-react').TrackReference
     | undefined;
 
@@ -153,6 +159,7 @@ function SubscriberStage({
   return (
     <div className="relative w-full h-full bg-black flex items-center justify-center">
       <VideoTrack
+        key={primaryTrack.publication?.trackSid || primaryTrack.source}
         trackRef={primaryTrack}
         className={cn(
           'w-full h-full',
