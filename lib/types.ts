@@ -146,7 +146,7 @@ export interface Post {
   recommendationReason?: 'following' | 'similar_interest' | 'trending' | 'discovery';
 }
 
-export type ShareContentType = 'post' | 'reel' | 'comment';
+export type ShareContentType = 'post' | 'reel' | 'comment' | 'live';
 
 export interface ShareContentResponse {
   url: string;
@@ -637,7 +637,7 @@ export interface UserProfileStats {
   totalSavesReceived?: number;
 }
 
-export type SocialSearchType = 'posts' | 'reels';
+export type SocialSearchType = 'posts' | 'reels' | 'live';
 
 export interface SocialSearchResponse<T = Post | ReelItem> {
   query: string;

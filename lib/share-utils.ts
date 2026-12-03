@@ -19,6 +19,9 @@ export function getFallbackShareUrl(
   if (contentType === 'reel') {
     return `${base}/reels/${contentId}`;
   }
+  if (contentType === 'live') {
+    return `${base}/live/${contentId}`;
+  }
   const targetPrefix = options?.parentType === 'reel' ? 'reels' : 'posts';
   if (options?.parentId) {
     return `${base}/${targetPrefix}/${options.parentId}#comment-${contentId}`;

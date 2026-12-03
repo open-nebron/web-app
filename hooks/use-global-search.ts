@@ -8,6 +8,7 @@ import { chatApi } from '@/lib/chat-api';
 import { spacesApi } from '@/lib/spaces-api';
 import type { DiscoverSpaceItem } from '@/lib/spaces-api';
 import type { Post, ReelItem, TrendingHashtag, UserFollowItem } from '@/lib/types';
+import type { LiveStreamDTO } from '@/lib/live-api';
 import type { SearchMessageResult } from '@/lib/chat-types';
 import type { GlobalSearchTab } from '@/lib/search-utils';
 
@@ -33,6 +34,7 @@ export function useGlobalSearchData({
   const wantUsers = enabled && hasQuery && (tab === 'all' || tab === 'users');
   const wantPosts = enabled && hasQuery && (tab === 'all' || tab === 'posts');
   const wantReels = enabled && hasQuery && (tab === 'all' || tab === 'reels');
+  const wantLive = enabled && hasQuery && (tab === 'all' || tab === 'live');
   const wantHashtags = enabled && (tab === 'hashtags' || (tab === 'all' && hasQuery));
   const wantSpaces = enabled && hasQuery && (tab === 'all' || tab === 'spaces');
   const wantMessages = enabled && hasQuery && tab === 'messages';
@@ -56,6 +58,13 @@ export function useGlobalSearchData({
     queryFn: () => exploreApi.searchSocial({ q: trimmed, type: 'reels', limit }),
     enabled: wantReels,
     staleTime: 15_000,
+  });
+
+  const liveQuery = useQuery({
+    queryKey: ['global-search', 'live', trimmed, limit],
+    queryFn: () => exploreApi.searchSocial({ q: trimmed, type: 'live', limit }),
+    enabled: wantLive,
+    staleTime: 10_000,
   });
 
   const hashtagsQuery = useQuery<TrendingHashtag[]>({
@@ -95,6 +104,7 @@ export function useGlobalSearchData({
   const users = usersQuery.data ?? [];
   const posts = (postsQuery.data?.items ?? []) as Post[];
   const reels = (reelsQuery.data?.items ?? []) as ReelItem[];
+  const liveStreams = (liveQuery.data?.items ?? []) as LiveStreamDTO[];
   const spaces = (spacesQuery.data?.data ?? []) as DiscoverSpaceItem[];
   const messages = messagesQuery.data ?? [];
 
@@ -102,6 +112,7 @@ export function useGlobalSearchData({
     (wantUsers && usersQuery.isLoading) ||
     (wantPosts && postsQuery.isLoading) ||
     (wantReels && reelsQuery.isLoading) ||
+    (wantLive && liveQuery.isLoading) ||
     (wantHashtags && hashtagsQuery.isLoading && hasQuery) ||
     (wantSpaces && spacesQuery.isLoading) ||
     (wantMessages && messagesQuery.isLoading);
@@ -110,6 +121,7 @@ export function useGlobalSearchData({
     users,
     posts,
     reels,
+    liveStreams,
     hashtags,
     spaces,
     messages,
@@ -118,6 +130,7 @@ export function useGlobalSearchData({
       users: wantUsers && (usersQuery.isLoading || usersQuery.isFetching),
       posts: wantPosts && (postsQuery.isLoading || postsQuery.isFetching),
       reels: wantReels && (reelsQuery.isLoading || reelsQuery.isFetching),
+      live: wantLive && (liveQuery.isLoading || liveQuery.isFetching),
       hashtags: wantHashtags && (hashtagsQuery.isLoading || hashtagsQuery.isFetching),
       spaces: wantSpaces && (spacesQuery.isLoading || spacesQuery.isFetching),
       messages: wantMessages && (messagesQuery.isLoading || messagesQuery.isFetching),

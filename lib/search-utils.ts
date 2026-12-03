@@ -3,6 +3,7 @@ export type GlobalSearchTab =
   | 'users'
   | 'posts'
   | 'reels'
+  | 'live'
   | 'hashtags'
   | 'spaces'
   | 'messages';
@@ -12,6 +13,7 @@ export const GLOBAL_SEARCH_TABS: readonly GlobalSearchTab[] = [
   'users',
   'posts',
   'reels',
+  'live',
   'hashtags',
   'spaces',
 ] as const;
@@ -26,6 +28,7 @@ export function parseSearchTab(raw?: string | null): GlobalSearchTab {
     normalized === 'users' ||
     normalized === 'posts' ||
     normalized === 'reels' ||
+    normalized === 'live' ||
     normalized === 'hashtags' ||
     normalized === 'spaces' ||
     normalized === 'messages'

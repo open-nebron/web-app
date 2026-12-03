@@ -49,6 +49,7 @@ import {
   Loader2,
   X,
   Flag,
+  Radio,
 } from 'lucide-react';
 
 interface PostCardProps {
@@ -366,6 +367,18 @@ export const PostCard = React.memo(function PostCard({
                           Edit post
                         </DropdownMenuItem>
                       )}
+                      <DropdownMenuItem
+                        onClick={() => {
+                          const qTitle = (post.body || '').trim().slice(0, 100);
+                          router.push(
+                            qTitle ? `/live/create?title=${encodeURIComponent(qTitle)}` : '/live/create'
+                          );
+                        }}
+                        data-testid={`post-go-live-${post.id}`}
+                      >
+                        <Radio className="w-4 h-4 mr-2 text-red-500" />
+                        Go live from post
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={handleDelete}
                         className="text-destructive focus:text-destructive"

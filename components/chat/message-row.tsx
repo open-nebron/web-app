@@ -34,6 +34,7 @@ import { MessageReactions } from './message-reactions';
 import { EmojiPicker } from './emoji-picker';
 import { ForwardDialog } from './forward-dialog';
 import { CallInviteCard } from './call-invite-card';
+import { LiveStreamChatCard } from '@/components/live/live-stream-chat-card';
 import { MentionText } from './mention-text';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { useAuthStore } from '@/lib/auth-store';
@@ -777,14 +778,22 @@ export function MessageRow({
                   )}
 
                   {message.body ? (
-                    <MentionText
-                      body={message.body}
-                      mentions={message.mentions}
-                      isSelf={isSelf}
-                      nicknameMap={nicknameMap}
-                      customEmojis={customEmojis}
-                      searchQuery={searchQuery}
-                    />
+                    <>
+                      <MentionText
+                        body={message.body}
+                        mentions={message.mentions}
+                        isSelf={isSelf}
+                        nicknameMap={nicknameMap}
+                        customEmojis={customEmojis}
+                        searchQuery={searchQuery}
+                      />
+                      {(() => {
+                        const match = message.body.match(/\/live\/([a-f0-9]{24})/i);
+                        return match?.[1] ? (
+                          <LiveStreamChatCard streamId={match[1]} isSelf={isSelf} />
+                        ) : null;
+                      })()}
+                    </>
                   ) : message.forwardedFrom ? (
                     <span className="italic text-xs opacity-70">(Forwarded message)</span>
                   ) : null}

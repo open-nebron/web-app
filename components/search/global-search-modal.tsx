@@ -25,6 +25,7 @@ import {
 } from '@/lib/search-utils';
 import {
   HashtagSearchRow,
+  LiveSearchRow,
   PostSearchRow,
   ReelSearchRow,
   SearchEmptyState,
@@ -40,6 +41,7 @@ import {
   Hash,
   Layers,
   MessageSquare,
+  Radio,
   Search,
   Sparkles,
   User,
@@ -59,6 +61,7 @@ const MODAL_TABS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'all', label: 'All', icon: Sparkles },
+  { id: 'live', label: 'Live', icon: Radio },
   { id: 'users', label: 'Users', icon: User },
   { id: 'posts', label: 'Posts', icon: FileText },
   { id: 'reels', label: 'Reels', icon: Film },
@@ -117,6 +120,7 @@ export function GlobalSearchModal() {
     users,
     posts,
     reels,
+    liveStreams,
     hashtags,
     spaces,
     messages,
@@ -142,6 +146,9 @@ export function GlobalSearchModal() {
     };
 
     if (effectiveTab === 'all') {
+      for (const s of liveStreams.slice(0, 3)) {
+        actions.push({ key: `live:${s.id}`, run: () => recordAndGo(`/live/${s.id}`) });
+      }
       for (const u of users.slice(0, 3)) {
         actions.push({ key: `user:${u.userId}`, run: () => recordAndGo(`/${u.username}`) });
       }
@@ -159,6 +166,10 @@ export function GlobalSearchModal() {
       }
       for (const s of spaces.slice(0, 3)) {
         actions.push({ key: `space:${s.id}`, run: () => recordAndGo(`/spaces/${s.id}`) });
+      }
+    } else if (effectiveTab === 'live') {
+      for (const s of liveStreams) {
+        actions.push({ key: `live:${s.id}`, run: () => recordAndGo(`/live/${s.id}`) });
       }
     } else if (effectiveTab === 'users') {
       for (const u of users) {
@@ -192,7 +203,7 @@ export function GlobalSearchModal() {
       }
     }
     return actions;
-  }, [effectiveTab, users, posts, reels, hashtags, spaces, messages, trimmedQuery, closeSearch, router]);
+  }, [effectiveTab, liveStreams, users, posts, reels, hashtags, spaces, messages, trimmedQuery, closeSearch, router]);
 
   useEffect(() => {
     setSelectedIdx(-1);
@@ -232,6 +243,7 @@ export function GlobalSearchModal() {
   }, [navActions]);
 
   const hasAnyResults =
+    liveStreams.length > 0 ||
     users.length > 0 ||
     posts.length > 0 ||
     reels.length > 0 ||
@@ -409,6 +421,26 @@ export function GlobalSearchModal() {
           {/* ALL tab grouped sections */}
           {trimmedQuery && !isLoading && effectiveTab === 'all' && hasAnyResults && (
             <div className="space-y-4 p-1" data-testid="search-all-results">
+              {liveStreams.length > 0 && (
+                <div className="space-y-1">
+                  <div className="px-2 text-xs font-semibold text-red-500 uppercase tracking-wider">
+                    Live Now
+                  </div>
+                  {liveStreams.slice(0, 3).map((ls) => {
+                    const idx = navIndexMap.get(`live:${ls.id}`) ?? -1;
+                    return (
+                      <LiveSearchRow
+                        key={ls.id}
+                        stream={ls}
+                        query={trimmedQuery}
+                        active={idx === selectedIdx}
+                        onSelect={() => idx >= 0 && navActions[idx]?.run()}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+
               {users.length > 0 && (
                 <div className="space-y-1">
                   <div className="px-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -509,6 +541,28 @@ export function GlobalSearchModal() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* LIVE tab */}
+          {trimmedQuery && !isLoading && effectiveTab === 'live' && (
+            liveStreams.length > 0 ? (
+              <div className="space-y-1" data-testid="search-live-results">
+                {liveStreams.map((ls) => {
+                  const idx = navIndexMap.get(`live:${ls.id}`) ?? -1;
+                  return (
+                    <LiveSearchRow
+                      key={ls.id}
+                      stream={ls}
+                      query={trimmedQuery}
+                      active={idx === selectedIdx}
+                      onSelect={() => idx >= 0 && navActions[idx]?.run()}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <SearchEmptyState query={trimmedQuery} />
+            )
           )}
 
           {/* USERS tab */}

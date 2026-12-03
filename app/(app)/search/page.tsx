@@ -19,6 +19,7 @@ import {
 } from '@/lib/search-utils';
 import {
   HashtagSearchRow,
+  LiveSearchRow,
   PostSearchRow,
   ReelSearchRow,
   SearchEmptyState,
@@ -33,6 +34,7 @@ import {
   Film,
   Hash,
   Layers,
+  Radio,
   Search,
   Sparkles,
   User,
@@ -45,6 +47,7 @@ const PAGE_TABS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'all', label: 'All', icon: Sparkles },
+  { id: 'live', label: 'Live', icon: Radio },
   { id: 'users', label: 'Users', icon: User },
   { id: 'posts', label: 'Posts', icon: FileText },
   { id: 'reels', label: 'Reels', icon: Film },
@@ -96,7 +99,7 @@ function SearchPageInner() {
     router.replace(buildSearchPageUrl(debouncedQuery, next), { scroll: false });
   };
 
-  const { users, posts, reels, hashtags, spaces, isLoading } = useGlobalSearchData({
+  const { users, posts, reels, liveStreams, hashtags, spaces, isLoading } = useGlobalSearchData({
     query: debouncedQuery,
     tab: activeTab,
     enabled: true,
@@ -105,6 +108,7 @@ function SearchPageInner() {
 
   const activeTabLabel = PAGE_TABS.find((t) => t.id === activeTab)?.label || 'All';
   const hasAnyResults =
+    liveStreams.length > 0 ||
     users.length > 0 ||
     posts.length > 0 ||
     reels.length > 0 ||
@@ -252,6 +256,24 @@ function SearchPageInner() {
         {debouncedQuery && !isLoading && activeTab === 'all' && (
           hasAnyResults ? (
             <div className="space-y-6" data-testid="search-page-all-results">
+              {liveStreams.length > 0 && (
+                <section className="space-y-2">
+                  <h3 className="text-xs font-semibold text-red-500 uppercase tracking-wider">
+                    Live Now
+                  </h3>
+                  <div className="border rounded-xl bg-card divide-y divide-border/50 p-1">
+                    {liveStreams.map((ls) => (
+                      <LiveSearchRow
+                        key={ls.id}
+                        stream={ls}
+                        query={debouncedQuery}
+                        onSelect={() => router.push(`/live/${ls.id}`)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+
               {users.length > 0 && (
                 <section className="space-y-2">
                   <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -347,6 +369,23 @@ function SearchPageInner() {
               <SearchEmptyState query={debouncedQuery} />
             </div>
           )
+        )}
+
+        {debouncedQuery && !isLoading && activeTab === 'live' && (
+          <div className="border rounded-xl bg-card divide-y divide-border/50 p-1" data-testid="search-page-live-results">
+            {liveStreams.length > 0 ? (
+              liveStreams.map((ls) => (
+                <LiveSearchRow
+                  key={ls.id}
+                  stream={ls}
+                  query={debouncedQuery}
+                  onSelect={() => router.push(`/live/${ls.id}`)}
+                />
+              ))
+            ) : (
+              <SearchEmptyState query={debouncedQuery} />
+            )}
+          </div>
         )}
 
         {debouncedQuery && !isLoading && activeTab === 'users' && (

@@ -7,6 +7,7 @@ import {
   StreamFullError,
 } from './live-api';
 import * as apiModule from './api';
+import { getFallbackShareUrl } from './share-utils';
 
 describe('V6-6 Live Streaming API helpers', () => {
   beforeEach(() => {
@@ -54,5 +55,11 @@ describe('V6-6 Live Streaming API helpers', () => {
     expect(formatCompactViewerCount(1234)).toBe('1.2K');
     expect(formatCompactViewerCount(15000)).toBe('15K');
     expect(formatCompactViewerCount(150000)).toBe('150K');
+  });
+
+  it('builds /live share URL cleanly', () => {
+    expect(getFallbackShareUrl('live', 'st_99', { origin: 'https://nebron.io' })).toBe(
+      'https://nebron.io/live/st_99'
+    );
   });
 });

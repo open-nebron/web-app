@@ -47,7 +47,11 @@ export const exploreApi = {
     q: string;
     type?: T;
     limit?: number;
-  }): Promise<SocialSearchResponse<T extends 'reels' ? ReelItem : Post>> {
+  }): Promise<
+    SocialSearchResponse<
+      T extends 'reels' ? ReelItem : T extends 'live' ? import('./live-api').LiveStreamDTO : Post
+    >
+  > {
     const sp = new URLSearchParams();
     sp.set('q', params.q);
     if (params.type) sp.set('type', params.type);

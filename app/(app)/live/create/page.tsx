@@ -64,6 +64,7 @@ import {
 } from '@/lib/live-api';
 import { useAuthStore } from '@/lib/auth-store';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
+import { triggerHaptic } from '@/lib/haptics';
 import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 
@@ -177,6 +178,16 @@ export default function GoLiveCreatePage() {
     }
     setThumbnailUrl(renderFallbackThumbnail(title, category));
   }, [customThumbSet, title, category]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const prefill = new URLSearchParams(window.location.search).get('title');
+    if (prefill && !title) {
+      setTitle(prefill.slice(0, 100));
+    }
+    // Run once on mount to capture optional ?title= prefill
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!customThumbSet && (!thumbnailUrl || ingestType === 'rtmp')) {
@@ -478,6 +489,7 @@ export default function GoLiveCreatePage() {
       });
       setIsLive(true);
       setStartedAtMs(Date.now());
+      triggerHaptic('medium');
       toast({ title: "You're live!", description: 'Your broadcast is now visible to viewers.' });
     } catch (err) {
       setCountdownSeconds(null);
@@ -506,6 +518,7 @@ export default function GoLiveCreatePage() {
         }
       );
       setIsLive(false);
+      triggerHaptic('light');
       setSummaryModalOpen(true);
     } catch (err) {
       toast({

@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from '@/components/ui/use-toast';
 import { useConversations } from '@/hooks/use-conversations';
+import { useUser } from '@/hooks/use-user';
+import type { Conversation } from '@/lib/chat-types';
 import { useShareContent } from '@/hooks/useSaved';
 import { chatApi } from '@/lib/chat-api';
 import { buildSocialShareUrls, getFallbackShareUrl } from '@/lib/share-utils';
@@ -42,6 +44,68 @@ export interface ShareDialogProps {
   post?: Post | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+}
+
+function ShareConversationRow({
+  conv,
+  searchQuery,
+  isSelected,
+  onSelect,
+}: {
+  conv: Conversation;
+  searchQuery: string;
+  isSelected: boolean;
+  onSelect: () => void;
+}) {
+  const isGroup = conv.kind === 'group';
+  const { data: peerUser } = useUser(
+    !isGroup && !conv.peerProfile ? conv.peerUserId : undefined
+  );
+  const resolvedPeer = conv.peerProfile || (peerUser ? { name: peerUser.name, username: peerUser.username, avatarUrl: peerUser.avatarUrl } : undefined);
+  const displayName = isGroup
+    ? conv.name || 'Unnamed Group'
+    : resolvedPeer?.name || resolvedPeer?.username || 'Direct Message';
+  const username = !isGroup ? resolvedPeer?.username : undefined;
+  const avatarUrl = isGroup ? undefined : resolvedPeer?.avatarUrl;
+
+  if (searchQuery) {
+    const hay = `${displayName} ${username || ''}`.toLowerCase();
+    if (!hay.includes(searchQuery)) return null;
+  }
+
+  const initials = displayName.slice(0, 2).toUpperCase();
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors',
+        isSelected
+          ? 'bg-primary/15 border border-primary/40'
+          : 'hover:bg-accent/60 border border-transparent'
+      )}
+    >
+      <Avatar className="w-8 h-8 shrink-0">
+        <AvatarImage
+          src={avatarUrl ? normalizeStorageUrl(avatarUrl) : undefined}
+          alt={displayName}
+        />
+        <AvatarFallback>
+          {isGroup ? <Users className="w-4 h-4 text-muted-foreground" /> : initials}
+        </AvatarFallback>
+      </Avatar>
+
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium truncate">{displayName}</p>
+        {username && (
+          <p className="text-xs text-muted-foreground truncate">@{username}</p>
+        )}
+      </div>
+
+      {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
+    </button>
+  );
 }
 
 export function ShareDialog({
@@ -75,16 +139,7 @@ export function ShareDialog({
     }
   }, [open, contentType, contentId, parentId, parentType]);
 
-  const filteredConversations = React.useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter((c) => {
-      const name = c.name?.toLowerCase() || '';
-      const peerName = c.peerProfile?.name?.toLowerCase() || '';
-      const peerUsername = c.peerProfile?.username?.toLowerCase() || '';
-      return name.includes(q) || peerName.includes(q) || peerUsername.includes(q);
-    });
-  }, [conversations, search]);
+  const normalizedSearch = search.trim().toLowerCase();
 
   const socialUrls = React.useMemo(
     () => buildSocialShareUrls(canonicalUrl, previewText ?? post?.body),
@@ -92,7 +147,7 @@ export function ShareDialog({
   );
 
   const ensureTrackedUrl = async (): Promise<string> => {
-    if (!contentId) return canonicalUrl;
+    if (!contentId || contentType === 'live') return canonicalUrl;
     try {
       const res = await shareMutation.mutateAsync({ contentType, contentId });
       if (res?.url) {
@@ -127,7 +182,7 @@ export function ShareDialog({
   };
 
   const handleSocialClick = () => {
-    if (!contentId || shareMutation.isPending) return;
+    if (!contentId || contentType === 'live' || shareMutation.isPending) return;
     shareMutation.mutate({ contentType, contentId });
   };
 
@@ -142,8 +197,13 @@ export function ShareDialog({
           ? 'post'
           : contentType === 'reel'
           ? 'reel'
+          : contentType === 'live'
+          ? 'live stream'
           : 'comment';
-      const messageBody = `Check out this ${label}: ${trackedUrl}`;
+      const messageBody =
+        contentType === 'live' && previewText
+          ? `Watch live: ${previewText} — ${trackedUrl}`
+          : `Check out this ${label}: ${trackedUrl}`;
 
       await chatApi.sendMessageHttp(selectedConvId, messageBody);
       queryClient.invalidateQueries({ queryKey: ['messages', selectedConvId] });
@@ -177,7 +237,13 @@ export function ShareDialog({
   };
 
   const contentTitle =
-    contentType === 'reel' ? 'Share Reel' : contentType === 'comment' ? 'Share Comment' : 'Share Post';
+    contentType === 'live'
+      ? 'Share Live Stream'
+      : contentType === 'reel'
+      ? 'Share Reel'
+      : contentType === 'comment'
+      ? 'Share Comment'
+      : 'Share Post';
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -310,55 +376,20 @@ export function ShareDialog({
                 <div className="flex justify-center py-6">
                   <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
                 </div>
-              ) : filteredConversations.length === 0 ? (
+              ) : conversations.length === 0 ? (
                 <div className="text-center py-6 text-xs text-muted-foreground">
                   No conversations found.
                 </div>
               ) : (
-                filteredConversations.map((conv) => {
-                  const isGroup = conv.kind === 'group';
-                  const displayName = isGroup
-                    ? conv.name || 'Unnamed Group'
-                    : conv.peerProfile?.name || conv.peerProfile?.username || 'Direct Message';
-                  const avatarUrl = isGroup ? undefined : conv.peerProfile?.avatarUrl;
-                  const initials = displayName.slice(0, 2).toUpperCase();
-                  const isSelected = selectedConvId === conv.id;
-
-                  return (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      onClick={() => setSelectedConvId(conv.id)}
-                      className={cn(
-                        'w-full flex items-center gap-3 p-2 rounded-md text-left transition-colors',
-                        isSelected
-                          ? 'bg-primary/15 border border-primary/40'
-                          : 'hover:bg-accent/60 border border-transparent'
-                      )}
-                    >
-                      <Avatar className="w-8 h-8 shrink-0">
-                        <AvatarImage
-                          src={avatarUrl ? normalizeStorageUrl(avatarUrl) : undefined}
-                          alt={displayName}
-                        />
-                        <AvatarFallback>
-                          {isGroup ? <Users className="w-4 h-4 text-muted-foreground" /> : initials}
-                        </AvatarFallback>
-                      </Avatar>
-
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{displayName}</p>
-                        {!isGroup && conv.peerProfile?.username && (
-                          <p className="text-xs text-muted-foreground truncate">
-                            @{conv.peerProfile.username}
-                          </p>
-                        )}
-                      </div>
-
-                      {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
-                    </button>
-                  );
-                })
+                conversations.map((conv) => (
+                  <ShareConversationRow
+                    key={conv.id}
+                    conv={conv}
+                    searchQuery={normalizedSearch}
+                    isSelected={selectedConvId === conv.id}
+                    onSelect={() => setSelectedConvId(conv.id)}
+                  />
+                ))
               )}
             </div>
           </div>

@@ -32,6 +32,7 @@ const NAV_ITEMS = [
   { href: '/analytics/posts', label: 'Posts', icon: FileText },
   { href: '/analytics/reels', label: 'Reels', icon: Film },
   { href: '/analytics/stories', label: 'Stories', icon: Radio },
+  { href: '/analytics/live', label: 'Live', icon: Radio },
   { href: '/analytics/hashtags', label: 'Hashtags', icon: Hash },
   { href: '/analytics/audience', label: 'Audience', icon: Users },
 ];

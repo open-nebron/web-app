@@ -363,6 +363,14 @@ export interface AdminAnalyticsLiveResponse {
   activeCalls: number;
   messagesLastMinute: number;
   signupsLastHour: number;
+  liveStreams?: {
+    streamsToday: number;
+    streamsThisWeek: number;
+    activeStreamsNow: number;
+    avgDurationSeconds: number;
+    totalWatchHours: number;
+    topCategories: Array<{ category: string; count: number }>;
+  };
   timestamp: string;
 }
 

@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   TrendingUp,
   UserCheck,
+  Radio,
 } from 'lucide-react';
 import {
   AnalyticsDateRangeControl,
@@ -36,6 +37,7 @@ export function formatCompactNumber(value: number): string {
 
 const ADMIN_ANALYTICS_TABS = [
   { href: '/admin/analytics', label: 'Overview', icon: BarChart3, exact: true },
+  { href: '/admin/analytics/live', label: 'Live', icon: Radio },
   { href: '/admin/analytics/users', label: 'Users', icon: UserCheck },
   { href: '/admin/analytics/content', label: 'Content', icon: FileText },
   { href: '/admin/analytics/chat', label: 'Chat', icon: MessageSquare },

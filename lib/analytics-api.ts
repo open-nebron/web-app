@@ -390,4 +390,46 @@ export const analyticsApi = {
   ): Promise<{ blob: Blob; filename: string | null }> {
     return apiFetchBlob(`/api/core/analytics/me/reports/schedules/${id}/preview`);
   },
+
+  async getLiveAnalytics(range: AnalyticsRangeOrPeriod = '30d'): Promise<CreatorLiveAnalyticsResponse> {
+    const q = buildRangeQuery(range);
+    return apiFetch<CreatorLiveAnalyticsResponse>(`/api/core/analytics/me/live?${q}`);
+  },
 };
+
+export interface CreatorLiveStreamAnalyticsItem {
+  id: string;
+  title: string;
+  category: string;
+  status: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  durationSeconds: number;
+  peakViewerCount: number;
+  avgViewerCount: number;
+  uniqueViewersCount: number;
+  totalWatchSeconds: number;
+  chatMessagesCount: number;
+  heartsCount: number;
+  newFollowersCount: number;
+}
+
+export interface CreatorLiveAnalyticsResponse {
+  period: string;
+  streams: CreatorLiveStreamAnalyticsItem[];
+  summary: {
+    totalStreams: number;
+    totalWatchSeconds: number;
+    peakViewersAllTime: number;
+    totalHearts: number;
+    totalChatMessages: number;
+    bestStreamThisMonth: { id: string; title: string; peakViewerCount: number } | null;
+  };
+  timeline: Array<{
+    streamId: string;
+    dateLabel: string;
+    peakViewers: number;
+    avgViewers: number;
+    watchMinutes: number;
+  }>;
+}

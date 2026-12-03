@@ -348,6 +348,40 @@ export default function AdminAnalyticsOverviewPage() {
               />
             </div>
           </section>
+
+          {live?.liveStreams && (
+            <section className="rounded-xl border bg-card p-5 shadow-sm space-y-3" data-testid="admin-overview-live-streams">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold">Live Streaming Pulse</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Streams today, weekly watch hours, and active broadcasts
+                  </p>
+                </div>
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/admin/analytics/live">Full Live Analytics</Link>
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <p className="text-xs text-muted-foreground">Active Now</p>
+                  <p className="text-lg font-bold tabular-nums">{live.liveStreams.activeStreamsNow}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <p className="text-xs text-muted-foreground">Streams Today</p>
+                  <p className="text-lg font-bold tabular-nums">{live.liveStreams.streamsToday}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <p className="text-xs text-muted-foreground">Streams This Week</p>
+                  <p className="text-lg font-bold tabular-nums">{live.liveStreams.streamsThisWeek}</p>
+                </div>
+                <div className="rounded-lg border bg-muted/30 p-3">
+                  <p className="text-xs text-muted-foreground">Total Watch Hours</p>
+                  <p className="text-lg font-bold tabular-nums">{live.liveStreams.totalWatchHours}h</p>
+                </div>
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

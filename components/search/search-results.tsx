@@ -14,7 +14,9 @@ import { spacesApi, type DiscoverSpaceItem } from '@/lib/spaces-api';
 import { normalizeStorageUrl, cn } from '@/lib/utils';
 import { toast } from '@/components/ui/use-toast';
 import type { Post, ReelItem, TrendingHashtag, UserFollowItem } from '@/lib/types';
+import { formatCompactViewerCount, type LiveStreamDTO } from '@/lib/live-api';
 import {
+  Eye,
   FileText,
   Film,
   Hash,
@@ -22,6 +24,7 @@ import {
   Layers,
   Lock,
   Play,
+  Radio,
   Search,
   Users,
 } from 'lucide-react';
@@ -379,6 +382,65 @@ export function SpaceSearchRow({
       >
         {joined ? 'Open' : pending ? 'Requested' : joining ? 'Joining...' : 'Join'}
       </Button>
+    </div>
+  );
+}
+
+export function LiveSearchRow({
+  stream,
+  query,
+  active,
+  onSelect,
+}: {
+  stream: LiveStreamDTO;
+  query: string;
+  active?: boolean;
+  onSelect: () => void;
+}) {
+  const host = stream.host;
+  const hostName = host?.name || host?.username || 'Host';
+
+  return (
+    <div
+      role="option"
+      aria-selected={Boolean(active)}
+      onClick={onSelect}
+      data-testid={`live-search-row-${stream.id}`}
+      className={cn(
+        'w-full flex items-center justify-between gap-3 p-3 rounded-lg cursor-pointer transition-colors',
+        active ? 'bg-accent' : 'hover:bg-accent/60'
+      )}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <Avatar className="w-10 h-10 ring-2 ring-red-500 shrink-0">
+          <AvatarImage src={host?.avatarUrl || undefined} alt={hostName} />
+          <AvatarFallback className="text-xs font-bold">
+            {hostName.slice(0, 2).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="inline-flex items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shrink-0">
+              <Radio className="w-2.5 h-2.5 animate-pulse" />
+              LIVE
+            </span>
+            <p className="text-sm font-medium text-foreground truncate">
+              <BoldHighlightedText text={stream.title} query={query} />
+            </p>
+          </div>
+          <p className="text-xs text-muted-foreground inline-flex items-center gap-1.5 mt-0.5">
+            <span>@{host?.username || 'host'}</span>
+            {host?.verified && <VerifiedBadge size="sm" />}
+            <span>•</span>
+            <span className="capitalize">{stream.category}</span>
+          </p>
+        </div>
+      </div>
+
+      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold tabular-nums shrink-0">
+        <Eye className="w-3.5 h-3.5 text-muted-foreground" />
+        {formatCompactViewerCount(stream.viewerCount)}
+      </span>
     </div>
   );
 }

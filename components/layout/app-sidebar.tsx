@@ -31,6 +31,7 @@ import { useConversations } from '@/hooks/use-conversations';
 import { useMySpaces } from '@/hooks/useSpaces';
 import { useSearchStore } from '@/lib/search-store';
 import { useChatStore } from '@/lib/chat-store';
+import { useLiveStore } from '@/lib/live-store';
 import { chatApi } from '@/lib/chat-api';
 import { socialApi } from '@/lib/social-api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -44,7 +45,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { normalizeStorageUrl } from '@/lib/utils';
+import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -55,6 +56,10 @@ export function AppSidebar() {
   const openSearch = useSearchStore((state) => state.openSearch);
   const unreadMentionsCount = useChatStore((state) => state.unreadMentionsCount);
   const setUnreadMentionsCount = useChatStore((state) => state.setUnreadMentionsCount);
+  const activeFollowedStreams = useLiveStore((s) => s.activeFollowedStreams);
+  const unreadLiveCount = useLiveStore((s) => s.unreadLiveCount);
+  const clearUnreadLive = useLiveStore((s) => s.clearUnreadLive);
+  const hasFollowedLive = activeFollowedStreams.length > 0 || unreadLiveCount > 0;
   const pendingFollowRequestsCount = useChatStore(
     (state) => state.pendingFollowRequestsCount
   );
@@ -200,14 +205,34 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/live"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                onClick={() => clearUnreadLive()}
+                data-testid="sidebar-live-nav"
+                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/live')
                     ? 'bg-accent text-accent-foreground'
                     : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
                 }`}
               >
-                <Radio className="h-4 w-4 text-red-500" />
-                <span>Live</span>
+                <span className="flex items-center space-x-3">
+                  <span className="relative">
+                    <Radio className={cn('h-4 w-4 text-red-500', hasFollowedLive && 'animate-pulse')} />
+                    {hasFollowedLive && (
+                      <span
+                        data-testid="sidebar-live-dot"
+                        className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-red-500 animate-pulse"
+                      />
+                    )}
+                  </span>
+                  <span>Live</span>
+                </span>
+                {unreadLiveCount > 0 && (
+                  <span
+                    data-testid="sidebar-live-badge"
+                    className="rounded-full bg-red-600 text-white px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums"
+                  >
+                    {unreadLiveCount > 9 ? '9+' : unreadLiveCount}
+                  </span>
+                )}
               </Link>
 
               <Link

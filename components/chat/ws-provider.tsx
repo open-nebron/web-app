@@ -1,10 +1,13 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { WsClient, type WsStatus } from '@/lib/ws-client';
 import { useAuthStore } from '@/lib/auth-store';
 import { useChatStore } from '@/lib/chat-store';
+import { useLiveStore } from '@/lib/live-store';
+import { ToastAction } from '@/components/ui/toast';
 import { toast } from '@/components/ui/use-toast';
 import type { WSTypingPayload, WSPresencePayload, ChatMessage, ReactionSummary } from '@/lib/chat-types';
 import {
@@ -58,6 +61,7 @@ interface WsContextType {
 const WsContext = createContext<WsContextType | null>(null);
 
 export function WsProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const accessToken = useAuthStore((s) => s.accessToken);
   const authStatus = useAuthStore((s) => s.status);
@@ -689,13 +693,56 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     });
 
     const unsubLiveStarted = client.on('live.started', (data: unknown) => {
-      const p = (data as { payload?: { username?: string; title?: string } })?.payload;
+      type LiveStartedPayload = {
+        streamId?: string;
+        hostId?: string;
+        username?: string;
+        name?: string | null;
+        avatarUrl?: string | null;
+        title?: string;
+        category?: string;
+        isTest?: boolean;
+        at?: string;
+      };
+      const wrapped = data as { payload?: LiveStartedPayload };
+      const p = wrapped?.payload ?? (data as LiveStartedPayload);
       queryClient.invalidateQueries({ queryKey: ['live-streams'] });
-      if (p?.username) {
-        toast({
-          title: `@${p.username} is live`,
-          description: p.title || 'Tune in to watch the live broadcast',
+      if (p?.streamId && p?.hostId && p?.username) {
+        const liveStore = useLiveStore.getState();
+        liveStore.onLiveStarted({
+          streamId: p.streamId,
+          hostId: p.hostId,
+          username: p.username,
+          name: p.name ?? null,
+          avatarUrl: p.avatarUrl ?? null,
+          title: p.title || 'Live Broadcast',
+          category: p.category,
+          at: p.at || new Date().toISOString(),
         });
+
+        if (liveStore.canToastForHost(p.hostId)) {
+          const display = p.name || `@${p.username}`;
+          const targetId = p.streamId;
+          toast({
+            duration: 8000,
+            title: `${display} is live now`,
+            description: p.title || 'Tune in to watch the live broadcast',
+            action: (
+              <ToastAction altText="Watch live stream" onClick={() => router.push(`/live/${targetId}`)}>
+                Watch
+              </ToastAction>
+            ),
+          });
+        }
+      }
+    });
+
+    const unsubLiveEnded = client.on('live.ended', (data: unknown) => {
+      const p = (data as { payload?: { streamId?: string } })?.payload ??
+        (data as { streamId?: string });
+      queryClient.invalidateQueries({ queryKey: ['live-streams'] });
+      if (p?.streamId) {
+        useLiveStore.getState().onLiveEnded(p.streamId);
       }
     });
 
@@ -750,8 +797,9 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubCommentUnsaved();
       unsubContentShared();
       unsubLiveStarted();
+      unsubLiveEnded();
     };
-  }, [client, queryClient, setWsStatus, addTyping, clearTyping, setPresence, batchSetPresence, starMessageId, unstarMessageId]);
+  }, [client, queryClient, router, setWsStatus, addTyping, clearTyping, setPresence, batchSetPresence, starMessageId, unstarMessageId]);
 
   // Connect / disconnect on accessToken changes
   useEffect(() => {

@@ -24,12 +24,14 @@ import { LivePlayer } from '@/components/live/live-player';
 import { LiveChat } from '@/components/live/live-chat';
 import { HeartAnimation, type HeartAnimationHandle } from '@/components/live/heart-animation';
 import { ReportDialog } from '@/components/reports/ReportDialog';
+import { ShareDialog } from '@/components/social/ShareDialog';
 import {
   liveApi,
   StreamEndedError,
   StreamFullError,
   type LiveStreamDTO,
 } from '@/lib/live-api';
+import { useLiveStore } from '@/lib/live-store';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
 import { toast } from '@/components/ui/use-toast';
 
@@ -52,6 +54,7 @@ export default function LiveWatchPage() {
   const [chatOpen, setChatOpen] = useState(true);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [mutedAudio, setMutedAudio] = useState(false);
   const [overlayVisible, setOverlayVisible] = useState(true);
 
@@ -88,6 +91,7 @@ export default function LiveWatchPage() {
         if (cancelled) return;
         setStream(meta);
         setViewerCount(meta.viewerCount);
+        useLiveStore.getState().markLiveWatched(meta.hostId);
 
         if (meta.status === 'ended') {
           setStreamEnded(true);
@@ -176,17 +180,8 @@ export default function LiveWatchPage() {
     }
   };
 
-  const handleShare = async () => {
-    const url = typeof window !== 'undefined' ? window.location.href : '';
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: stream?.title || 'Live on Nebron', url });
-        return;
-      }
-      await handleCopyLink();
-    } catch {
-      // Ignore cancel
-    }
+  const handleShare = () => {
+    setShareOpen(true);
   };
 
   if (loading) {
@@ -486,6 +481,14 @@ export default function LiveWatchPage() {
           targetTitle={stream.host ? `@${stream.host.username} (Live: ${stream.title})` : stream.title}
         />
       )}
+
+      <ShareDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        contentType="live"
+        contentId={streamId}
+        previewText={stream.title}
+      />
     </div>
   );
 }
