@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import '@livekit/components-styles';
-import { LiveKitRoom, useLocalParticipant } from '@livekit/components-react';
+import { LiveKitRoom, useLocalParticipant, useTracks } from '@livekit/components-react';
+import { Track } from 'livekit-client';
 import {
   Camera,
   CameraOff,
@@ -49,13 +50,16 @@ function HostMediaControls({
   camMuted,
   onToggleMic,
   onToggleCam,
+  videoPreviewRef,
 }: {
   micMuted: boolean;
   camMuted: boolean;
   onToggleMic: () => void;
   onToggleCam: () => void;
+  videoPreviewRef: React.RefObject<HTMLVideoElement | null>;
 }) {
   const { localParticipant } = useLocalParticipant();
+  const localTracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }]);
 
   useEffect(() => {
     localParticipant?.setMicrophoneEnabled(!micMuted).catch(() => {});
@@ -64,6 +68,17 @@ function HostMediaControls({
   useEffect(() => {
     localParticipant?.setCameraEnabled(!camMuted).catch(() => {});
   }, [localParticipant, camMuted]);
+
+  useEffect(() => {
+    const videoEl = videoPreviewRef.current;
+    const pub = localTracks.find((t) => t.participant.isLocal)?.publication;
+    const track = pub?.track;
+    if (!videoEl || !track) return;
+    track.attach(videoEl);
+    return () => {
+      track.detach(videoEl);
+    };
+  }, [localTracks, videoPreviewRef]);
 
   return (
     <div className="flex items-center gap-2">
@@ -241,10 +256,20 @@ export default function CreateLiveStreamPage() {
           );
           whipDisconnectRef.current = disconnect;
         } catch {
+          // Release preview getUserMedia handles before LiveKitRoom opens the camera
+          localMediaRef.current.getTracks().forEach((t) => t.stop());
+          localMediaRef.current = null;
+          if (videoPreviewRef.current) {
+            videoPreviewRef.current.srcObject = null;
+          }
           // Fallback to LiveKit WebRTC room publishing so browser broadcast still streams cleanly
           setUseLivekitFallbackRoom(true);
         }
       } else if (streamInfo.ingestType === 'whip' && streamInfo.token) {
+        if (localMediaRef.current) {
+          localMediaRef.current.getTracks().forEach((t) => t.stop());
+          localMediaRef.current = null;
+        }
         setUseLivekitFallbackRoom(true);
       }
 
@@ -486,6 +511,7 @@ export default function CreateLiveStreamPage() {
                       camMuted={camMuted}
                       onToggleMic={() => setMicMuted((v) => !v)}
                       onToggleCam={() => setCamMuted((v) => !v)}
+                      videoPreviewRef={videoPreviewRef}
                     />
                   </LiveKitRoom>
                 )}
