@@ -2,13 +2,17 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Lock, Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { useCrypto } from '@/hooks/use-crypto';
+import type { LocalMessagePlaintext } from '@/lib/crypto/local-store';
 import type { ChatMessage } from '@/lib/chat-types';
 
 interface InThreadSearchBarProps {
   open: boolean;
+  conversationId?: string;
+  isEncrypted?: boolean;
   messages: ChatMessage[];
   query: string;
   onQueryChange: (q: string) => void;
@@ -17,14 +21,18 @@ interface InThreadSearchBarProps {
 
 export function InThreadSearchBar({
   open,
+  conversationId,
+  isEncrypted = false,
   messages,
   query,
   onQueryChange,
   onClose,
 }: InThreadSearchBarProps) {
   const prefersReducedMotion = useReducedMotion();
+  const { client: cryptoClient } = useCrypto();
   const inputRef = useRef<HTMLInputElement>(null);
   const [matchIndex, setMatchIndex] = useState(0);
+  const [localCacheMatches, setLocalCacheMatches] = useState<LocalMessagePlaintext[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -33,19 +41,54 @@ export function InThreadSearchBar({
     }
   }, [open]);
 
+  // Decrypt on demand inside worker over local IndexedDB message cache as user types
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || !conversationId || !q || !cryptoClient) {
+      setLocalCacheMatches([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void cryptoClient
+        .searchLocalMessages({ conversationId, query: q })
+        .then((res) => {
+          if (!cancelled) {
+            setLocalCacheMatches(res);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setLocalCacheMatches([]);
+        });
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, conversationId, query, cryptoClient]);
+
   // Collect matching message IDs sorted newest -> oldest so index 0 is latest match
-  const matchedIds = useMemo(() => {
+  const { matchedIds, offlineOnlyMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
+    if (!q) return { matchedIds: [] as string[], offlineOnlyMatches: [] as LocalMessagePlaintext[] };
+    const inMemoryIds = new Set<string>();
     const ids: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (!m.deleted && m.id && m.body && m.body.toLowerCase().includes(q)) {
+        inMemoryIds.add(m.id);
         ids.push(m.id);
       }
     }
-    return ids;
-  }, [messages, query]);
+    const extraCached: LocalMessagePlaintext[] = [];
+    for (let i = localCacheMatches.length - 1; i >= 0; i--) {
+      const cached = localCacheMatches[i];
+      if (cached?.id && !inMemoryIds.has(cached.id)) {
+        extraCached.push(cached);
+      }
+    }
+    return { matchedIds: ids, offlineOnlyMatches: extraCached };
+  }, [messages, localCacheMatches, query]);
 
   useEffect(() => {
     setMatchIndex(0);
@@ -111,16 +154,32 @@ export function InThreadSearchBar({
                     handleNextOlder();
                   }
                 }}
-                placeholder="Find in conversation..."
+                placeholder={
+                  isEncrypted
+                    ? 'Search this conversation (local only)'
+                    : 'Find in conversation...'
+                }
                 className="h-8 pl-8 pr-2 text-xs bg-background"
-                aria-label="Search in conversation"
+                aria-label="Search this conversation"
               />
             </div>
 
+            {isEncrypted && (
+              <span
+                className="hidden sm:inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 text-[10px] font-medium shrink-0"
+                title="Encrypted messages are searched locally on this device only"
+              >
+                <Lock className="w-2.5 h-2.5" />
+                Local only
+              </span>
+            )}
+
             {query.trim().length > 0 && (
-              <span className="text-xs text-muted-foreground tabular-nums shrink-0 min-w-14 text-center">
-                {matchedIds.length > 0
-                  ? `${matchIndex + 1} of ${matchedIds.length}`
+              <span className="text-xs text-muted-foreground tabular-nums shrink-0 min-w-16 text-center">
+                {matchedIds.length + offlineOnlyMatches.length > 0
+                  ? matchedIds.length > 0
+                    ? `${matchIndex + 1} of ${matchedIds.length}`
+                    : `${offlineOnlyMatches.length} cached`
                   : '0 matches'}
               </span>
             )}
@@ -162,6 +221,21 @@ export function InThreadSearchBar({
               </Button>
             </div>
           </div>
+          {offlineOnlyMatches.length > 0 && (
+            <div className="px-4 pb-2 max-h-32 overflow-y-auto space-y-1 border-t border-border/50 pt-1.5">
+              <p className="text-[10px] font-medium text-muted-foreground">
+                Matched in encrypted local cache ({offlineOnlyMatches.length})
+              </p>
+              {offlineOnlyMatches.slice(0, 5).map((item) => (
+                <div
+                  key={item.id}
+                  className="text-xs px-2 py-1 rounded bg-background/80 border border-border/50 truncate"
+                >
+                  {item.body}
+                </div>
+              ))}
+            </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

@@ -11,6 +11,8 @@ import {
   KeyRound,
   Loader2,
   Search,
+  Smartphone,
+  Trash2,
 } from 'lucide-react';
 import { SettingsSection } from '@/components/settings/settings-section';
 import {
@@ -34,6 +36,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/use-toast';
 import { useCrypto } from '@/hooks/use-crypto';
+import { keysApi } from '@/lib/keys-api';
 import type { SafetyNumberResult } from '@/lib/crypto/types';
 
 export default function SecuritySettingsPage() {
@@ -63,6 +66,56 @@ export default function SecuritySettingsPage() {
   const [rotating, setRotating] = React.useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = React.useState(false);
   const [resetting, setResetting] = React.useState(false);
+  const [registeredDevices, setRegisteredDevices] = React.useState<
+    Array<{
+      deviceId: string;
+      registrationId: number;
+      identityPublicKey: string;
+      preKeyCount: number;
+      createdAt: string;
+      updatedAt: string;
+    }>
+  >([]);
+  const [loadingDevices, setLoadingDevices] = React.useState(false);
+  const [removingDeviceId, setRemovingDeviceId] = React.useState<string | null>(null);
+
+  const loadDevices = React.useCallback(async () => {
+    try {
+      setLoadingDevices(true);
+      const res = await keysApi.getMyDevices();
+      setRegisteredDevices(res.devices || []);
+    } catch {
+      setRegisteredDevices([]);
+    } finally {
+      setLoadingDevices(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (status === 'ready') {
+      void loadDevices();
+    }
+  }, [status, loadDevices]);
+
+  const handleRemoveDevice = async (targetDeviceId: string) => {
+    try {
+      setRemovingDeviceId(targetDeviceId);
+      await keysApi.removeDevice(targetDeviceId);
+      setRegisteredDevices((prev) => prev.filter((d) => d.deviceId !== targetDeviceId));
+      toast({
+        title: 'Device removed',
+        description: 'New encrypted messages will no longer be delivered to this device.',
+      });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to remove device',
+        description: err instanceof Error ? err.message : 'Unable to unlink device',
+      });
+    } finally {
+      setRemovingDeviceId(null);
+    }
+  };
 
   React.useEffect(() => {
     let cancelled = false;
@@ -371,6 +424,76 @@ export default function SecuritySettingsPage() {
               </div>
             </div>
           ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Smartphone className="h-5 w-5" />
+            Linked Encryption Devices
+          </CardTitle>
+          <CardDescription>
+            Every device maintains its own Signal identity session. Removing a
+            device prevents it from decrypting future messages.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {loadingDevices ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Loading registered devices...
+            </div>
+          ) : registeredDevices.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No registered encryption devices found yet.
+            </p>
+          ) : (
+            <div className="divide-y rounded-lg border">
+              {registeredDevices.map((dev) => {
+                const isCurrent = dev.deviceId === deviceId;
+                return (
+                  <div
+                    key={dev.deviceId}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs truncate">
+                          {dev.deviceId}
+                        </span>
+                        {isCurrent && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            This device
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Reg ID #{dev.registrationId} · Prekeys: {dev.preKeyCount}
+                      </p>
+                    </div>
+                    {!isCurrent && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-destructive hover:text-destructive"
+                        disabled={removingDeviceId === dev.deviceId}
+                        onClick={() => void handleRemoveDevice(dev.deviceId)}
+                      >
+                        {removingDeviceId === dev.deviceId ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                        <span className="ml-1 text-xs">Unlink</span>
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 

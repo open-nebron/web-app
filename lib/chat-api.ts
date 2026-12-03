@@ -238,20 +238,32 @@ export const chatApi = {
     encryption?: {
       encrypted: boolean;
       group_encrypted?: boolean;
-      envelope: {
+      envelope?: {
         type: number | string;
         ciphertext: string;
         senderDeviceId?: string;
         iv?: string;
         distributionId?: string;
       };
+      envelopes?: Array<{
+        deviceId: string;
+        recipientUserId?: string;
+        envelope: {
+          type: number | string;
+          ciphertext: string;
+          senderDeviceId?: string;
+          iv?: string;
+          distributionId?: string;
+        };
+      }>;
     }
   ): Promise<{ message: ChatMessage }> {
     const payload = encryption?.encrypted
       ? {
           encrypted: true,
           ...(encryption.group_encrypted ? { group_encrypted: true } : {}),
-          envelope: encryption.envelope,
+          ...(encryption.envelope ? { envelope: encryption.envelope } : {}),
+          ...(encryption.envelopes?.length ? { envelopes: encryption.envelopes } : {}),
           replyToId,
           forwardOf,
         }
@@ -309,6 +321,7 @@ export const chatApi = {
       senderKeyId?: string;
       envelopes: Array<{
         recipientUserId: string;
+        recipientDeviceId?: string;
         envelope: {
           type: number;
           ciphertext: string;
@@ -332,6 +345,7 @@ export const chatApi = {
       senderId: string;
       distributionId: string;
       senderKeyId: string;
+      recipientDeviceId?: string;
       envelope: {
         type: number;
         ciphertext: string;

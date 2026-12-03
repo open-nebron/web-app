@@ -3,6 +3,8 @@ import type {
   EncryptResult,
   KeyBundlePublishPayload,
   KeyReplenishPayload,
+  MultiDeviceCiphertextEnvelope,
+  OfflineOutboxItem,
   PeerDeviceKeyBundle,
   SafetyNumberResult,
   SignalCiphertextEnvelope,
@@ -16,6 +18,10 @@ export interface DmCryptoClient {
     peerUserId: string;
     peerDeviceId: string;
   }): Promise<boolean>;
+  establishSession?(params: {
+    peerUserId: string;
+    peerBundle: PeerDeviceKeyBundle;
+  }): Promise<{ established: boolean; consumedOneTimePreKeyId?: number }>;
   encrypt(params: {
     recipientUserId: string;
     plaintext: string;
@@ -40,6 +46,9 @@ export interface DmCryptoClient {
   }): Promise<SafetyNumberResult>;
   storeLocalMessage(message: LocalMessagePlaintext): Promise<void>;
   loadLocalMessage(messageId: string): Promise<LocalMessagePlaintext | null>;
+  enqueueOfflineMessage?(item: OfflineOutboxItem): Promise<void>;
+  listOfflineMessages?(params?: { conversationId?: string }): Promise<OfflineOutboxItem[]>;
+  removeOfflineMessage?(clientId: string): Promise<void>;
 }
 
 export interface DmKeysApi {
@@ -69,78 +78,105 @@ export class DmEncryptionError extends Error {
   }
 }
 
-const knownPeerDeviceIds = new Map<string, string>();
+const knownPeerDeviceIds = new Map<string, string[]>();
 
 export function clearKnownPeerDeviceCache(): void {
   knownPeerDeviceIds.clear();
 }
 
 export function setKnownPeerDeviceId(peerUserId: string, deviceId: string): void {
-  knownPeerDeviceIds.set(peerUserId, deviceId);
+  const existing = knownPeerDeviceIds.get(peerUserId) ?? [];
+  if (!existing.includes(deviceId)) {
+    knownPeerDeviceIds.set(peerUserId, [...existing, deviceId]);
+  }
+}
+
+export function handleDeviceRemovedEvent(userId: string, deviceId: string): void {
+  const existing = knownPeerDeviceIds.get(userId);
+  if (existing) {
+    knownPeerDeviceIds.set(
+      userId,
+      existing.filter((d) => d !== deviceId)
+    );
+  }
 }
 
 /**
- * Encrypts a 1:1 DM plaintext for a peer user, fetching peer keys & consuming a one-time prekey on first session establishment.
+ * Handles a `device_added` WS notification by refreshing a user's key directory
+ * and proactively establishing Signal sessions with newly registered devices.
  */
-export async function encryptDmMessage(params: {
+export async function handleDeviceAddedEvent(params: {
   client: DmCryptoClient | null;
   keysApi: DmKeysApi;
-  peerUserId: string;
-  plaintext: string;
-}): Promise<SignalCiphertextEnvelope> {
-  const { client, keysApi, peerUserId, plaintext } = params;
-  if (!client) {
-    throw new DmEncryptionError(
-      'CRYPTO_NOT_READY',
-      'Encryption worker is not initialized on this device'
-    );
-  }
+  userId: string;
+  ownDeviceId?: string | null;
+}): Promise<string[]> {
+  const { client, keysApi, userId, ownDeviceId } = params;
+  const bundleRes = await keysApi.getUserKeys(userId);
+  const devices = bundleRes.devices ?? [];
+  const deviceIds = devices.map((d) => d.deviceId);
+  knownPeerDeviceIds.set(userId, deviceIds);
 
-  let targetDeviceId = knownPeerDeviceIds.get(peerUserId);
-  let peerBundle: PeerDeviceKeyBundle | undefined;
-
-  if (targetDeviceId) {
-    const exists = await client.hasSession({
-      peerUserId,
-      peerDeviceId: targetDeviceId,
-    });
-    if (!exists) {
-      targetDeviceId = undefined;
+  if (client?.establishSession) {
+    for (const dev of devices) {
+      if (ownDeviceId && dev.deviceId === ownDeviceId) continue;
+      const has = await client.hasSession({
+        peerUserId: userId,
+        peerDeviceId: dev.deviceId,
+      });
+      if (!has) {
+        const res = await client.establishSession({
+          peerUserId: userId,
+          peerBundle: dev,
+        });
+        if (res.established && res.consumedOneTimePreKeyId !== undefined) {
+          await keysApi
+            .markPreKeyConsumed(userId, dev.deviceId, res.consumedOneTimePreKeyId)
+            .catch(() => undefined);
+        }
+      }
     }
   }
 
-  if (!targetDeviceId) {
-    const bundleRes = await keysApi.getUserKeys(peerUserId);
-    const primaryDevice = bundleRes.devices?.[0];
-    if (!primaryDevice) {
+  return deviceIds;
+}
+
+async function encryptForSingleTargetDevice(params: {
+  client: DmCryptoClient;
+  keysApi: DmKeysApi;
+  recipientUserId: string;
+  deviceId: string;
+  plaintext: string;
+  bundleHint?: PeerDeviceKeyBundle;
+}): Promise<SignalCiphertextEnvelope> {
+  const { client, keysApi, recipientUserId, deviceId, plaintext, bundleHint } = params;
+
+  let peerBundle = bundleHint;
+  const exists = await client.hasSession({
+    peerUserId: recipientUserId,
+    peerDeviceId: deviceId,
+  });
+  if (!exists && !peerBundle) {
+    const bundleRes = await keysApi.getUserKeys(recipientUserId);
+    peerBundle = bundleRes.devices?.find((d) => d.deviceId === deviceId);
+    if (!peerBundle) {
       throw new DmEncryptionError(
         'PEER_KEYS_MISSING',
-        'Recipient has not published end-to-end encryption keys yet'
+        `Key bundle for device ${deviceId} is unavailable`
       );
-    }
-
-    targetDeviceId = primaryDevice.deviceId;
-    knownPeerDeviceIds.set(peerUserId, targetDeviceId);
-
-    const hasExisting = await client.hasSession({
-      peerUserId,
-      peerDeviceId: targetDeviceId,
-    });
-    if (!hasExisting) {
-      peerBundle = primaryDevice;
     }
   }
 
   const encRes = await client.encrypt({
-    recipientUserId: peerUserId,
+    recipientUserId,
     plaintext,
-    ...(peerBundle ? { peerBundle } : { recipientDeviceId: targetDeviceId }),
+    ...(peerBundle && !exists ? { peerBundle } : { recipientDeviceId: deviceId }),
   });
 
-  if (peerBundle && peerBundle.oneTimePreKeys?.length > 0) {
+  if (peerBundle && !exists && peerBundle.oneTimePreKeys?.length > 0) {
     const consumedId = peerBundle.oneTimePreKeys[0].id;
     await keysApi
-      .markPreKeyConsumed(peerUserId, peerBundle.deviceId, consumedId)
+      .markPreKeyConsumed(recipientUserId, peerBundle.deviceId, consumedId)
       .catch(() => undefined);
   }
 
@@ -159,6 +195,150 @@ export async function encryptDmMessage(params: {
   }
 
   return encRes.envelope;
+}
+
+/**
+ * Encrypts a 1:1 DM plaintext for all active registered devices of `peerUserId`
+ * and any linked companion devices of `currentUserId` (excluding `currentDeviceId`).
+ */
+export async function encryptDmForAllDevices(params: {
+  client: DmCryptoClient | null;
+  keysApi: DmKeysApi;
+  peerUserId: string;
+  currentUserId?: string | null;
+  currentDeviceId?: string | null;
+  plaintext: string;
+  forceRefreshDevices?: boolean;
+}): Promise<MultiDeviceCiphertextEnvelope[]> {
+  const {
+    client,
+    keysApi,
+    peerUserId,
+    currentUserId,
+    currentDeviceId,
+    plaintext,
+    forceRefreshDevices = false,
+  } = params;
+
+  if (!client) {
+    throw new DmEncryptionError(
+      'CRYPTO_NOT_READY',
+      'Encryption worker is not initialized on this device'
+    );
+  }
+
+  let peerDeviceIds = forceRefreshDevices
+    ? undefined
+    : knownPeerDeviceIds.get(peerUserId);
+  let peerBundleMap = new Map<string, PeerDeviceKeyBundle>();
+
+  if (!peerDeviceIds || peerDeviceIds.length === 0) {
+    const bundleRes = await keysApi.getUserKeys(peerUserId);
+    const devices = bundleRes.devices ?? [];
+    if (devices.length === 0) {
+      throw new DmEncryptionError(
+        'PEER_KEYS_MISSING',
+        'Recipient has not published end-to-end encryption keys yet'
+      );
+    }
+    peerDeviceIds = devices.map((d) => d.deviceId);
+    knownPeerDeviceIds.set(peerUserId, peerDeviceIds);
+    peerBundleMap = new Map(devices.map((d) => [d.deviceId, d]));
+  }
+
+  const out: MultiDeviceCiphertextEnvelope[] = [];
+  for (const devId of peerDeviceIds) {
+    const env = await encryptForSingleTargetDevice({
+      client,
+      keysApi,
+      recipientUserId: peerUserId,
+      deviceId: devId,
+      plaintext,
+      bundleHint: peerBundleMap.get(devId),
+    });
+    out.push({
+      deviceId: devId,
+      recipientUserId: peerUserId,
+      envelope: env,
+    });
+  }
+
+  // Encrypt copies for sender's other linked devices if available
+  if (currentUserId && currentDeviceId && currentUserId !== peerUserId) {
+    try {
+      let ownDeviceIds = forceRefreshDevices
+        ? undefined
+        : knownPeerDeviceIds.get(currentUserId);
+      let ownBundleMap = new Map<string, PeerDeviceKeyBundle>();
+      if (!ownDeviceIds) {
+        const ownRes = await keysApi.getUserKeys(currentUserId);
+        const ownDevices = ownRes.devices ?? [];
+        ownDeviceIds = ownDevices.map((d) => d.deviceId);
+        knownPeerDeviceIds.set(currentUserId, ownDeviceIds);
+        ownBundleMap = new Map(ownDevices.map((d) => [d.deviceId, d]));
+      }
+      for (const devId of ownDeviceIds) {
+        if (devId === currentDeviceId) continue;
+        const env = await encryptForSingleTargetDevice({
+          client,
+          keysApi,
+          recipientUserId: currentUserId,
+          deviceId: devId,
+          plaintext,
+          bundleHint: ownBundleMap.get(devId),
+        });
+        out.push({
+          deviceId: devId,
+          recipientUserId: currentUserId,
+          envelope: env,
+        });
+      }
+    } catch {
+      // Non-fatal if companion device keys are temporarily unreachable
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Encrypts a 1:1 DM plaintext for a peer user's primary device (backward-compatible single-envelope helper).
+ */
+export async function encryptDmMessage(params: {
+  client: DmCryptoClient | null;
+  keysApi: DmKeysApi;
+  peerUserId: string;
+  plaintext: string;
+}): Promise<SignalCiphertextEnvelope> {
+  const { client, keysApi, peerUserId, plaintext } = params;
+  if (!client) {
+    throw new DmEncryptionError(
+      'CRYPTO_NOT_READY',
+      'Encryption worker is not initialized on this device'
+    );
+  }
+
+  const bundleRes = await keysApi.getUserKeys(peerUserId);
+  const primaryDevice = bundleRes.devices?.[0];
+  if (!primaryDevice) {
+    throw new DmEncryptionError(
+      'PEER_KEYS_MISSING',
+      'Recipient has not published end-to-end encryption keys yet'
+    );
+  }
+  knownPeerDeviceIds.set(
+    peerUserId,
+    (bundleRes.devices ?? []).map((d) => d.deviceId)
+  );
+
+  return encryptForSingleTargetDevice({
+    client,
+    keysApi,
+    recipientUserId: peerUserId,
+    deviceId: primaryDevice.deviceId,
+    plaintext,
+    bundleHint: primaryDevice,
+  });
 }
 
 /**
@@ -192,9 +372,10 @@ export async function cacheSentEncryptedMessage(params: {
 export async function decryptDmMessages(params: {
   client: DmCryptoClient | null;
   currentUserId: string | null;
+  currentDeviceId?: string | null;
   messages: ChatMessage[];
 }): Promise<ChatMessage[]> {
-  const { client, currentUserId, messages } = params;
+  const { client, currentUserId, currentDeviceId, messages } = params;
   const out: ChatMessage[] = [];
 
   for (const msg of messages) {
@@ -227,8 +408,19 @@ export async function decryptDmMessages(params: {
       // Fall through to Signal session decrypt
     }
 
-    // 2. Own message not cached locally on this device
-    if (currentUserId && msg.senderId === currentUserId) {
+    // 2. Select matching device envelope (supports both multi-device `envelopes` array and single `envelope`)
+    let targetEnv = msg.envelope ?? null;
+    if (Array.isArray(msg.envelopes) && msg.envelopes.length > 0) {
+      if (currentDeviceId) {
+        const match = msg.envelopes.find((e) => e.deviceId === currentDeviceId);
+        targetEnv = match?.envelope ?? null;
+      } else if (!(currentUserId && msg.senderId === currentUserId)) {
+        targetEnv = msg.envelopes[0]?.envelope ?? null;
+      } else {
+        targetEnv = null;
+      }
+    } else if (currentUserId && msg.senderId === currentUserId) {
+      // Own single-device message not cached locally on this device
       out.push({
         ...msg,
         body: '[Encrypted on another device]',
@@ -237,8 +429,20 @@ export async function decryptDmMessages(params: {
       continue;
     }
 
+    if (!targetEnv) {
+      out.push({
+        ...msg,
+        body:
+          currentUserId && msg.senderId === currentUserId
+            ? '[Encrypted on another device]'
+            : '[Unable to decrypt encrypted message]',
+        decryptionError: true,
+      });
+      continue;
+    }
+
     // 3. Decrypt incoming envelope via Signal worker and cache plaintext locally
-    const env = msg.envelope;
+    const env = targetEnv;
     if (
       !env ||
       typeof env.ciphertext !== 'string' ||
@@ -255,7 +459,7 @@ export async function decryptDmMessages(params: {
 
     try {
       if (env.senderDeviceId) {
-        knownPeerDeviceIds.set(msg.senderId, env.senderDeviceId);
+        setKnownPeerDeviceId(msg.senderId, env.senderDeviceId);
       }
       const decrypted = await client.decrypt({
         senderUserId: msg.senderId,
@@ -272,6 +476,7 @@ export async function decryptDmMessages(params: {
           senderId: msg.senderId,
           body: decrypted.plaintext,
           sentAt: msg.createdAt,
+          encrypted: true,
         })
         .catch(() => undefined);
 

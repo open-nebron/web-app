@@ -10,6 +10,7 @@ import type {
   InitResult,
   KeyBundlePublishPayload,
   KeyReplenishPayload,
+  OfflineOutboxItem,
   PeerDeviceKeyBundle,
   SafetyNumberResult,
   SignalCiphertextEnvelope,
@@ -148,6 +149,13 @@ export class CryptoRpcClient {
     return this.call<boolean>('hasSession', params);
   }
 
+  establishSession(params: {
+    peerUserId: string;
+    peerBundle: PeerDeviceKeyBundle;
+  }): Promise<{ established: boolean; consumedOneTimePreKeyId?: number }> {
+    return this.call('establishSession', params);
+  }
+
   encrypt(params: {
     recipientUserId: string;
     plaintext: string;
@@ -251,6 +259,30 @@ export class CryptoRpcClient {
 
   deleteLocalMessage(messageId: string): Promise<void> {
     return this.call<void>('deleteLocalMessage', { messageId });
+  }
+
+  searchLocalMessages(params: {
+    conversationId: string;
+    query: string;
+  }): Promise<LocalMessagePlaintext[]> {
+    return this.call<LocalMessagePlaintext[]>('searchLocalMessages', params);
+  }
+
+  enqueueOfflineMessage(item: OfflineOutboxItem): Promise<void> {
+    return this.call<void>(
+      'enqueueOfflineMessage',
+      item as unknown as Record<string, unknown>
+    );
+  }
+
+  listOfflineMessages(
+    params: { conversationId?: string } = {}
+  ): Promise<OfflineOutboxItem[]> {
+    return this.call<OfflineOutboxItem[]>('listOfflineMessages', params);
+  }
+
+  removeOfflineMessage(clientId: string): Promise<void> {
+    return this.call<void>('removeOfflineMessage', { clientId });
   }
 
   reset(): Promise<void> {

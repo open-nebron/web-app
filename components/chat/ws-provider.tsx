@@ -50,13 +50,24 @@ interface WsContextType {
     encryption?: {
       encrypted: boolean;
       group_encrypted?: boolean;
-      envelope: {
+      envelope?: {
         type: number | string;
         ciphertext: string;
         senderDeviceId?: string;
         iv?: string;
         distributionId?: string;
       };
+      envelopes?: Array<{
+        deviceId: string;
+        recipientUserId?: string;
+        envelope: {
+          type: number | string;
+          ciphertext: string;
+          senderDeviceId?: string;
+          iv?: string;
+          distributionId?: string;
+        };
+      }>;
     }
   ) => Promise<WsSendResult>;
   sendRead: (conversationId: string, messageId: string) => Promise<unknown>;

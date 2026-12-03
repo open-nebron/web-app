@@ -1,10 +1,14 @@
 import type { IDBPDatabase } from 'idb';
 import {
+  deleteOfflineOutboxRecord,
+  getAllOfflineOutboxRecords,
+  putOfflineOutboxRecord,
   STORE_NAMES,
   type LocalCryptoKeyRecord,
   type LocalEncryptedMessageRecord,
+  type OfflineOutboxRecord,
 } from '@/lib/crypto/storage';
-import type { EncryptedLocalPayload } from '@/lib/crypto/types';
+import type { EncryptedLocalPayload, OfflineOutboxItem } from '@/lib/crypto/types';
 
 export class LocalStoreError extends Error {
   readonly code:
@@ -33,6 +37,7 @@ export interface LocalMessagePlaintext {
   senderId: string;
   body: string;
   sentAt: string;
+  encrypted?: boolean;
   metadata?: Record<string, unknown>;
 }
 
@@ -275,4 +280,66 @@ export async function removeEncryptedMessage(
   messageId: string
 ): Promise<void> {
   await db.delete(STORE_NAMES.LOCAL_MESSAGE_KEYS, messageId);
+}
+
+/**
+ * Searches all locally cached AES-GCM encrypted messages for a given conversation by decrypting on demand.
+ */
+export async function searchLocalEncryptedMessages(
+  db: IDBPDatabase,
+  deviceId: string,
+  conversationId: string,
+  query: string
+): Promise<LocalMessagePlaintext[]> {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const messages = await loadConversationEncryptedMessages(
+    db,
+    deviceId,
+    conversationId
+  );
+  return messages.filter((m) => m.body && m.body.toLowerCase().includes(q));
+}
+
+export async function encryptAndQueueOfflineMessage(
+  db: IDBPDatabase,
+  deviceId: string,
+  item: OfflineOutboxItem
+): Promise<void> {
+  const { iv, ciphertext } = await encryptLocalData(db, deviceId, item);
+  const ts = Date.parse(item.createdAt);
+  const record: OfflineOutboxRecord = {
+    clientId: item.clientId,
+    conversationId: item.conversationId,
+    deviceId,
+    nonce: iv,
+    ciphertext,
+    createdAt: Number.isNaN(ts) ? Date.now() : ts,
+  };
+  await putOfflineOutboxRecord(db, record);
+}
+
+export async function listDecryptedOfflineMessages(
+  db: IDBPDatabase,
+  deviceId: string,
+  conversationId?: string
+): Promise<OfflineOutboxItem[]> {
+  const records = await getAllOfflineOutboxRecords(db, conversationId);
+  const items: OfflineOutboxItem[] = [];
+  for (const rec of records) {
+    if (rec.deviceId !== deviceId) continue;
+    const dec = await decryptLocalData<OfflineOutboxItem>(db, deviceId, {
+      iv: new Uint8Array(rec.nonce),
+      ciphertext: new Uint8Array(rec.ciphertext),
+    });
+    items.push(dec);
+  }
+  return items;
+}
+
+export async function removeQueuedOfflineMessage(
+  db: IDBPDatabase,
+  clientId: string
+): Promise<void> {
+  await deleteOfflineOutboxRecord(db, clientId);
 }

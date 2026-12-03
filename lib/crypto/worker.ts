@@ -47,11 +47,15 @@ import {
   setMeta,
 } from '@/lib/crypto/storage';
 import {
+  encryptAndQueueOfflineMessage,
   getOrCreateLocalEncryptionKey,
+  listDecryptedOfflineMessages,
   loadConversationEncryptedMessages,
   loadEncryptedMessage,
   persistEncryptedMessage,
   removeEncryptedMessage,
+  removeQueuedOfflineMessage,
+  searchLocalEncryptedMessages,
   type LocalMessagePlaintext,
 } from '@/lib/crypto/local-store';
 import type {
@@ -66,6 +70,7 @@ import type {
   InitResult,
   KeyBundlePublishPayload,
   KeyReplenishPayload,
+  OfflineOutboxItem,
   PeerDeviceKeyBundle,
   SafetyNumberResult,
   SignalCiphertextEnvelope,
@@ -565,6 +570,75 @@ export class CryptoEngine {
     return this.sessionStore.has_session(peerAddr);
   }
 
+  async establishSession(params: {
+    peerUserId: string;
+    peerBundle: PeerDeviceKeyBundle;
+  }): Promise<{ established: boolean; consumedOneTimePreKeyId?: number }> {
+    await ensureSignalWasmInitialized(this.wasmInput);
+    const { identityStore, sessionStore, localAddress } = this.requireIdentity();
+    const db = await this.getDb();
+
+    const peerAddr = new WasmProtocolAddress(
+      params.peerUserId,
+      deviceIdToSignalNumber(params.peerBundle.deviceId)
+    );
+
+    if (await sessionStore.has_session(peerAddr)) {
+      return { established: false };
+    }
+
+    const peerIdentityPub = WasmPublicKey.deserialize(
+      stripPublicKeyHeader(base64ToUint8(params.peerBundle.identityPublicKey))
+    );
+    const signedPreKeyPub = WasmPublicKey.deserialize(
+      base64ToUint8(params.peerBundle.signedPreKey.publicKey)
+    );
+    const signedPreKeySig = base64ToUint8(
+      params.peerBundle.signedPreKey.signature
+    );
+    const firstOtp = params.peerBundle.oneTimePreKeys[0];
+    const kyberPreKeyPub = base64ToUint8(
+      params.peerBundle.kyberPreKey.publicKey
+    );
+    const kyberPreKeySig = base64ToUint8(
+      params.peerBundle.kyberPreKey.signature
+    );
+
+    await processPreKeyBundle(
+      peerAddr,
+      localAddress,
+      params.peerBundle.registrationId,
+      peerIdentityPub,
+      params.peerBundle.signedPreKey.id,
+      signedPreKeyPub,
+      signedPreKeySig,
+      firstOtp ? firstOtp.id : undefined,
+      firstOtp ? base64ToUint8(firstOtp.publicKey) : undefined,
+      params.peerBundle.kyberPreKey.id,
+      kyberPreKeyPub,
+      kyberPreKeySig,
+      sessionStore,
+      identityStore
+    );
+
+    const exportedSession = await sessionStore.export_session(peerAddr);
+    if (exportedSession) {
+      await saveSession(db, {
+        addressKey: addressKey(
+          params.peerUserId,
+          deviceIdToSignalNumber(params.peerBundle.deviceId)
+        ),
+        serializedSession: exportedSession,
+        updatedAt: Date.now(),
+      });
+    }
+
+    return {
+      established: true,
+      ...(firstOtp ? { consumedOneTimePreKeyId: firstOtp.id } : {}),
+    };
+  }
+
   async encrypt(params: EncryptParams): Promise<EncryptResult> {
     await ensureSignalWasmInitialized(this.wasmInput);
     const { deviceId, identityStore, sessionStore, localAddress } =
@@ -590,40 +664,10 @@ export class CryptoEngine {
           `No Signal session for ${params.recipientUserId}:${targetDeviceId} and no peerBundle supplied`
         );
       }
-
-      const peerIdentityPub = WasmPublicKey.deserialize(
-        stripPublicKeyHeader(base64ToUint8(params.peerBundle.identityPublicKey))
-      );
-      const signedPreKeyPub = WasmPublicKey.deserialize(
-        base64ToUint8(params.peerBundle.signedPreKey.publicKey)
-      );
-      const signedPreKeySig = base64ToUint8(
-        params.peerBundle.signedPreKey.signature
-      );
-      const firstOtp = params.peerBundle.oneTimePreKeys[0];
-      const kyberPreKeyPub = base64ToUint8(
-        params.peerBundle.kyberPreKey.publicKey
-      );
-      const kyberPreKeySig = base64ToUint8(
-        params.peerBundle.kyberPreKey.signature
-      );
-
-      await processPreKeyBundle(
-        peerAddr,
-        localAddress,
-        params.peerBundle.registrationId,
-        peerIdentityPub,
-        params.peerBundle.signedPreKey.id,
-        signedPreKeyPub,
-        signedPreKeySig,
-        firstOtp ? firstOtp.id : undefined,
-        firstOtp ? base64ToUint8(firstOtp.publicKey) : undefined,
-        params.peerBundle.kyberPreKey.id,
-        kyberPreKeyPub,
-        kyberPreKeySig,
-        sessionStore,
-        identityStore
-      );
+      await this.establishSession({
+        peerUserId: params.recipientUserId,
+        peerBundle: params.peerBundle,
+      });
     }
 
     const plaintextBytes = new TextEncoder().encode(params.plaintext);
@@ -1105,6 +1149,40 @@ export class CryptoEngine {
     await removeEncryptedMessage(db, messageId);
   }
 
+  async searchLocalMessages(params: {
+    conversationId: string;
+    query: string;
+  }): Promise<LocalMessagePlaintext[]> {
+    const { deviceId } = this.requireIdentity();
+    const db = await this.getDb();
+    return searchLocalEncryptedMessages(
+      db,
+      deviceId,
+      params.conversationId,
+      params.query
+    );
+  }
+
+  async enqueueOfflineMessage(item: OfflineOutboxItem): Promise<void> {
+    const { deviceId } = this.requireIdentity();
+    const db = await this.getDb();
+    await encryptAndQueueOfflineMessage(db, deviceId, item);
+  }
+
+  async listOfflineMessages(params?: {
+    conversationId?: string;
+  }): Promise<OfflineOutboxItem[]> {
+    const { deviceId } = this.requireIdentity();
+    const db = await this.getDb();
+    return listDecryptedOfflineMessages(db, deviceId, params?.conversationId);
+  }
+
+  async removeOfflineMessage(clientId: string): Promise<void> {
+    this.requireIdentity();
+    const db = await this.getDb();
+    await removeQueuedOfflineMessage(db, clientId);
+  }
+
   async reset(): Promise<void> {
     const db = await this.getDb();
     this.stopBackgroundMaintenance();
@@ -1132,6 +1210,10 @@ export class CryptoEngine {
       case 'hasSession':
         return this.hasSession(
           params as { peerUserId: string; peerDeviceId: string }
+        );
+      case 'establishSession':
+        return this.establishSession(
+          params as { peerUserId: string; peerBundle: PeerDeviceKeyBundle }
         );
       case 'encrypt':
         return this.encrypt(params as unknown as EncryptParams);
@@ -1200,6 +1282,22 @@ export class CryptoEngine {
       case 'deleteLocalMessage':
         return this.deleteLocalMessage(
           (params as { messageId: string }).messageId
+        );
+      case 'searchLocalMessages':
+        return this.searchLocalMessages(
+          params as { conversationId: string; query: string }
+        );
+      case 'enqueueOfflineMessage':
+        return this.enqueueOfflineMessage(
+          params as unknown as OfflineOutboxItem
+        );
+      case 'listOfflineMessages':
+        return this.listOfflineMessages(
+          params as { conversationId?: string }
+        );
+      case 'removeOfflineMessage':
+        return this.removeOfflineMessage(
+          (params as { clientId: string }).clientId
         );
       case 'reset':
         return this.reset();

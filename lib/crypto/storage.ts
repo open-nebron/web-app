@@ -1,7 +1,7 @@
 import { openDB, deleteDB, type IDBPDatabase } from 'idb';
 
 export const CRYPTO_DB_NAME = 'nebron_e2e_crypto';
-export const CRYPTO_DB_VERSION = 1;
+export const CRYPTO_DB_VERSION = 2;
 
 export const STORE_NAMES = {
   SIGNAL_IDENTITY: 'signal_identity',
@@ -13,6 +13,7 @@ export const STORE_NAMES = {
   LOCAL_MESSAGE_KEYS: 'local_message_keys',
   LOCAL_CRYPTO_KEYS: 'local_crypto_keys',
   E2E_META: 'e2e_meta',
+  OFFLINE_OUTBOX: 'offline_outbox',
 } as const;
 
 export interface SignalIdentityRecord {
@@ -82,6 +83,15 @@ export interface E2EMetaRecord {
   value: unknown;
 }
 
+export interface OfflineOutboxRecord {
+  clientId: string;
+  conversationId: string;
+  deviceId: string;
+  nonce: Uint8Array;
+  ciphertext: Uint8Array;
+  createdAt: number;
+}
+
 const ALL_STORES = [
   STORE_NAMES.SIGNAL_IDENTITY,
   STORE_NAMES.SIGNAL_SESSIONS,
@@ -92,6 +102,7 @@ const ALL_STORES = [
   STORE_NAMES.LOCAL_MESSAGE_KEYS,
   STORE_NAMES.LOCAL_CRYPTO_KEYS,
   STORE_NAMES.E2E_META,
+  STORE_NAMES.OFFLINE_OUTBOX,
 ] as const;
 
 /**
@@ -147,6 +158,17 @@ export async function openCryptoDatabase(
       }
       if (!db.objectStoreNames.contains(STORE_NAMES.E2E_META)) {
         db.createObjectStore(STORE_NAMES.E2E_META, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(STORE_NAMES.OFFLINE_OUTBOX)) {
+        const outboxStore = db.createObjectStore(STORE_NAMES.OFFLINE_OUTBOX, {
+          keyPath: 'clientId',
+        });
+        outboxStore.createIndex('by_conversation', 'conversationId', {
+          unique: false,
+        });
+        outboxStore.createIndex('by_created', 'createdAt', {
+          unique: false,
+        });
       }
     },
   });
@@ -289,4 +311,32 @@ export async function setMeta(
   value: unknown
 ): Promise<void> {
   await db.put(STORE_NAMES.E2E_META, { key, value });
+}
+
+export async function putOfflineOutboxRecord(
+  db: IDBPDatabase,
+  record: OfflineOutboxRecord
+): Promise<void> {
+  await db.put(STORE_NAMES.OFFLINE_OUTBOX, record);
+}
+
+export async function getAllOfflineOutboxRecords(
+  db: IDBPDatabase,
+  conversationId?: string
+): Promise<OfflineOutboxRecord[]> {
+  const rows = conversationId
+    ? ((await db.getAllFromIndex(
+        STORE_NAMES.OFFLINE_OUTBOX,
+        'by_conversation',
+        conversationId
+      )) as OfflineOutboxRecord[])
+    : ((await db.getAll(STORE_NAMES.OFFLINE_OUTBOX)) as OfflineOutboxRecord[]);
+  return [...rows].sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function deleteOfflineOutboxRecord(
+  db: IDBPDatabase,
+  clientId: string
+): Promise<void> {
+  await db.delete(STORE_NAMES.OFFLINE_OUTBOX, clientId);
 }

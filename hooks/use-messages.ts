@@ -7,7 +7,12 @@ import type { ChatMessage, Conversation, WSMessageNewPayload, WSMessageReadPaylo
 import { useWsEvent, useWsClient } from '@/hooks/use-ws';
 import { useAuthStore } from '@/lib/auth-store';
 import { useCrypto } from '@/hooks/use-crypto';
-import { cacheSentEncryptedMessage, decryptDmMessages } from '@/lib/crypto/dm-e2e';
+import {
+  cacheSentEncryptedMessage,
+  decryptDmMessages,
+  handleDeviceAddedEvent,
+  handleDeviceRemovedEvent,
+} from '@/lib/crypto/dm-e2e';
 import {
   decryptGroupChatMessages,
   ensureAndDistributeGroupSenderKey,
@@ -24,7 +29,7 @@ export function useMessages(
   const queryClient = useQueryClient();
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
   const accessToken = useAuthStore((s) => s.accessToken);
-  const { client: cryptoClient } = useCrypto();
+  const { client: cryptoClient, deviceId } = useCrypto();
   const { sendRead, status } = useWsClient();
   const isValidId = isValidConversationId(conversationId);
 
@@ -32,7 +37,25 @@ export function useMessages(
 
   const decryptBatch = useCallback(
     async (msgs: ChatMessage[]): Promise<ChatMessage[]> => {
-      if (!msgs.some((m) => m.encrypted)) return msgs;
+      if (!msgs.some((m) => m.encrypted)) {
+        if (cryptoClient) {
+          for (const m of msgs) {
+            if (!m.deleted && m.body) {
+              void cryptoClient
+                .storeLocalMessage({
+                  id: m.id,
+                  conversationId: m.conversationId,
+                  senderId: m.senderId,
+                  body: m.body,
+                  sentAt: m.createdAt,
+                  encrypted: false,
+                })
+                .catch(() => undefined);
+            }
+          }
+        }
+        return msgs;
+      }
       const groupMsgs = msgs.filter(
         (m) => m.encrypted && m.envelope?.type === 'sender_key'
       );
@@ -53,6 +76,7 @@ export function useMessages(
           ? decryptDmMessages({
               client: cryptoClient,
               currentUserId,
+              currentDeviceId: deviceId,
               messages: dmMsgs,
             })
           : Promise.resolve([]),
@@ -63,7 +87,7 @@ export function useMessages(
       }
       return msgs.map((m) => byId.get(m.id) ?? m);
     },
-    [cryptoClient, currentUserId, conversationId]
+    [cryptoClient, currentUserId, deviceId, conversationId]
   );
 
   const query = useInfiniteQuery({
@@ -184,7 +208,7 @@ export function useMessages(
         upsertIncomingMessage(res[0] || incoming);
       });
     } else if (incoming.encrypted && incoming.senderId === currentUserId) {
-      // Cache optimistic plaintext if matched, or decrypt local copy
+      // Cache optimistic plaintext if matched, or decrypt multi-device self-copy
       const existingData = queryClient.getQueryData<any>(queryKey);
       const firstItems: ChatMessage[] = existingData?.pages?.[0]?.data || [];
       const existingMatch = firstItems.find(
@@ -199,9 +223,25 @@ export function useMessages(
           plaintext: existingMatch.body,
           sentAt: incoming.createdAt,
         });
+        upsertIncomingMessage(incoming);
+      } else {
+        void decryptBatch([incoming]).then((res) => {
+          upsertIncomingMessage(res[0] || incoming);
+        });
       }
-      upsertIncomingMessage(incoming);
     } else {
+      if (cryptoClient && !incoming.deleted && incoming.body) {
+        void cryptoClient
+          .storeLocalMessage({
+            id: incoming.id,
+            conversationId,
+            senderId: incoming.senderId,
+            body: incoming.body,
+            sentAt: incoming.createdAt,
+            encrypted: false,
+          })
+          .catch(() => undefined);
+      }
       upsertIncomingMessage(incoming);
     }
 
@@ -252,6 +292,28 @@ export function useMessages(
       currentUserId,
     }).catch(() => undefined);
   });
+
+  // Establish Signal sessions for newly linked peer/own devices and prune removed devices
+  useWsEvent(
+    'device_added',
+    (payload: { userId?: string; deviceId?: string }) => {
+      if (!payload?.userId || !cryptoClient) return;
+      void handleDeviceAddedEvent({
+        client: cryptoClient,
+        keysApi,
+        userId: payload.userId,
+        ownDeviceId: deviceId,
+      }).catch(() => undefined);
+    }
+  );
+
+  useWsEvent(
+    'device_removed',
+    (payload: { userId?: string; deviceId?: string }) => {
+      if (!payload?.userId || !payload?.deviceId) return;
+      handleDeviceRemovedEvent(payload.userId, payload.deviceId);
+    }
+  );
 
   // Automatically rotate and redistribute sender keys when group/space membership changes
   useWsEvent(

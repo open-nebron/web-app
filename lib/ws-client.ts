@@ -515,13 +515,24 @@ export class WsClient {
     encryption?: {
       encrypted: boolean;
       group_encrypted?: boolean;
-      envelope: {
+      envelope?: {
         type: number | string;
         ciphertext: string;
         senderDeviceId?: string;
         iv?: string;
         distributionId?: string;
       };
+      envelopes?: Array<{
+        deviceId: string;
+        recipientUserId?: string;
+        envelope: {
+          type: number | string;
+          ciphertext: string;
+          senderDeviceId?: string;
+          iv?: string;
+          distributionId?: string;
+        };
+      }>;
     }
   ): Promise<any> {
     const cid = clientId || 'c-' + Math.random().toString(36).substring(2, 12);
@@ -531,7 +542,8 @@ export class WsClient {
         ? {
             encrypted: true,
             ...(encryption.group_encrypted ? { group_encrypted: true } : {}),
-            envelope: encryption.envelope,
+            ...(encryption.envelope ? { envelope: encryption.envelope } : {}),
+            ...(encryption.envelopes?.length ? { envelopes: encryption.envelopes } : {}),
           }
         : { body: body ?? '' }),
       clientId: cid,

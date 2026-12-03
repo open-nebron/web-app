@@ -42,4 +42,23 @@ export const keysApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  async getMyDevices(): Promise<{
+    devices: Array<{
+      deviceId: string;
+      registrationId: number;
+      identityPublicKey: string;
+      preKeyCount: number;
+      createdAt: string;
+      updatedAt: string;
+    }>;
+  }> {
+    return apiFetch('/api/core/keys/me/devices');
+  },
+
+  async removeDevice(deviceId: string): Promise<void> {
+    await apiFetch<void>(`/api/core/keys/devices/${encodeURIComponent(deviceId)}`, {
+      method: 'DELETE',
+    });
+  },
 };

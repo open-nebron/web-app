@@ -426,6 +426,8 @@ export default function ConversationPage() {
 
         <InThreadSearchBar
           open={threadSearchOpen}
+          conversationId={conversationId}
+          isEncrypted={isEncryptionLocked}
           messages={messages}
           query={threadSearchQuery}
           onQueryChange={setThreadSearchQuery}

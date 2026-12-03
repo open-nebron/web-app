@@ -4,7 +4,7 @@ import type {
   SignalCiphertextEnvelope,
 } from '@/lib/crypto/types';
 import {
-  encryptDmMessage,
+  encryptDmForAllDevices,
   type DmCryptoClient,
   type DmKeysApi,
 } from '@/lib/crypto/dm-e2e';
@@ -38,6 +38,7 @@ export interface SenderKeyDistributionItem {
   senderId: string;
   distributionId: string;
   senderKeyId: string;
+  recipientDeviceId?: string;
   envelope: SignalCiphertextEnvelope;
   createdAt: string;
 }
@@ -50,6 +51,7 @@ export interface GroupChatApi {
       senderKeyId?: string;
       envelopes: Array<{
         recipientUserId: string;
+        recipientDeviceId?: string;
         envelope: SignalCiphertextEnvelope;
       }>;
     }
@@ -112,18 +114,25 @@ export async function ensureAndDistributeGroupSenderKey(params: {
 
   const envelopes: Array<{
     recipientUserId: string;
+    recipientDeviceId?: string;
     envelope: SignalCiphertextEnvelope;
   }> = [];
 
   for (const peerId of peerIds) {
     try {
-      const envelope = await encryptDmMessage({
+      const peerEnvelopes = await encryptDmForAllDevices({
         client,
         keysApi,
         peerUserId: peerId,
         plaintext: distPayload,
       });
-      envelopes.push({ recipientUserId: peerId, envelope });
+      for (const entry of peerEnvelopes) {
+        envelopes.push({
+          recipientUserId: peerId,
+          recipientDeviceId: entry.deviceId,
+          envelope: entry.envelope,
+        });
+      }
     } catch {
       // Peer might not have published E2E keys yet; remaining members still receive sender key
     }

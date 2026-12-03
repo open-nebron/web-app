@@ -48,6 +48,28 @@ export interface SignalCiphertextEnvelope {
   senderDeviceId: string;
 }
 
+export interface MultiDeviceCiphertextEnvelope {
+  deviceId: string;
+  recipientUserId?: string;
+  envelope: SignalCiphertextEnvelope;
+}
+
+export interface OfflineOutboxItem {
+  clientId: string;
+  conversationId: string;
+  encrypted: boolean;
+  body?: string | null;
+  envelopes?: MultiDeviceCiphertextEnvelope[];
+  envelope?: SignalCiphertextEnvelope | GroupCiphertextEnvelope;
+  groupEncrypted?: boolean;
+  peerUserId?: string;
+  memberUserIds?: string[];
+  needsEncryptionOnFlush?: boolean;
+  replyToId?: string;
+  forwardOf?: { messageId: string; conversationId: string; senderId?: string };
+  createdAt: string;
+}
+
 export interface GroupCiphertextEnvelope {
   type: 'sender_key';
   distributionId: string;
@@ -110,6 +132,7 @@ export type CryptoWorkerMethod =
   | 'init'
   | 'generateIdentity'
   | 'hasSession'
+  | 'establishSession'
   | 'encrypt'
   | 'decrypt'
   | 'createGroupSenderKey'
@@ -123,6 +146,10 @@ export type CryptoWorkerMethod =
   | 'storeLocalMessage'
   | 'loadLocalMessage'
   | 'loadConversationLocalMessages'
+  | 'searchLocalMessages'
+  | 'enqueueOfflineMessage'
+  | 'listOfflineMessages'
+  | 'removeOfflineMessage'
   | 'deleteLocalMessage'
   | 'reset';
 

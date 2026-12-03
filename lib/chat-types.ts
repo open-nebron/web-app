@@ -124,6 +124,11 @@ export interface ChatMessage {
   threadSummary?: ThreadSummary;
   encrypted?: boolean;
   envelope?: ChatMessageEnvelope | null;
+  envelopes?: Array<{
+    deviceId: string;
+    recipientUserId?: string;
+    envelope: ChatMessageEnvelope;
+  }> | null;
   decryptionError?: boolean;
 }
 
