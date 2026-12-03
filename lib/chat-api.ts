@@ -237,17 +237,20 @@ export const chatApi = {
     forwardOf?: { messageId: string; conversationId: string; senderId?: string },
     encryption?: {
       encrypted: boolean;
+      group_encrypted?: boolean;
       envelope: {
         type: number | string;
         ciphertext: string;
         senderDeviceId?: string;
         iv?: string;
+        distributionId?: string;
       };
     }
   ): Promise<{ message: ChatMessage }> {
     const payload = encryption?.encrypted
       ? {
           encrypted: true,
+          ...(encryption.group_encrypted ? { group_encrypted: true } : {}),
           envelope: encryption.envelope,
           replyToId,
           forwardOf,
@@ -297,6 +300,50 @@ export const chatApi = {
       method: 'POST',
     });
     return res.data;
+  },
+
+  async publishSenderKeyDistributions(
+    conversationId: string,
+    payload: {
+      distributionId: string;
+      senderKeyId?: string;
+      envelopes: Array<{
+        recipientUserId: string;
+        envelope: {
+          type: number;
+          ciphertext: string;
+          senderDeviceId: string;
+        };
+      }>;
+    }
+  ): Promise<{ conversationId: string; distributionId: string; recipientCount: number }> {
+    const res = await apiFetch<{
+      data: { conversationId: string; distributionId: string; recipientCount: number };
+    }>(`/api/chat/conversations/${conversationId}/sender-keys`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async getSenderKeyDistributions(conversationId: string): Promise<
+    Array<{
+      conversationId: string;
+      senderId: string;
+      distributionId: string;
+      senderKeyId: string;
+      envelope: {
+        type: number;
+        ciphertext: string;
+        senderDeviceId: string;
+      };
+      createdAt: string;
+    }>
+  > {
+    const res = await apiFetch<{ data: any[] }>(
+      `/api/chat/conversations/${conversationId}/sender-keys`
+    );
+    return res.data || [];
   },
 
   async deleteMessage(conversationId: string, messageId: string): Promise<void> {

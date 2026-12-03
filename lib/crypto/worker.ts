@@ -738,8 +738,8 @@ export class CryptoEngine {
       params.distributionId ?? (await getMeta<string>(db, metaKey));
     if (!distributionId) {
       distributionId = crypto.randomUUID();
-      await setMeta(db, metaKey, distributionId);
     }
+    await setMeta(db, metaKey, distributionId);
 
     const skdm = await createSenderKeyDistribution(
       localAddress,

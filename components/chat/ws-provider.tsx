@@ -49,11 +49,13 @@ interface WsContextType {
     forwardOf?: { messageId: string; conversationId: string; senderId?: string },
     encryption?: {
       encrypted: boolean;
+      group_encrypted?: boolean;
       envelope: {
         type: number | string;
         ciphertext: string;
         senderDeviceId?: string;
         iv?: string;
+        distributionId?: string;
       };
     }
   ) => Promise<WsSendResult>;

@@ -146,11 +146,12 @@ export default function ConversationPage() {
   );
 
   const isDirect = activeConversation.kind === 'direct';
+  const isGroup = activeConversation.kind === 'group';
   const [locallyEncrypted, setLocallyEncrypted] = React.useState(false);
   const [enableE2EDialogOpen, setEnableE2EDialogOpen] = React.useState(false);
   const [enablingE2E, setEnablingE2E] = React.useState(false);
   const isEncryptionLocked = Boolean(
-    isDirect &&
+    (isDirect || isGroup) &&
       (activeConversation.encryptionLocked ||
         activeConversation.encryption_locked ||
         locallyEncrypted)
@@ -158,6 +159,7 @@ export default function ConversationPage() {
   const { sendMessage } = useSendMessage(conversationId, {
     encrypted: isEncryptionLocked,
     peerUserId: activeConversation.peerUserId,
+    conversationKind: isGroup ? 'group' : 'direct',
   });
 
   React.useEffect(() => {
@@ -166,17 +168,19 @@ export default function ConversationPage() {
 
   const handleConfirmEnableEncryption = async () => {
     const peerId = activeConversation.peerUserId;
-    if (!peerId) return;
+    if (isDirect && !peerId) return;
     setEnablingE2E(true);
     try {
-      const peerKeys = await keysApi.getUserKeys(peerId);
-      if (!peerKeys.devices?.length) {
-        toast({
-          variant: 'destructive',
-          title: 'Peer keys unavailable',
-          description: 'This user has not published end-to-end encryption keys yet.',
-        });
-        return;
+      if (isDirect && peerId) {
+        const peerKeys = await keysApi.getUserKeys(peerId);
+        if (!peerKeys.devices?.length) {
+          toast({
+            variant: 'destructive',
+            title: 'Peer keys unavailable',
+            description: 'This user has not published end-to-end encryption keys yet.',
+          });
+          return;
+        }
       }
       await chatApi.enableConversationEncryption(conversationId);
       setLocallyEncrypted(true);
@@ -192,7 +196,9 @@ export default function ConversationPage() {
       setEnableE2EDialogOpen(false);
       toast({
         title: 'End-to-end encryption enabled',
-        description: 'All future messages in this conversation are encrypted.',
+        description: isGroup
+          ? 'Group messages will now use Signal Sender Keys.'
+          : 'All future messages in this conversation are encrypted.',
       });
     } catch (err: unknown) {
       toast({
@@ -429,8 +435,10 @@ export default function ConversationPage() {
           }}
         />
 
-        {/* End-to-end encryption opt-in banner for unlocked 1:1 DMs */}
-        {isDirect && !isEncryptionLocked && activeConversation.peerUserId && !isPendingForMe && (
+        {/* End-to-end encryption opt-in banner for unlocked 1:1 DMs and Groups */}
+        {!isEncryptionLocked &&
+          ((isDirect && activeConversation.peerUserId) || isGroup) &&
+          !isPendingForMe && (
           <div
             data-testid="e2e-available-banner"
             className="bg-muted/50 border-b border-border/70 px-4 py-2 flex items-center justify-between gap-3 text-xs shrink-0"

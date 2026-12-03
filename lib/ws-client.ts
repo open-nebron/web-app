@@ -514,11 +514,13 @@ export class WsClient {
     forwardOf?: { messageId: string; conversationId: string; senderId?: string },
     encryption?: {
       encrypted: boolean;
+      group_encrypted?: boolean;
       envelope: {
         type: number | string;
         ciphertext: string;
         senderDeviceId?: string;
         iv?: string;
+        distributionId?: string;
       };
     }
   ): Promise<any> {
@@ -526,7 +528,11 @@ export class WsClient {
     return this.send('message.send', {
       conversationId,
       ...(encryption?.encrypted
-        ? { encrypted: true, envelope: encryption.envelope }
+        ? {
+            encrypted: true,
+            ...(encryption.group_encrypted ? { group_encrypted: true } : {}),
+            envelope: encryption.envelope,
+          }
         : { body: body ?? '' }),
       clientId: cid,
       ...(replyToId ? { replyToId } : {}),

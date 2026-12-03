@@ -8,8 +8,19 @@ import { useWsEvent, useWsClient } from '@/hooks/use-ws';
 import { useAuthStore } from '@/lib/auth-store';
 import { useCrypto } from '@/hooks/use-crypto';
 import { cacheSentEncryptedMessage, decryptDmMessages } from '@/lib/crypto/dm-e2e';
+import {
+  decryptGroupChatMessages,
+  ensureAndDistributeGroupSenderKey,
+  processLiveSenderKeyDistribution,
+  type SenderKeyDistributionItem,
+} from '@/lib/crypto/group-e2e';
+import { keysApi } from '@/lib/keys-api';
+import { toast } from '@/components/ui/use-toast';
 
-export function useMessages(conversationId: string) {
+export function useMessages(
+  conversationId: string,
+  options?: { memberUserIds?: string[] }
+) {
   const queryClient = useQueryClient();
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -19,6 +30,42 @@ export function useMessages(conversationId: string) {
 
   const queryKey = useMemo(() => ['messages', conversationId], [conversationId]);
 
+  const decryptBatch = useCallback(
+    async (msgs: ChatMessage[]): Promise<ChatMessage[]> => {
+      if (!msgs.some((m) => m.encrypted)) return msgs;
+      const groupMsgs = msgs.filter(
+        (m) => m.encrypted && m.envelope?.type === 'sender_key'
+      );
+      const dmMsgs = msgs.filter(
+        (m) => !m.encrypted || m.envelope?.type !== 'sender_key'
+      );
+      const [decGroup, decDm] = await Promise.all([
+        groupMsgs.length > 0
+          ? decryptGroupChatMessages({
+              client: cryptoClient,
+              chatApi,
+              currentUserId,
+              conversationId,
+              messages: groupMsgs,
+            })
+          : Promise.resolve([]),
+        dmMsgs.length > 0
+          ? decryptDmMessages({
+              client: cryptoClient,
+              currentUserId,
+              messages: dmMsgs,
+            })
+          : Promise.resolve([]),
+      ]);
+      const byId = new Map<string, ChatMessage>();
+      for (const m of [...decGroup, ...decDm]) {
+        byId.set(m.id, m);
+      }
+      return msgs.map((m) => byId.get(m.id) ?? m);
+    },
+    [cryptoClient, currentUserId, conversationId]
+  );
+
   const query = useInfiniteQuery({
     queryKey,
     queryFn: async ({ pageParam }) => {
@@ -26,11 +73,7 @@ export function useMessages(conversationId: string) {
         before: pageParam as string | undefined,
         limit: 30,
       });
-      const decryptedData = await decryptDmMessages({
-        client: cryptoClient,
-        currentUserId,
-        messages: res.data || [],
-      });
+      const decryptedData = await decryptBatch(res.data || []);
       return {
         ...res,
         data: decryptedData,
@@ -137,11 +180,7 @@ export function useMessages(conversationId: string) {
     };
 
     if (incoming.encrypted && incoming.senderId !== currentUserId) {
-      void decryptDmMessages({
-        client: cryptoClient,
-        currentUserId,
-        messages: [incoming],
-      }).then((res) => {
+      void decryptBatch([incoming]).then((res) => {
         upsertIncomingMessage(res[0] || incoming);
       });
     } else if (incoming.encrypted && incoming.senderId === currentUserId) {
@@ -180,20 +219,88 @@ export function useMessages(conversationId: string) {
   });
 
   // Update conversation lock flag immediately when server notifies encryption lock
-  useWsEvent('conversation.encryption_locked', (payload: { conversationId?: string }) => {
+  useWsEvent('conversation.encryption_locked', (payload: { conversationId?: string; encryptionLocked?: boolean }) => {
     if (!payload?.conversationId || payload.conversationId !== conversationId) {
       return;
     }
+    const locked =
+      payload.encryptionLocked !== undefined ? Boolean(payload.encryptionLocked) : true;
     queryClient.setQueriesData<Conversation[]>(
       { queryKey: ['conversations'] },
       (old) =>
         old?.map((c) =>
           c.id === conversationId
-            ? { ...c, encryptionLocked: true, encryption_locked: true }
+            ? { ...c, encryptionLocked: locked, encryption_locked: locked }
             : c
         )
     );
   });
+
+  // Import incoming live sender key distribution package
+  useWsEvent('sender_key_dist', (payload: SenderKeyDistributionItem) => {
+    if (
+      !payload ||
+      payload.conversationId !== conversationId ||
+      !currentUserId ||
+      !cryptoClient
+    ) {
+      return;
+    }
+    void processLiveSenderKeyDistribution({
+      client: cryptoClient,
+      item: payload,
+      currentUserId,
+    }).catch(() => undefined);
+  });
+
+  // Automatically rotate and redistribute sender keys when group/space membership changes
+  useWsEvent(
+    'conversation.sender_key_rotation_required',
+    (payload: { conversationId?: string; reason?: string }) => {
+      if (
+        !payload?.conversationId ||
+        payload.conversationId !== conversationId ||
+        !currentUserId ||
+        !cryptoClient
+      ) {
+        return;
+      }
+
+      toast({
+        title:
+          payload.reason === 'member_removed'
+            ? 'Member removed — encryption keys rotating'
+            : 'New member joined — encryption keys rotating',
+      });
+
+      const resolveAndRotate = async () => {
+        let memberIds = options?.memberUserIds;
+        if (!memberIds || memberIds.length === 0) {
+          try {
+            const membersRes = await chatApi.listMembers(conversationId, {
+              limit: 100,
+            });
+            memberIds = membersRes.data.map((m) => m.userId);
+          } catch {
+            memberIds = [];
+          }
+        }
+        if (memberIds.length > 0) {
+          await ensureAndDistributeGroupSenderKey({
+            client: cryptoClient,
+            keysApi,
+            chatApi,
+            conversationId,
+            currentUserId,
+            memberUserIds: memberIds,
+            forceRotate: true,
+          });
+        }
+      };
+
+      void resolveAndRotate().catch(() => undefined);
+    }
+  );
 
   // Handle message.read to update delivered/read checkmarks
   useWsEvent('message.read', (payload: WSMessageReadPayload) => {

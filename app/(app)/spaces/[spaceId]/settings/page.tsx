@@ -13,6 +13,7 @@ import {
   History,
   Link2,
   Loader2,
+  Lock,
   Megaphone,
   MessageSquareText,
   Plus,
@@ -52,7 +53,16 @@ import {
   useUnbanMember,
   useUpdateAfkConfig,
   useUpdateWelcomeScreen,
+  useSetSpaceEncryption,
 } from '@/hooks/useSpaces';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import {
   Select,
@@ -109,6 +119,8 @@ export default function SpaceSettingsPage() {
 
   const updateWelcomeMutation = useUpdateWelcomeScreen(spaceId);
   const updateAfkMutation = useUpdateAfkConfig(spaceId);
+  const setEncryptionMutation = useSetSpaceEncryption(spaceId);
+  const [disableEncryptionDialogOpen, setDisableEncryptionDialogOpen] = useState(false);
   const [afkChannelId, setAfkChannelId] = useState<string>('none');
   const [afkTimeoutSeconds, setAfkTimeoutSeconds] = useState<string>('300');
   const [welcomeEnabled, setWelcomeEnabled] = useState(false);
@@ -583,6 +595,136 @@ export default function SpaceSettingsPage() {
                 </form>
               </CardContent>
             </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Lock className="w-4 h-4 text-emerald-500" />
+                  End-to-End Encryption
+                </CardTitle>
+                <CardDescription>
+                  Encrypt all text channels in this space using Signal Sender Keys. When enabled, search within encrypted channels is disabled.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-foreground">
+                      Status:{' '}
+                      {detail.space.encryptionEnabled ? 'Encrypted' : 'Plaintext'}
+                    </span>
+                    <Badge
+                      variant={
+                        detail.space.encryptionEnabled ? 'default' : 'secondary'
+                      }
+                    >
+                      {detail.space.encryptionEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {detail.space.encryptionEnabled
+                      ? 'All text channels require Signal Sender Key encryption. Only the space owner can disable this setting.'
+                      : 'Admins with Manage Space permission or the space owner can enable space-wide encryption.'}
+                  </p>
+                </div>
+
+                {detail.space.encryptionEnabled ? (
+                  isOwner ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={setEncryptionMutation.isPending}
+                      onClick={() => setDisableEncryptionDialogOpen(true)}
+                      data-testid="space-disable-encryption-btn"
+                    >
+                      Disable Encryption
+                    </Button>
+                  ) : null
+                ) : permsCanManageSpace ? (
+                  <Button
+                    type="button"
+                    disabled={setEncryptionMutation.isPending}
+                    onClick={async () => {
+                      try {
+                        await setEncryptionMutation.mutateAsync(true);
+                        toast({
+                          title: 'Space encryption enabled',
+                          description:
+                            'All text channels are now end-to-end encrypted.',
+                        });
+                      } catch (err: unknown) {
+                        toast({
+                          variant: 'destructive',
+                          title: 'Failed to enable encryption',
+                          description:
+                            err instanceof Error ? err.message : 'Update failed',
+                        });
+                      }
+                    }}
+                    data-testid="space-enable-encryption-btn"
+                  >
+                    {setEncryptionMutation.isPending ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Lock className="w-4 h-4 mr-2" />
+                    )}
+                    Enable Encryption
+                  </Button>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            <Dialog
+              open={disableEncryptionDialogOpen}
+              onOpenChange={setDisableEncryptionDialogOpen}
+            >
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Disable Space Encryption?</DialogTitle>
+                  <DialogDescription>
+                    Warning: Disabling encryption will allow plaintext future messages, but historical encrypted messages still cannot be decrypted on devices without their keys.
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter className="gap-2 sm:gap-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDisableEncryptionDialogOpen(false)}
+                    disabled={setEncryptionMutation.isPending}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={setEncryptionMutation.isPending}
+                    onClick={async () => {
+                      try {
+                        await setEncryptionMutation.mutateAsync(false);
+                        setDisableEncryptionDialogOpen(false);
+                        toast({
+                          title: 'Space encryption disabled',
+                          description:
+                            'Future channel messages can be sent as plaintext.',
+                        });
+                      } catch (err: unknown) {
+                        toast({
+                          variant: 'destructive',
+                          title: 'Failed to disable encryption',
+                          description:
+                            err instanceof Error ? err.message : 'Update failed',
+                        });
+                      }
+                    }}
+                  >
+                    {setEncryptionMutation.isPending ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : null}
+                    Confirm Disable
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
 
             {isOwner && (
               <Card className="border-destructive/40">

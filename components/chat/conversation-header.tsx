@@ -82,7 +82,7 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
   const { getSafetyNumber } = useCrypto();
   const isDirect = conversation.kind === 'direct';
   const isEncryptionLocked = Boolean(
-    isDirect && (conversation.encryptionLocked || conversation.encryption_locked)
+    conversation.encryptionLocked || conversation.encryption_locked
   );
   const isPinned = pinnedConversationIds.includes(conversation.id);
 
@@ -259,11 +259,23 @@ export function ConversationHeader({ conversation, onOpenThreadSearch }: Convers
                 <h3 className="font-semibold text-sm truncate leading-tight group-hover:underline">
                   {title}
                 </h3>
-                <p className="text-[11px] text-muted-foreground truncate leading-normal">
-                  {conversation.memberCount
-                    ? `${conversation.memberCount} members`
-                    : 'Group'}
-                </p>
+                <div className="flex items-center gap-2 min-w-0">
+                  <p className="text-[11px] text-muted-foreground truncate leading-normal">
+                    {conversation.memberCount
+                      ? `${conversation.memberCount} members`
+                      : 'Group'}
+                  </p>
+                  {isEncryptionLocked && (
+                    <Badge
+                      variant="secondary"
+                      className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                      data-testid="header-e2e-badge"
+                    >
+                      <Lock className="w-2.5 h-2.5 mr-1" />
+                      End-to-end encrypted
+                    </Badge>
+                  )}
+                </div>
               </div>
             </div>
           )}

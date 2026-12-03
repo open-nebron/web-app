@@ -638,3 +638,18 @@ export function useDeleteSpaceEmoji(spaceId: string) {
     },
   });
 }
+
+export function useSetSpaceEncryption(spaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => spacesApi.setSpaceEncryption(spaceId, enabled),
+    onSuccess: (updatedSpace) => {
+      queryClient.setQueryData<any>(spacesQueryKeys.detail(spaceId), (old: any) =>
+        old ? { ...old, space: updatedSpace } : old
+      );
+      queryClient.invalidateQueries({ queryKey: spacesQueryKeys.detail(spaceId) });
+      queryClient.invalidateQueries({ queryKey: ['spaces', 'audit-log', spaceId] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
+  });
+}

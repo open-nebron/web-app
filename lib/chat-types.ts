@@ -98,6 +98,7 @@ export interface ChatMessageEnvelope {
   type: number | string;
   ciphertext: string;
   senderDeviceId?: string;
+  distributionId?: string;
   iv?: string;
 }
 

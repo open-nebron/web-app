@@ -118,6 +118,7 @@ export interface Space {
   welcomeScreen?: WelcomeScreenConfig | null;
   afkChannelId?: string | null;
   afkTimeoutSeconds?: number;
+  encryptionEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -706,6 +707,17 @@ export const spacesApi = {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
+    return res.space;
+  },
+
+  async setSpaceEncryption(spaceId: string, enabled: boolean): Promise<Space> {
+    const res = await apiFetch<{ space: Space }>(
+      `/api/spaces/spaces/${spaceId}/encryption`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ enabled }),
+      }
+    );
     return res.space;
   },
 

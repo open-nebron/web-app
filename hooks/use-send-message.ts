@@ -11,6 +11,7 @@ import {
   cacheSentEncryptedMessage,
   encryptDmMessage,
 } from '@/lib/crypto/dm-e2e';
+import { encryptGroupChatMessage } from '@/lib/crypto/group-e2e';
 import { toast } from '@/components/ui/use-toast';
 import type { ChatMessage, Conversation } from '@/lib/chat-types';
 
@@ -20,6 +21,8 @@ export function useSendMessage(
     onSlowMode?: (retryAfterSeconds: number) => void;
     encrypted?: boolean;
     peerUserId?: string;
+    conversationKind?: 'direct' | 'group' | 'channel';
+    memberUserIds?: string[];
   }
 ) {
   const queryClient = useQueryClient();
@@ -55,6 +58,8 @@ export function useSendMessage(
           activeConv?.encryptionLocked ||
           activeConv?.encryption_locked
       );
+      const effectiveKind =
+        options?.conversationKind || activeConv?.kind || 'direct';
       const targetPeerId = options?.peerUserId || activeConv?.peerUserId;
 
       const optimisticMessage: ChatMessage = {
@@ -125,25 +130,51 @@ export function useSendMessage(
         let encryptionPayload:
           | {
               encrypted: true;
+              group_encrypted?: boolean;
               envelope: {
-                type: number;
+                type: number | string;
                 ciphertext: string;
                 senderDeviceId: string;
+                distributionId?: string;
               };
             }
           | undefined;
 
         if (isEncryptedConv) {
-          if (!targetPeerId) {
-            throw new Error('Cannot encrypt message without peer user ID');
+          if (effectiveKind === 'group' || effectiveKind === 'channel') {
+            let memberIds = options?.memberUserIds;
+            if (!memberIds || memberIds.length === 0) {
+              const membersRes = await chatApi.listMembers(conversationId, {
+                limit: 100,
+              });
+              memberIds = membersRes.data.map((m) => m.userId);
+            }
+            const grpEnvelope = await encryptGroupChatMessage({
+              client: cryptoClient,
+              keysApi,
+              chatApi,
+              conversationId,
+              currentUserId: user.userId,
+              memberUserIds: memberIds,
+              plaintext: trimmedBody,
+            });
+            encryptionPayload = {
+              encrypted: true,
+              group_encrypted: true,
+              envelope: grpEnvelope,
+            };
+          } else {
+            if (!targetPeerId) {
+              throw new Error('Cannot encrypt message without peer user ID');
+            }
+            const envelope = await encryptDmMessage({
+              client: cryptoClient,
+              keysApi,
+              peerUserId: targetPeerId,
+              plaintext: trimmedBody,
+            });
+            encryptionPayload = { encrypted: true, envelope };
           }
-          const envelope = await encryptDmMessage({
-            client: cryptoClient,
-            keysApi,
-            peerUserId: targetPeerId,
-            plaintext: trimmedBody,
-          });
-          encryptionPayload = { encrypted: true, envelope };
         }
 
         let confirmedMessage: ChatMessage | null = null;
@@ -270,6 +301,8 @@ export function useSendMessage(
       cryptoClient,
       options?.encrypted,
       options?.peerUserId,
+      options?.conversationKind,
+      options?.memberUserIds,
     ]
   );
 
