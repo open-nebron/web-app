@@ -91,7 +91,7 @@ export function PostList({
 
   return (
     <div className={className}>
-      <div className="space-y-3">
+      <div className="space-y-4">
         {posts.map((post, idx) => (
           <PostCard
             key={post.id}
@@ -107,13 +107,12 @@ export function PostList({
 
       {isFetchingNextPage && (
         <div
-          className="flex items-center justify-center gap-1.5 py-6"
+          className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground"
           aria-label="Loading more posts"
           data-testid="feed-loading-dots"
         >
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:0ms]" />
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:150ms]" />
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-pulse [animation-delay:300ms]" />
+          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+          <span>Loading more posts</span>
         </div>
       )}
 

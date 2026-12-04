@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { Compass, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Tooltip,
@@ -38,13 +38,13 @@ export function ReasonLabel({
   const pill = (
     <div
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full bg-muted/70 text-muted-foreground px-2.5 py-0.5 text-[11px] font-medium max-w-full',
+        'inline-flex items-center gap-1.5 rounded-full border border-[color:var(--home-hairline)] bg-[color:var(--home-surface-subtle)] text-muted-foreground px-2.5 py-0.5 text-xs font-medium max-w-full',
         breakdownEntries && 'cursor-help',
         className
       )}
       data-testid={testId ?? 'feed-reason-label'}
     >
-      <Sparkles className="w-3 h-3 shrink-0 opacity-75" />
+      <Compass className="w-3 h-3 shrink-0 opacity-75" />
       <span className="truncate">{label}</span>
       {onDismiss && (
         <button

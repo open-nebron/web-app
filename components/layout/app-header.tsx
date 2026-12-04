@@ -35,16 +35,16 @@ export function AppHeader({ title, actions, leading }: AppHeaderProps) {
 
   const wsDotColor = {
     connected: 'bg-emerald-500',
-    connecting: 'bg-amber-500 animate-pulse',
+    connecting: 'bg-amber-500',
     disconnected: 'bg-rose-500',
     'auth-failed': 'bg-rose-600',
   }[wsStatus] || 'bg-amber-500';
 
   return (
-    <header className="h-14 md:h-16 border-b px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-sticky">
+    <header className="h-14 md:h-16 border-b border-[color:var(--home-hairline)] px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 bg-[color:var(--home-canvas)]/92 backdrop-blur supports-[backdrop-filter]:bg-[color:var(--home-canvas)]/75 sticky top-0 z-sticky">
       <div className="flex items-center gap-2 md:gap-3 min-w-0">
         {leading}
-        <h1 className="text-lg md:text-xl font-bold tracking-tight text-foreground truncate">
+        <h1 className="font-display text-lg md:text-xl font-semibold tracking-tight text-foreground truncate">
           {title}
         </h1>
 

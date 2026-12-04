@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 import { throttle16ms } from '@/lib/performance';
 import { triggerHaptic } from '@/lib/haptics';
-import { ArrowUp, MessageSquareOff, RefreshCw, Sparkles, UserPlus, Users, X } from 'lucide-react';
+import { ArrowUp, Compass, MessageSquareOff, RefreshCw, UserPlus, Users, X } from 'lucide-react';
 
 const COLD_START_DISMISS_KEY = 'nebron:coldstart_banner_dismissed';
 const FIND_FRIENDS_BANNER_DISMISS_KEY = 'nebron:find_friends_banner_dismissed';
@@ -470,7 +470,7 @@ export default function HomePage() {
               data-testid="cold-start-banner"
             >
               <div className="flex items-center gap-2.5 text-foreground">
-                <Sparkles className="w-4 h-4 text-[color:var(--home-accent)] shrink-0" />
+                <Compass className="w-4 h-4 text-[color:var(--home-accent)] shrink-0" />
                 <p>
                   Showing popular posts right now — interact with posts you like to tune your feed.
                 </p>
@@ -641,27 +641,27 @@ export default function HomePage() {
             <p className="font-display text-xs font-medium text-foreground">
               Keyboard shortcuts
             </p>
-            <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+            <div className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-xs text-foreground">
                   j / k
                 </kbd>
                 move
               </span>
-              <span className="inline-flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-xs text-foreground">
                   l
                 </kbd>
                 like
               </span>
-              <span className="inline-flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-xs text-foreground">
                   c
                 </kbd>
                 comment
               </span>
-              <span className="inline-flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-xs text-foreground">
                   s
                 </kbd>
                 save

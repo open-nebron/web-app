@@ -36,12 +36,12 @@ export function StoryTile({
     : name || username;
 
   const ringClass = isLive
-    ? 'bg-gradient-to-tr from-red-600 via-rose-500 to-pink-500'
+    ? 'border-2 border-[color:var(--home-live)] bg-transparent'
     : hasStories
     ? hasUnviewed
-      ? 'bg-gradient-to-tr from-blue-600 via-indigo-500 to-purple-500'
-      : 'bg-muted-foreground/35'
-    : 'border-2 border-dashed border-muted-foreground/40 bg-transparent';
+      ? 'border-2 border-[color:var(--home-accent)] bg-transparent'
+      : 'border-2 border-[color:var(--home-hairline)] bg-transparent'
+    : 'border-2 border-dashed border-muted-foreground/35 bg-transparent';
 
   return (
     <div
@@ -54,7 +54,7 @@ export function StoryTile({
           type="button"
           onClick={onClick}
           className={cn(
-            'w-16 h-16 rounded-full p-0.5 transition-transform duration-150 group-hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            'w-16 h-16 rounded-full p-0.5 transition-[opacity,transform] duration-150 group-hover:opacity-90 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
             ringClass
           )}
         >
@@ -74,8 +74,8 @@ export function StoryTile({
         </button>
 
         {isLive && (
-          <span className="pointer-events-none absolute -top-0.5 -right-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-white border-2 border-background shadow">
-            LIVE
+          <span className="pointer-events-none absolute -top-0.5 -right-1 rounded-full bg-[color:var(--home-live)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white border-2 border-background">
+            Live
           </span>
         )}
 

@@ -309,8 +309,8 @@ export const PostCard = React.memo(function PostCard({
         data-focused={isFocused ? 'true' : undefined}
         onClick={handleCardClick}
         className={cn(
-          'p-4 border rounded-xl bg-card shadow-sm transition-all duration-150',
-          !isEditing && 'cursor-pointer hover:bg-muted/20 hover:shadow-md',
+          'p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] transition-colors duration-150',
+          !isEditing && 'cursor-pointer hover:bg-[color:var(--home-surface-subtle)]/55',
           isFocused && 'ring-2 ring-ring ring-offset-2',
           className
         )}
@@ -353,8 +353,8 @@ export const PostCard = React.memo(function PostCard({
                   {timeAgo}
                 </time>
                 {isEdited && (
-                  <span className="text-xs text-muted-foreground italic select-none">
-                    · (edited)
+                  <span className="text-xs text-muted-foreground select-none">
+                    · Edited
                   </span>
                 )}
               </div>
@@ -535,14 +535,14 @@ export const PostCard = React.memo(function PostCard({
 
                 {/* Reel Video / Thumbnail Preview */}
                 {isReel && (post.imageUrl || post.videoUrl) ? (
-                  <div className="relative mt-3 overflow-hidden rounded-xl border border-border/50 bg-black flex items-center justify-center max-h-[400px]">
+                  <div className="relative mt-3 overflow-hidden rounded-xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface-subtle)] flex items-center justify-center max-h-[400px]">
                     {post.imageUrl ? (
                       <BlurhashImage
                         src={normalizeStorageUrl(post.imageUrl)}
                         blurhash={post.blurhash}
                         alt={post.body || 'Reel preview'}
                         containerClassName="w-full max-h-[400px]"
-                        className="max-h-[400px] w-full object-cover opacity-90 transition-transform hover:scale-[1.01]"
+                        className="max-h-[400px] w-full object-cover"
                         loading="lazy"
                       />
                     ) : (
@@ -551,7 +551,7 @@ export const PostCard = React.memo(function PostCard({
                         preload="metadata"
                         muted
                         playsInline
-                        className="max-h-[400px] w-full object-cover opacity-90"
+                        className="max-h-[400px] w-full object-cover"
                       />
                     )}
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -577,7 +577,7 @@ export const PostCard = React.memo(function PostCard({
                       blurhash={post.blurhash}
                       alt="Post media"
                       containerClassName="w-full min-h-[180px] max-h-[400px]"
-                      className="max-h-[400px] w-full object-cover transition-transform hover:scale-[1.01]"
+                      className="max-h-[400px] w-full object-cover"
                       loading="lazy"
                     />
                   </div>
@@ -600,7 +600,7 @@ export const PostCard = React.memo(function PostCard({
                   >
                     <Heart
                       className={cn(
-                        'w-4 h-4 transition-transform group-hover:scale-110',
+                        'w-4 h-4 transition-colors',
                         liked && 'fill-rose-500 text-rose-500'
                       )}
                     />

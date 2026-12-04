@@ -122,16 +122,16 @@ export function AppSidebar() {
   return (
     <aside className="w-64 border-r bg-card flex flex-col h-screen select-none">
       {/* Brand Header */}
-      <div className="h-16 border-b flex items-center px-6 space-x-2">
-        <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold shadow">
+      <div className="h-16 border-b flex items-center px-6 space-x-2.5">
+        <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-display font-semibold">
           N
         </div>
         <div className="flex flex-col">
-          <span className="font-bold text-lg leading-tight tracking-tight">
+          <span className="font-display font-semibold text-base leading-tight tracking-tight">
             Nebron
           </span>
-          <span className="text-[10px] text-muted-foreground uppercase tracking-widest">
-            Platform
+          <span className="text-[11px] text-muted-foreground">
+            Social workspace
           </span>
         </div>
       </div>
@@ -140,7 +140,7 @@ export function AppSidebar() {
       <div className="flex-1 overflow-y-auto p-4 flex flex-col justify-between">
         <div className="space-y-4">
           <div className="px-2">
-            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+            <h4 className="text-xs font-medium text-muted-foreground mb-2">
               Navigation
             </h4>
             <nav className="space-y-1">
