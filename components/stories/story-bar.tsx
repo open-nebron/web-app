@@ -67,7 +67,7 @@ export function StoryBar() {
   return (
     <>
       <div
-        className="w-full p-3 border rounded-xl bg-card shadow-2xs"
+        className="w-full border-b border-[color:var(--home-hairline)] pb-4 pt-1"
         data-testid="story-bar"
         onTouchStart={(e) => {
           touchStartYRef.current = e.touches[0]?.clientY ?? null;
@@ -91,7 +91,7 @@ export function StoryBar() {
             <span>{refreshing ? 'Refreshing stories...' : 'Release to refresh'}</span>
           </div>
         )}
-        <div className="flex items-center gap-4 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth">
+        <div className="flex items-center gap-4 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory scroll-smooth">
           {/* Own story tile always pinned left */}
           <StoryTile
             username={profile?.username || 'you'}

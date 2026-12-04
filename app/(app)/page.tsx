@@ -18,7 +18,6 @@ import { GoLiveBanner } from '@/components/live/go-live-banner';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
@@ -37,6 +36,12 @@ const STAGGER_DELAY_CLASSES = [
   '[animation-delay:200ms]',
 ] as const;
 
+const FEED_TABS = [
+  { value: 'for_you', label: 'For you', testId: 'feed-tab-for-you' },
+  { value: 'following', label: 'Following', testId: 'feed-tab-following' },
+  { value: 'following_tags', label: 'Following tags', testId: 'feed-tab-following-tags' },
+] as const;
+
 export default function HomePage() {
   const [feedMode, setFeedMode] = React.useState<'for_you' | 'following' | 'following_tags'>('for_you');
   const [coldStartDismissed, setColdStartDismissed] = React.useState(false);
@@ -44,7 +49,6 @@ export default function HomePage() {
   const [newPostCount, setNewPostCount] = React.useState(0);
   const [focusedPostIndex, setFocusedPostIndex] = React.useState(-1);
 
-  // Pull-to-refresh state (mobile)
   const [pullPx, setPullPx] = React.useState(0);
   const [isRefreshingPull, setIsRefreshingPull] = React.useState(false);
   const [pullTimedOut, setPullTimedOut] = React.useState(false);
@@ -123,7 +127,6 @@ export default function HomePage() {
   const isFollowingZero = (profile?.followingCount ?? 0) === 0;
   const { data: suggestions, isLoading: isSuggestionsLoading } = useRecommendedUsers(6);
 
-  // Scroll position restoration per tab (valid within 5 min)
   React.useEffect(() => {
     const saveScroll = () => {
       try {
@@ -168,7 +171,6 @@ export default function HomePage() {
     }
   }, [feedMode, isFeedLoading, posts.length]);
 
-  // WS core.post.created banner when scrolled up
   useWsEvent('core.post.created', () => {
     if (typeof window !== 'undefined' && window.scrollY > 120) {
       setNewPostCount((c) => c + 1);
@@ -217,7 +219,6 @@ export default function HomePage() {
     };
   }, []);
 
-  // Desktop keyboard navigation: j/k, l, c, s, Esc
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -272,8 +273,13 @@ export default function HomePage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [focusedPostIndex, posts]);
 
+  const showFindFriendsBanner = isWithinFirst7Days && !findFriendsDismissed;
+  const showColdStartBanner =
+    !showFindFriendsBanner && isForYou && recommended.isColdStart && !coldStartDismissed;
+
   return (
     <div
+      className="min-h-screen bg-[color:var(--home-canvas)]"
       onTouchStart={(e) => {
         if (window.scrollY <= 0 && !isRefreshingPull) {
           touchStartYRef.current = e.touches[0]?.clientY ?? null;
@@ -296,9 +302,68 @@ export default function HomePage() {
         setPullPx(0);
       }}
     >
-      <AppHeader title="Home" />
+      <AppHeader
+        title="Home"
+        actions={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => void handleManualRefresh()}
+            aria-label="Refresh feed"
+            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+          >
+            <RefreshCw className={cn('w-4 h-4', isRefreshingPull && 'animate-spin text-[color:var(--home-accent)]')} />
+          </Button>
+        }
+      />
 
-      {/* Mobile pull-to-refresh indicator & new content banner */}
+      {/* Sticky Editorial Feed Navigation Bar */}
+      <div className="sticky top-14 md:top-16 z-sticky border-b border-[color:var(--home-hairline)] bg-[color:var(--home-canvas)]/92 backdrop-blur-md">
+        <div className="max-w-[1060px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-4">
+          <div
+            role="tablist"
+            aria-label="Feed views"
+            className="flex items-center gap-6 overflow-x-auto no-scrollbar"
+          >
+            {FEED_TABS.map((tab) => {
+              const selected = feedMode === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  data-state={selected ? 'active' : 'inactive'}
+                  data-testid={tab.testId}
+                  onClick={() => handleTabChange(tab.value)}
+                  className={cn(
+                    'relative py-3 text-sm font-display whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-sm',
+                    selected
+                      ? 'font-semibold text-foreground'
+                      : 'font-medium text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {tab.label}
+                  {selected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[color:var(--home-accent)]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {posts.length > 0 && (
+            <span className="hidden sm:inline-flex items-center text-xs text-muted-foreground tabular-nums shrink-0">
+              {posts.length} {posts.length === 1 ? 'post' : 'posts'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile pull-to-refresh indicator & new posts floating pill */}
       {(pullPx > 12 || isRefreshingPull) && (
         <div
           data-testid="feed-pull-indicator"
@@ -307,8 +372,8 @@ export default function HomePage() {
           <RefreshCw
             className={cn(
               'w-4 h-4',
-              isRefreshingPull && 'animate-spin text-primary',
-              !isRefreshingPull && pullPx >= PULL_THRESHOLD_PX && 'text-primary'
+              isRefreshingPull && 'animate-spin text-[color:var(--home-accent)]',
+              !isRefreshingPull && pullPx >= PULL_THRESHOLD_PX && 'text-[color:var(--home-accent)]'
             )}
           />
           <span>
@@ -329,18 +394,18 @@ export default function HomePage() {
             data-testid="feed-refresh-timeout-retry"
             className="text-xs text-destructive hover:underline"
           >
-            Refresh timed out, tap to retry
+            Refresh timed out — tap to retry
           </button>
         </div>
       )}
 
       {newPostCount > 0 && (
-        <div className="sticky top-16 z-sticky flex justify-center pt-2 pointer-events-none">
+        <div className="sticky top-28 md:top-[120px] z-sticky flex justify-center pt-2 pointer-events-none">
           <button
             type="button"
             onClick={() => void handleManualRefresh()}
             data-testid="feed-new-posts-banner"
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-primary text-primary-foreground px-3.5 py-1.5 text-xs font-medium shadow-md hover:bg-primary/90 transition-all"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[color:var(--home-accent)] text-primary-foreground px-3.5 py-1.5 text-xs font-medium shadow-md hover:opacity-95 transition-opacity tabular-nums"
           >
             <ArrowUp className="w-3.5 h-3.5" />
             <span>
@@ -350,24 +415,33 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="max-w-5xl mx-auto px-4 md:px-6 py-6 flex gap-8 items-start justify-center">
-        <div className="flex-1 max-w-2xl space-y-6">
-          {/* Stories bar at top of home feed */}
+      {/* Primary Two-Column Stream + Context Rail */}
+      <div className="max-w-[1060px] mx-auto px-3 sm:px-6 py-4 md:py-6 flex gap-10 items-start justify-center">
+        <div className="flex-1 min-w-0 max-w-[640px] space-y-5">
+          {/* Inline Stories & Live Pulse */}
           <StoryBar />
-
-          {/* Active live streams strip (max 3, followed prioritized) */}
           <GoLiveBanner />
 
-          {/* Dismissible Find Friends banner for new users (first 7 days) */}
-          {isWithinFirst7Days && !findFriendsDismissed && (
+          {/* Flush Integrated Composer */}
+          <PostComposer
+            placeholder="Share a thought, link, or update..."
+            className="rounded-none border-0 border-b border-[color:var(--home-hairline)] bg-transparent px-1 pb-5 pt-1 shadow-none"
+            onSuccess={() => {
+              recommended.refetch();
+              chronological.refetch();
+            }}
+          />
+
+          {/* Single contextual onboarding prompt (never stacked) */}
+          {showFindFriendsBanner && (
             <div
               data-testid="find-friends-onboarding-banner"
-              className="flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3 text-sm"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--home-accent)]/25 bg-[color:var(--home-accent-soft)] px-4 py-3 text-sm"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <UserPlus className="w-4 h-4 text-primary shrink-0" />
+                <UserPlus className="w-4 h-4 text-[color:var(--home-accent)] shrink-0" />
                 <p className="text-foreground">
-                  New to Nebron? Find friends by syncing a CSV of your contacts.
+                  Find friends quickly by importing a CSV contact list.
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -380,7 +454,7 @@ export default function HomePage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-6 w-6"
+                  className="h-7 w-7"
                   onClick={dismissFindFriendsBanner}
                   aria-label="Dismiss find friends banner"
                 >
@@ -390,68 +464,22 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Post composer at the top of feed */}
-          <PostComposer
-            placeholder="What's happening?"
-            onSuccess={() => {
-              recommended.refetch();
-              chronological.refetch();
-            }}
-          />
-
-          {/* Feed mode tabs */}
-          <div
-            role="tablist"
-            aria-label="Feed views"
-            className="grid w-full grid-cols-3 h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground"
-          >
-            {(
-              [
-                { value: 'for_you', label: 'For you', testId: 'feed-tab-for-you' },
-                { value: 'following', label: 'Following', testId: 'feed-tab-following' },
-                { value: 'following_tags', label: 'Following tags', testId: 'feed-tab-following-tags' },
-              ] as const
-            ).map((tab) => {
-              const selected = feedMode === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  data-state={selected ? 'active' : 'inactive'}
-                  data-testid={tab.testId}
-                  onClick={() => handleTabChange(tab.value)}
-                  className={cn(
-                    'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                    selected
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'hover:text-foreground'
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {isForYou && recommended.isColdStart && !coldStartDismissed && (
+          {showColdStartBanner && (
             <div
-              className="flex items-start justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3 text-sm"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--home-accent)]/25 bg-[color:var(--home-accent-soft)] px-4 py-3 text-sm"
               data-testid="cold-start-banner"
             >
               <div className="flex items-center gap-2.5 text-foreground">
-                <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                <Sparkles className="w-4 h-4 text-[color:var(--home-accent)] shrink-0" />
                 <p>
-                  Welcome! Here&apos;s what&apos;s popular. Like a few posts to see personalized
-                  recommendations.
+                  Showing popular posts right now — interact with posts you like to tune your feed.
                 </p>
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 shrink-0"
+                className="h-7 w-7 shrink-0"
                 onClick={dismissColdStartBanner}
                 aria-label="Dismiss banner"
               >
@@ -460,33 +488,40 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Loading state */}
+          {/* Main Feed Content */}
           {isFeedLoading ? (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="p-4 border rounded-xl bg-card space-y-3">
-                  <div className="flex items-center gap-3">
-                    <Skeleton className={cn('w-10 h-10 rounded-full', STAGGER_DELAY_CLASSES[i])} />
-                    <div className="space-y-1.5 flex-1">
-                      <Skeleton className={cn('h-4 w-32', STAGGER_DELAY_CLASSES[i])} />
-                      <Skeleton className={cn('h-3 w-20', STAGGER_DELAY_CLASSES[i])} />
-                    </div>
+                <div key={i} className="space-y-1.5">
+                  <div className="px-1">
+                    <Skeleton className={cn('h-5 w-40 rounded-full', STAGGER_DELAY_CLASSES[i])} />
                   </div>
-                  <Skeleton className={cn('h-12 w-full', STAGGER_DELAY_CLASSES[i])} />
+                  <div className="p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-3 min-h-[168px]">
+                    <div className="flex items-center gap-3">
+                      <Skeleton className={cn('w-10 h-10 rounded-full shrink-0', STAGGER_DELAY_CLASSES[i])} />
+                      <div className="space-y-1.5 flex-1">
+                        <Skeleton className={cn('h-4 w-32', STAGGER_DELAY_CLASSES[i])} />
+                        <Skeleton className={cn('h-3 w-20', STAGGER_DELAY_CLASSES[i])} />
+                      </div>
+                    </div>
+                    <Skeleton className={cn('h-16 w-full', STAGGER_DELAY_CLASSES[i])} />
+                  </div>
                 </div>
               ))}
             </div>
           ) : isFeedError && posts.length === 0 ? (
-            <div className="min-h-[400px] flex flex-col items-center justify-center p-8 text-center border rounded-xl bg-card space-y-3 my-4">
-              <MessageSquareOff className="w-12 h-12 text-muted-foreground" />
+            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-3 my-2">
+              <MessageSquareOff className="w-10 h-10 text-muted-foreground" />
               <div className="space-y-1">
-                <h3 className="text-lg font-medium text-foreground">Unable to load your feed</h3>
-                <p className="text-sm text-muted-foreground max-w-sm text-center">
-                  Check your connection and try refreshing your feed.
+                <h2 className="font-display text-lg font-semibold text-foreground">
+                  Unable to load your feed
+                </h2>
+                <p className="text-sm text-muted-foreground max-w-[42ch] text-center">
+                  Check your connection and retry to pull the latest posts.
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => refetchFeed()}>
-                Retry
+                Retry feed
               </Button>
             </div>
           ) : posts.length > 0 ? (
@@ -500,111 +535,139 @@ export default function HomePage() {
               impressionSource={isForYou ? 'recommendations' : 'feed'}
             />
           ) : isFollowingZero || isForYou ? (
-            /* Empty state when feed is empty: suggestions */
-            <Card className="border-dashed">
-              <CardHeader className="text-center pb-4">
-                <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto mb-2">
-                  <Users className="w-6 h-6" />
-                </div>
-                <CardTitle className="text-lg">Find people to follow</CardTitle>
-                <CardDescription className="max-w-sm mx-auto">
-                  Your home feed is quiet right now. Follow creators and friends to see their latest updates here.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {isSuggestionsLoading ? (
-                  <div className="space-y-3">
-                    {[1, 2, 3].map((i) => (
-                      <div key={i} className="flex items-center justify-between p-2">
-                        <div className="flex items-center gap-3">
-                          <Skeleton className="w-10 h-10 rounded-full" />
-                          <div className="space-y-1.5">
-                            <Skeleton className="h-4 w-28" />
-                            <Skeleton className="h-3 w-16" />
-                          </div>
+            <section className="border border-dashed border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] p-6 space-y-5">
+              <div className="text-center space-y-1.5">
+                <Users className="w-8 h-8 text-[color:var(--home-accent)] mx-auto" />
+                <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">
+                  Follow creators to shape your timeline
+                </h2>
+                <p className="text-sm text-muted-foreground max-w-[46ch] mx-auto">
+                  Start with a few active voices below and their posts will stream directly into your feed.
+                </p>
+              </div>
+
+              {isSuggestionsLoading ? (
+                <div className="space-y-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="flex items-center justify-between p-2">
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="w-10 h-10 rounded-full" />
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-4 w-28" />
+                          <Skeleton className="h-3 w-16" />
                         </div>
-                        <Skeleton className="h-8 w-20" />
                       </div>
-                    ))}
-                  </div>
-                ) : suggestions && suggestions.length > 0 ? (
-                  <div className="divide-y divide-border/60">
-                    {suggestions.map((user) => {
-                      const initials = (user.name || user.username || 'U')
-                        .slice(0, 2)
-                        .toUpperCase();
-                      const reasonLabel = formatSuggestionReasonLabel(user);
-                      return (
-                        <div
-                          key={user.userId}
-                          className="flex items-center justify-between py-3 first:pt-0 last:pb-0"
+                      <Skeleton className="h-8 w-20" />
+                    </div>
+                  ))}
+                </div>
+              ) : suggestions && suggestions.length > 0 ? (
+                <div className="divide-y divide-[color:var(--home-hairline)]">
+                  {suggestions.map((user) => {
+                    const initials = (user.name || user.username || 'U')
+                      .slice(0, 2)
+                      .toUpperCase();
+                    const reasonLabel = formatSuggestionReasonLabel(user);
+                    return (
+                      <div
+                        key={user.userId}
+                        className="flex items-center justify-between py-3 first:pt-0 last:pb-0 gap-3"
+                      >
+                        <Link
+                          href={`/${user.username}`}
+                          className="flex items-center gap-3 min-w-0 group hover:opacity-85"
                         >
-                          <Link
-                            href={`/${user.username}`}
-                            className="flex items-center gap-3 min-w-0 group hover:opacity-85"
-                          >
-                            <Avatar className="w-10 h-10 shrink-0">
-                              <AvatarImage
-                                src={
-                                  user.avatarUrl
-                                    ? normalizeStorageUrl(user.avatarUrl)
-                                    : undefined
-                                }
-                                alt={user.username}
-                              />
-                              <AvatarFallback>{initials}</AvatarFallback>
-                            </Avatar>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-sm group-hover:underline truncate">
-                                {user.name || user.username}
+                          <Avatar className="w-10 h-10 shrink-0">
+                            <AvatarImage
+                              src={
+                                user.avatarUrl
+                                  ? normalizeStorageUrl(user.avatarUrl)
+                                  : undefined
+                              }
+                              alt={user.username}
+                            />
+                            <AvatarFallback>{initials}</AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm group-hover:underline truncate">
+                              {user.name || user.username}
+                            </p>
+                            <p className="text-xs text-muted-foreground truncate tabular-nums">
+                              @{user.username} · {user.followerCount}{' '}
+                              {user.followerCount === 1 ? 'follower' : 'followers'}
+                            </p>
+                            {reasonLabel && (
+                              <p className="text-[11px] text-[color:var(--home-accent)] font-medium truncate">
+                                {reasonLabel}
                               </p>
-                              <p className="text-xs text-muted-foreground truncate">
-                                @{user.username} · {user.followerCount}{' '}
-                                {user.followerCount === 1 ? 'follower' : 'followers'}
-                              </p>
-                              {reasonLabel && (
-                                <p className="text-[11px] text-primary font-medium truncate">
-                                  {reasonLabel}
-                                </p>
-                              )}
-                            </div>
-                          </Link>
-                          <FollowButton
-                            userId={user.userId}
-                            initialIsFollowing={false}
-                            initialFollowerCount={user.followerCount}
-                            followSource="suggestion"
-                            size="sm"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-sm text-muted-foreground">
-                    <Sparkles className="w-6 h-6 mx-auto mb-2 opacity-40" />
-                    No suggestions available right now. Check back soon!
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                            )}
+                          </div>
+                        </Link>
+                        <FollowButton
+                          userId={user.userId}
+                          initialIsFollowing={false}
+                          initialFollowerCount={user.followerCount}
+                          followSource="suggestion"
+                          size="sm"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-6 text-sm text-muted-foreground">
+                  No creator suggestions available yet. Explore public topics or publish the first post above.
+                </div>
+              )}
+            </section>
           ) : (
-            /* Empty state when user follows people but they haven't posted yet */
-            <div className="min-h-[400px] flex flex-col items-center justify-center p-8 text-center border rounded-xl bg-card space-y-2 my-4">
-              <MessageSquareOff className="w-12 h-12 text-muted-foreground mb-1" />
-              <h3 className="text-lg font-medium text-foreground">
-                No posts yet from people you follow
-              </h3>
-              <p className="text-sm max-w-sm text-center text-muted-foreground">
-                When people you follow post updates or thoughts, they will appear here in your feed.
+            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-2 my-2">
+              <MessageSquareOff className="w-10 h-10 text-muted-foreground mb-1" />
+              <h2 className="font-display text-lg font-semibold text-foreground">
+                Quiet timeline for now
+              </h2>
+              <p className="text-sm max-w-[44ch] text-center text-muted-foreground">
+                When accounts or tags you follow publish updates, they will appear here in chronological order.
               </p>
             </div>
           )}
         </div>
 
-        {/* Right rail on desktop (hidden on mobile) */}
-        <aside className="hidden lg:block w-80 shrink-0 sticky top-6">
+        {/* Sticky Context Rail (Desktop) */}
+        <aside className="hidden lg:flex flex-col w-[300px] shrink-0 sticky top-32 gap-5">
           <SuggestedUsersWidget />
+
+          <div className="border-t border-[color:var(--home-hairline)] pt-3.5 px-1 space-y-2">
+            <p className="font-display text-xs font-medium text-foreground">
+              Keyboard shortcuts
+            </p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+                  j / k
+                </kbd>
+                move
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+                  l
+                </kbd>
+                like
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+                  c
+                </kbd>
+                comment
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] font-sans text-[10px] text-foreground">
+                  s
+                </kbd>
+                save
+              </span>
+            </div>
+          </div>
         </aside>
       </div>
     </div>

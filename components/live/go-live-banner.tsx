@@ -20,9 +20,7 @@ export function GoLiveBanner() {
     staleTime: 10_000,
   });
 
-  // Followed host highlight banner (at most one active followed host)
-  const followedStream =
-    streams.find((s) => s.isFollowingHost) || null;
+  const followedStream = streams.find((s) => s.isFollowingHost) || null;
   const wsBannerNotice =
     !followedStream && activeFollowedStreams.length > 0
       ? activeFollowedStreams[0]
@@ -30,7 +28,6 @@ export function GoLiveBanner() {
 
   if (streams.length === 0 && !wsBannerNotice) return null;
 
-  // Prioritize followed hosts first, then viewer count DESC, max 3 streams
   const prioritized = [...streams]
     .sort((a, b) => {
       const aFollow = a.isFollowingHost ? 1 : 0;
@@ -53,51 +50,68 @@ export function GoLiveBanner() {
     followedStream?.host?.avatarUrl || wsBannerNotice?.avatarUrl || undefined;
 
   return (
-    <div data-testid="go-live-banner" className="space-y-3">
+    <section
+      aria-label="Active live streams"
+      data-testid="go-live-banner"
+      className="border-b border-[color:var(--home-hairline)] pb-4 space-y-2.5"
+    >
       {spotlightStreamId && spotlightUsername && (
         <Link
           href={`/live/${spotlightStreamId}`}
           data-testid="followed-host-live-feed-banner"
-          className="flex items-center justify-between gap-3 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 hover:bg-red-500/15 transition-colors"
+          className="flex items-center justify-between gap-3 rounded-lg border border-[color:var(--home-live)]/30 bg-[color:var(--home-live-soft)] px-3.5 py-2.5 transition-colors hover:border-[color:var(--home-live)]/50"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <Avatar className="w-8 h-8 ring-2 ring-red-500 shrink-0">
+            <Avatar className="w-8 h-8 ring-2 ring-[color:var(--home-live)] shrink-0">
               <AvatarImage src={spotlightAvatar} alt={spotlightUsername} />
               <AvatarFallback className="text-[11px] font-bold">
                 {spotlightUsername.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0 text-xs">
-              <p className="font-semibold truncate">
-                <span className="text-red-600 dark:text-red-400 mr-1.5 uppercase text-[10px] font-bold">
-                  LIVE
+              <p className="font-semibold text-foreground truncate flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[color:var(--home-live)] font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--home-live)] animate-pulse" />
+                  Live
                 </span>
-                {spotlightName} is live
+                <span className="truncate">{spotlightName}</span>
               </p>
               {spotlightTitle && (
-                <p className="text-[11px] text-muted-foreground truncate">{spotlightTitle}</p>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {spotlightTitle}
+                </p>
               )}
             </div>
           </div>
-          <Button type="button" size="sm" className="h-7 px-3 text-xs bg-red-600 hover:bg-red-700 text-white shrink-0">
+          <Button
+            type="button"
+            size="sm"
+            className="h-7 px-3 text-xs bg-[color:var(--home-live)] hover:opacity-90 text-white shrink-0"
+          >
             Watch
           </Button>
         </Link>
       )}
 
       {prioritized.length > 0 && (
-        <div className="rounded-xl border bg-card/85 p-3.5 space-y-2.5 shadow-2xs">
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <Radio className="w-3.5 h-3.5 text-red-500 animate-pulse" />
-              <span>Live Now</span>
+            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Radio className="w-3.5 h-3.5 text-[color:var(--home-live)]" />
+              <span className="font-display text-foreground font-semibold">Live now</span>
+              <span className="tabular-nums text-[11px] text-muted-foreground">
+                · {prioritized.length}
+              </span>
             </div>
-            <Link href="/live" className="text-xs font-medium text-primary hover:underline">
-              View all
+            <Link
+              href="/live"
+              className="text-xs font-medium text-[color:var(--home-accent)] hover:underline"
+            >
+              All live
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
             {prioritized.map((stream) => {
               const host = stream.host;
               const label = host?.name || host?.username || 'User';
@@ -105,49 +119,34 @@ export function GoLiveBanner() {
                 <Link
                   key={stream.id}
                   href={`/live/${stream.id}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border bg-background/70 px-3 py-2 hover:border-primary/50 transition-colors"
+                  className="flex items-center gap-2.5 min-w-[208px] flex-1 rounded-lg border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] px-3 py-2 transition-colors hover:border-[color:var(--home-accent)]/50"
                   data-testid={`live-strip-item-${stream.id}`}
                 >
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <div className="relative shrink-0">
-                      <Avatar className="w-9 h-9 ring-2 ring-red-500">
-                        <AvatarImage src={host?.avatarUrl || undefined} alt={label} />
-                        <AvatarFallback className="text-xs font-semibold">
-                          {label.slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-red-600 px-1 text-[8px] font-bold uppercase text-white">
-                        LIVE
+                  <Avatar className="w-8 h-8 ring-2 ring-[color:var(--home-live)] shrink-0">
+                    <AvatarImage src={host?.avatarUrl || undefined} alt={label} />
+                    <AvatarFallback className="text-xs font-semibold">
+                      {label.slice(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1 text-xs font-semibold text-foreground truncate">
+                      <span className="truncate">{label}</span>
+                      {host?.verified && <VerifiedBadge size="sm" />}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span className="truncate">{stream.title}</span>
+                      <span className="inline-flex items-center gap-1 shrink-0 font-medium tabular-nums">
+                        <Eye className="w-3 h-3" />
+                        {formatCompactViewerCount(stream.viewerCount)}
                       </span>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1 text-xs font-semibold truncate">
-                        <span className="truncate">{host?.name || host?.username || label}</span>
-                        {host?.verified && <VerifiedBadge size="sm" />}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
-                        <span className="truncate">{stream.title}</span>
-                        <span className="inline-flex items-center gap-0.5 shrink-0 font-medium tabular-nums">
-                          <Eye className="w-3 h-3" />
-                          {formatCompactViewerCount(stream.viewerCount)}
-                        </span>
-                      </div>
-                    </div>
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="h-7 px-2 text-[11px] shrink-0"
-                  >
-                    Watch
-                  </Button>
                 </Link>
               );
             })}
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

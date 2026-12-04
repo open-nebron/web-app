@@ -4,56 +4,75 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 4.5% 40%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 74% 46%;
+    --background: 225 25% 98%;
+    --foreground: 228 24% 10%;
+    --card: 225 22% 99%;
+    --card-foreground: 228 24% 10%;
+    --popover: 225 22% 99%;
+    --popover-foreground: 228 24% 10%;
+    --primary: 224 72% 46%;
+    --primary-foreground: 220 30% 98%;
+    --secondary: 225 18% 94%;
+    --secondary-foreground: 228 24% 14%;
+    --muted: 225 18% 94%;
+    --muted-foreground: 226 12% 38%;
+    --accent: 225 18% 93%;
+    --accent-foreground: 228 24% 12%;
+    --destructive: 4 74% 46%;
     --destructive-foreground: 0 0% 98%;
-    --success: 142 71% 45%;
+    --success: 148 64% 38%;
     --success-foreground: 0 0% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 240 5.9% 10%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 5.9% 10%;
+    --warning: 36 90% 48%;
+    --warning-foreground: 228 24% 10%;
+    --border: 225 16% 88%;
+    --input: 225 16% 88%;
+    --ring: 224 72% 46%;
     --radius: 0.5rem;
+
+    /* Impeccable OKLCH tinted surface & semantic tokens */
+    --home-canvas: oklch(0.985 0.005 255);
+    --home-surface: oklch(0.995 0.003 255);
+    --home-surface-subtle: oklch(0.958 0.008 255);
+    --home-hairline: oklch(0.892 0.012 255);
+    --home-accent: oklch(0.51 0.18 258);
+    --home-accent-soft: oklch(0.51 0.18 258 / 0.09);
+    --home-live: oklch(0.57 0.22 25);
+    --home-live-soft: oklch(0.57 0.22 25 / 0.09);
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 68%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
+    --background: 228 20% 7%;
+    --foreground: 220 20% 95%;
+    --card: 228 19% 9.5%;
+    --card-foreground: 220 20% 95%;
+    --popover: 228 19% 9.5%;
+    --popover-foreground: 220 20% 95%;
+    --primary: 221 82% 66%;
+    --primary-foreground: 228 24% 9%;
+    --secondary: 228 15% 15%;
+    --secondary-foreground: 220 20% 94%;
+    --muted: 228 15% 15%;
+    --muted-foreground: 224 12% 66%;
+    --accent: 228 15% 16%;
+    --accent-foreground: 220 20% 95%;
+    --destructive: 4 64% 42%;
     --destructive-foreground: 0 0% 98%;
-    --success: 142 70% 40%;
+    --success: 148 64% 40%;
     --success-foreground: 0 0% 98%;
-    --warning: 38 92% 45%;
-    --warning-foreground: 240 5.9% 10%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
+    --warning: 38 92% 48%;
+    --warning-foreground: 228 24% 10%;
+    --border: 228 14% 18%;
+    --input: 228 14% 18%;
+    --ring: 221 82% 66%;
+
+    --home-canvas: oklch(0.155 0.014 260);
+    --home-surface: oklch(0.185 0.016 260);
+    --home-surface-subtle: oklch(0.215 0.016 260);
+    --home-hairline: oklch(0.29 0.018 260);
+    --home-accent: oklch(0.71 0.16 255);
+    --home-accent-soft: oklch(0.71 0.16 255 / 0.12);
+    --home-live: oklch(0.66 0.21 25);
+    --home-live-soft: oklch(0.66 0.21 25 / 0.12);
   }
 }
 
@@ -61,9 +80,28 @@
   * {
     @apply border-border;
   }
+
+  html {
+    text-underline-offset: 3px;
+    scrollbar-gutter: stable;
+  }
+
   body {
     @apply bg-background text-foreground;
+    caret-color: var(--home-accent);
   }
+
+  ::selection {
+    background-color: var(--home-accent-soft);
+    color: var(--foreground);
+  }
+
+  /* Tinted subtle scrollbars across supported browsers */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--home-hairline) transparent;
+  }
+
   /* Show focus ring cleanly for keyboard navigation while suppressing click outlines */
   :focus:not(:focus-visible) {
     outline: none;
@@ -71,6 +109,18 @@
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
+}
+
+.font-display {
+  font-family: var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Prevent iOS/Android auto-zoom on form inputs below 16px */

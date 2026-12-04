@@ -8,14 +8,13 @@ import { VerifiedBadge } from './verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { normalizeStorageUrl } from '@/lib/utils';
-import { Sparkles } from 'lucide-react';
 
 export function SuggestedUsersWidget() {
   const { data: suggestions, isLoading } = useRecommendedUsers(5);
 
   if (isLoading) {
     return (
-      <div className="p-4 border rounded-xl bg-card space-y-3">
+      <div className="p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface-subtle)] space-y-3">
         <Skeleton className="h-4 w-32" />
         {[1, 2, 3].map((i) => (
           <div key={i} className="flex items-center justify-between py-1">
@@ -38,21 +37,24 @@ export function SuggestedUsersWidget() {
   }
 
   return (
-    <div className="p-4 border rounded-xl bg-card space-y-4 shadow-sm" data-testid="suggested-users-widget">
+    <section
+      aria-label="Suggested creators"
+      className="p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface-subtle)] space-y-3"
+      data-testid="suggested-users-widget"
+    >
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground uppercase tracking-wider">
-          <Sparkles className="w-3.5 h-3.5 text-primary" />
-          <span>Suggested for you</span>
-        </div>
+        <h2 className="font-display text-sm font-semibold tracking-tight text-foreground">
+          Suggested creators
+        </h2>
         <Link
           href="/explore"
-          className="text-xs text-primary hover:underline font-medium"
+          className="text-xs text-[color:var(--home-accent)] hover:underline font-medium"
         >
-          See all
+          Explore
         </Link>
       </div>
 
-      <div className="space-y-3 divide-y divide-border/40">
+      <div className="divide-y divide-[color:var(--home-hairline)]">
         {suggestions.slice(0, 5).map((user) => {
           const initials = (user.name || user.username || 'U')
             .slice(0, 2)
@@ -62,7 +64,7 @@ export function SuggestedUsersWidget() {
           return (
             <div
               key={user.userId}
-              className="flex items-center justify-between pt-2.5 first:pt-0 gap-2"
+              className="flex items-center justify-between py-2.5 first:pt-1 last:pb-0 gap-2.5"
             >
               <Link
                 href={`/${user.username}`}
@@ -85,7 +87,7 @@ export function SuggestedUsersWidget() {
                     @{user.username}
                   </div>
                   {reasonLabel && (
-                    <div className="text-[10px] text-primary/90 font-medium truncate">
+                    <div className="text-[11px] text-[color:var(--home-accent)] font-medium truncate">
                       {reasonLabel}
                     </div>
                   )}
@@ -104,6 +106,6 @@ export function SuggestedUsersWidget() {
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
