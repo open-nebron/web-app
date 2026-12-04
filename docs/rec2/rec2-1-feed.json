@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-12-04T08:04:42.288Z",
+  "userId": "6b127410fe70be782a103d82",
+  "isColdStart": true,
+  "count": 20,
+  "rankPositionsChangedVsBaseline": 16,
+  "sampleTop5": [
+    {
+      "position": 1,
+      "contentId": "6b0e81d728f415f20c28f949",
+      "reason": "trending",
+      "score": 0.31882386808333335,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.19215912055555556,
+        "exploration": 0
+      },
+      "reasonLabel": null
+    },
+    {
+      "position": 2,
+      "contentId": "6b0e811528f415f20c28f947",
+      "reason": "trending",
+      "score": 0.31881578725000004,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.1921052483333333,
+        "exploration": 0
+      },
+      "reasonLabel": null
+    },
+    {
+      "position": 3,
+      "contentId": "6b0c3fc0af8fa47efaefd2c8",
+      "reason": "trending",
+      "score": 0.31736561977249067,
+      "scoreBreakdown": {
+        "velocity": 0.013451545421401997,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.15105052583333334,
+        "exploration": 0
+      },
+      "reasonLabel": null
+    },
+    {
+      "position": 4,
+      "contentId": "6b0c3f17af8fa47efaefd2b8",
+      "reason": "trending",
+      "score": 0.31694651267960816,
+      "scoreBreakdown": {
+        "velocity": 0.012274165275071008,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.15100369888888887,
+        "exploration": 0
+      },
+      "reasonLabel": null
+    },
+    {
+      "position": 5,
+      "contentId": "6b0c431daf8fa47efaefd2eb",
+      "reason": "trending",
+      "score": 0.3157459498319599,
+      "scoreBreakdown": {
+        "velocity": 0.00872138154369498,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.15128977527777776,
+        "exploration": 0
+      },
+      "reasonLabel": null
+    }
+  ]
+}

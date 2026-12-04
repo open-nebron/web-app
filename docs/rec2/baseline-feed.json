@@ -1,0 +1,229 @@
+{
+  "capturedAt": "2026-12-04T07:54:45.563Z",
+  "userId": "6b127150fe70be782a103d7e",
+  "isColdStart": true,
+  "hasMore": true,
+  "count": 20,
+  "items": [
+    {
+      "position": 1,
+      "contentType": "post",
+      "contentId": "6b0c3fc0af8fa47efaefd2c8",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "score": 0.8398990043966248,
+      "createdAt": "2026-11-29T15:07:44.146Z",
+      "bodyPreview": "Hello @e2e_b_1795964694686 #e2etag_1795964864133 edited E2E test!"
+    },
+    {
+      "position": 2,
+      "contentType": "post",
+      "contentId": "6b0c3f17af8fa47efaefd2b8",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "score": 0.8188281517935567,
+      "createdAt": "2026-11-29T15:04:55.570Z",
+      "bodyPreview": "Hello @e2e_b_1795964694686 #e2etag_1795964695556 edited E2E test!"
+    },
+    {
+      "position": 3,
+      "contentType": "post",
+      "contentId": "6b09974ffc4e9aad354d61ea",
+      "authorId": "6b07e256b3d71fdb9b20d1c5",
+      "authorUsername": "e2e_bob_reels",
+      "reason": "trending",
+      "score": 0.7557854706860873,
+      "createdAt": "2026-11-27T14:44:31.191Z",
+      "bodyPreview": "Updated post #v4edited1795790671001"
+    },
+    {
+      "position": 4,
+      "contentType": "post",
+      "contentId": "6b0ba76d8f45af05416405a7",
+      "authorId": "6b0ba76a722686b4a2cff6a1",
+      "authorUsername": "smoke_v45_a_17959258",
+      "reason": "trending",
+      "score": 0.7499979175754449,
+      "createdAt": "2026-11-29T04:17:49.317Z",
+      "bodyPreview": "Live smoke #v45analytics post"
+    },
+    {
+      "position": 5,
+      "contentType": "post",
+      "contentId": "6b0c431daf8fa47efaefd2eb",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "score": 0.7426423841256832,
+      "createdAt": "2026-11-29T15:22:05.445Z",
+      "bodyPreview": "Interactive E2E post #e2eflow_1795965725438"
+    },
+    {
+      "position": 6,
+      "contentType": "post",
+      "contentId": "6b0c41b6af8fa47efaefd2e1",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "score": 0.7424486053190077,
+      "createdAt": "2026-11-29T15:16:06.583Z",
+      "bodyPreview": "Interactive E2E post #e2eflow_1795965366575"
+    },
+    {
+      "position": 7,
+      "contentType": "post",
+      "contentId": "6b0c40f8af8fa47efaefd2da",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "score": 0.7423459216866947,
+      "createdAt": "2026-11-29T15:12:56.257Z",
+      "bodyPreview": "Interactive E2E post #e2eflow_1795965176246"
+    },
+    {
+      "position": 8,
+      "contentType": "post",
+      "contentId": "6b0c405faf8fa47efaefd2d4",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "score": 0.7422634238088798,
+      "createdAt": "2026-11-29T15:10:23.263Z",
+      "bodyPreview": "Interactive E2E post #e2eflow_1795965023255"
+    },
+    {
+      "position": 9,
+      "contentType": "post",
+      "contentId": "6b098158afcbde0a67eaebfd",
+      "authorId": "6b07e255b3d71fdb9b20d1c3",
+      "authorUsername": "e2e_alice_reels",
+      "reason": "trending",
+      "score": 0.6659447998485531,
+      "createdAt": "2026-11-27T13:10:48.768Z",
+      "bodyPreview": "V4-3 E2E Post 1795785048764"
+    },
+    {
+      "position": 10,
+      "contentType": "post",
+      "contentId": "6b0980c8afcbde0a67eaebf6",
+      "authorId": "6b07e255b3d71fdb9b20d1c3",
+      "authorUsername": "e2e_alice_reels",
+      "reason": "trending",
+      "score": 0.6658960459266922,
+      "createdAt": "2026-11-27T13:08:24.024Z",
+      "bodyPreview": "V4-3 E2E Post 1795784904021"
+    },
+    {
+      "position": 11,
+      "contentType": "post",
+      "contentId": "6b09805cafcbde0a67eaebef",
+      "authorId": "6b07e255b3d71fdb9b20d1c3",
+      "authorUsername": "e2e_alice_reels",
+      "reason": "trending",
+      "score": 0.6658598939946869,
+      "createdAt": "2026-11-27T13:06:36.664Z",
+      "bodyPreview": "V4-3 E2E Post 1795784796654"
+    },
+    {
+      "position": 12,
+      "contentType": "post",
+      "contentId": "6b09962dfc4e9aad354d61e6",
+      "authorId": "6b09962d768aa1fa686c5cb5",
+      "authorUsername": "v4smokea_17957903810",
+      "reason": "trending",
+      "score": 0.6387966221233499,
+      "createdAt": "2026-11-27T14:39:41.330Z",
+      "bodyPreview": "Hello #v4smoke1795790380999 smoketest @v4smokeb_17957903811"
+    },
+    {
+      "position": 13,
+      "contentType": "post",
+      "contentId": "6b0995e3fc4e9aad354d61de",
+      "authorId": "6b07e255b3d71fdb9b20d1c3",
+      "authorUsername": "e2e_alice_reels",
+      "reason": "trending",
+      "score": 0.6387724748914837,
+      "createdAt": "2026-11-27T14:38:27.271Z",
+      "bodyPreview": "Hello #v4smoke1795790307076 smoketest @e2e_bob_reels"
+    },
+    {
+      "position": 14,
+      "contentType": "post",
+      "contentId": "6b098f71694e91fd4bfcf1f0",
+      "authorId": "6b07e255b3d71fdb9b20d1c3",
+      "authorUsername": "e2e_alice_reels",
+      "reason": "trending",
+      "score": 0.6048387594016637,
+      "createdAt": "2026-11-27T14:10:57.947Z",
+      "bodyPreview": "V4-3 E2E Post 1795788657941"
+    },
+    {
+      "position": 15,
+      "contentType": "post",
+      "contentId": "6b098eb9694e91fd4bfcf1e3",
+      "authorId": "6b07e255b3d71fdb9b20d1c3",
+      "authorUsername": "e2e_alice_reels",
+      "reason": "trending",
+      "score": 0.6047819297686773,
+      "createdAt": "2026-11-27T14:07:53.304Z",
+      "bodyPreview": "V4-3 E2E Post 1795788473295"
+    },
+    {
+      "position": 16,
+      "contentType": "post",
+      "contentId": "6b098173afcbde0a67eaebff",
+      "authorId": "6b07e255b3d71fdb9b20d1c3",
+      "authorUsername": "e2e_alice_reels",
+      "reason": "trending",
+      "score": 0.6037402695663301,
+      "createdAt": "2026-11-27T13:11:15.525Z",
+      "bodyPreview": "V4-3 E2E Post 1795785075521"
+    },
+    {
+      "position": 17,
+      "contentType": "post",
+      "contentId": "6b0955425792c6446e8c9c4c",
+      "authorId": "6b095542dbbbc94bf2eb4097",
+      "authorUsername": "v41_alice_1795773762",
+      "reason": "trending",
+      "score": 0.5611216499478262,
+      "createdAt": "2026-11-27T10:02:42.725Z",
+      "bodyPreview": "Live V4-1 test post"
+    },
+    {
+      "position": 18,
+      "contentType": "post",
+      "contentId": "6b0bac0b8f45af05416405c2",
+      "authorId": "6b0ba73a722686b4a2cff69f",
+      "authorUsername": "smoke_1795925818_317",
+      "reason": "trending",
+      "score": 0.5602114557716198,
+      "createdAt": "2026-11-29T04:37:31.535Z",
+      "bodyPreview": "V4.5 verification post #nebronv45_1795927051528"
+    },
+    {
+      "position": 19,
+      "contentType": "post",
+      "contentId": "6b0baad48f45af05416405be",
+      "authorId": "6b0ba73a722686b4a2cff69f",
+      "authorUsername": "smoke_1795925818_317",
+      "reason": "trending",
+      "score": 0.5600957954417156,
+      "createdAt": "2026-11-29T04:32:20.997Z",
+      "bodyPreview": "V4.5 verification post #nebronv45_1795926740991"
+    },
+    {
+      "position": 20,
+      "contentType": "post",
+      "contentId": "6b0baab18f45af05416405ba",
+      "authorId": "6b0ba73a722686b4a2cff69f",
+      "authorUsername": "smoke_1795925818_317",
+      "reason": "trending",
+      "score": 0.560082680138743,
+      "createdAt": "2026-11-29T04:31:45.766Z",
+      "bodyPreview": "V4.5 verification post #nebronv45_1795926705761"
+    }
+  ]
+}

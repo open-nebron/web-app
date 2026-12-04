@@ -866,6 +866,14 @@ export interface CrossContentCompareResponse {
 export type RecommendationFeedReason = 'following' | 'similar_interest' | 'trending' | 'discovery';
 export type RecommendedUserReason = 'followed_by_friends' | 'similar_interests' | 'popular';
 
+export interface RecommendationScoreBreakdown {
+  velocity: number;
+  quality: number;
+  affinity: number;
+  recency: number;
+  exploration: number;
+}
+
 export interface RecommendationFeedItem {
   contentType: 'post' | 'reel';
   content: Post & {
@@ -877,6 +885,8 @@ export interface RecommendationFeedItem {
   };
   score: number;
   reason: RecommendationFeedReason;
+  scoreBreakdown?: RecommendationScoreBreakdown;
+  reasonLabel?: string | null;
 }
 
 export interface RecommendedFeedResponse {
