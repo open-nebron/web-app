@@ -966,3 +966,48 @@ export interface RecommendationAdminStats {
   feedCacheHitRate: number;
 }
 
+export type ExperimentStatus = 'draft' | 'running' | 'stopped';
+
+export interface ExperimentVariant {
+  key: string;
+  weight: number;
+  config: Record<string, unknown>;
+}
+
+export interface RecommendationExperiment {
+  key: string;
+  name: string;
+  description: string;
+  variants: ExperimentVariant[];
+  status: ExperimentStatus;
+  startedAt: string | null;
+  stoppedAt: string | null;
+  createdAt: string;
+}
+
+export interface ExperimentVariantMetricsSummary {
+  key: string;
+  exposures: number;
+  uniqueEngaged: number;
+  engagementRate: number;
+  breakdown: {
+    like: number;
+    comment: number;
+    share: number;
+    save: number;
+    viewLong: number;
+  };
+  daily: Array<{
+    date: string;
+    exposures: number;
+    engagementRate: number;
+  }>;
+}
+
+export interface ExperimentMetricsResponse {
+  experiment: RecommendationExperiment;
+  variants: ExperimentVariantMetricsSummary[];
+  winner: string | null;
+  confidence: 'high' | 'medium' | 'low';
+}
+

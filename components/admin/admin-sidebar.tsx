@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   Sliders,
   Sparkles,
+  Split,
   TrendingUp,
   UserCheck,
   Users,
@@ -39,6 +40,7 @@ const ANALYTICS_SUB_ITEMS = [
 
 const RECOMMENDATION_SUB_ITEMS = [
   { title: 'Config', href: '/admin/recommendations/config', icon: Sliders },
+  { title: 'Experiments', href: '/admin/recommendations/experiments', icon: Split },
   { title: 'Stats & Jobs', href: '/admin/recommendations/stats', icon: BarChart3 },
   { title: 'Debug Feed', href: '/admin/recommendations/test', icon: FlaskConical },
 ];

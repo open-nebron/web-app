@@ -25,6 +25,9 @@ import type {
   SimilarContentItem,
   RecommendationAdminConfig,
   RecommendationAdminStats,
+  RecommendationExperiment,
+  ExperimentVariant,
+  ExperimentMetricsResponse,
 } from './types';
 
 export const socialApi = {
@@ -581,7 +584,9 @@ export const recommendationAdminApi = {
     );
   },
 
-  async runJob(job: 'affinity' | 'similarity' | 'embeddings') {
+  async runJob(
+    job: 'affinity' | 'affinity_flush' | 'similarity' | 'embeddings' | 'experiment_rollup'
+  ) {
     return apiFetch<{ started: boolean; job: string }>('/api/admin/recommendations/jobs/run', {
       method: 'POST',
       body: JSON.stringify({ job }),
@@ -595,6 +600,51 @@ export const recommendationAdminApi = {
   async previewFeed(userId: string, limit: number = 20): Promise<RecommendedFeedResponse> {
     return apiFetch<RecommendedFeedResponse>(
       `/api/admin/recommendations/recommendations/preview?userId=${encodeURIComponent(userId)}&limit=${limit}`
+    );
+  },
+
+  async listExperiments(): Promise<{ data: RecommendationExperiment[] }> {
+    return apiFetch<{ data: RecommendationExperiment[] }>('/api/admin/recommendations/experiments');
+  },
+
+  async createExperiment(body: {
+    key: string;
+    name: string;
+    description?: string;
+    variants: ExperimentVariant[];
+    status?: 'draft' | 'running';
+  }): Promise<RecommendationExperiment> {
+    return apiFetch<RecommendationExperiment>('/api/admin/recommendations/experiments', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  async getExperiment(key: string): Promise<RecommendationExperiment> {
+    return apiFetch<RecommendationExperiment>(
+      `/api/admin/recommendations/experiments/${encodeURIComponent(key)}`
+    );
+  },
+
+  async updateExperimentStatus(
+    key: string,
+    status: 'running' | 'stopped'
+  ): Promise<RecommendationExperiment> {
+    return apiFetch<RecommendationExperiment>(
+      `/api/admin/recommendations/experiments/${encodeURIComponent(key)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }
+    );
+  },
+
+  async getExperimentMetrics(
+    key: string,
+    period: '7d' | '30d' = '7d'
+  ): Promise<ExperimentMetricsResponse> {
+    return apiFetch<ExperimentMetricsResponse>(
+      `/api/admin/recommendations/experiments/${encodeURIComponent(key)}/metrics?period=${period}`
     );
   },
 };
