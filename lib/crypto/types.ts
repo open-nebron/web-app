@@ -141,6 +141,7 @@ export interface GroupSenderKeyResult {
 export type CryptoWorkerMethod =
   | 'init'
   | 'generateIdentity'
+  | 'exportPublicBundle'
   | 'hasSession'
   | 'establishSession'
   | 'encrypt'

@@ -90,12 +90,22 @@ async function bootstrapE2EForUser(
       return;
     }
 
+    let spkCreatedAt = initRes.signedPreKeyCreatedAt;
+    let otpCount = initRes.oneTimePreKeyCount;
+
+    // Ensure this local device bundle is actually registered on the key server (handles retry if first publish failed offline/CORS)
+    const ownDevicesRes = await keysApi.getMyDevices().catch(() => null);
+    const isRegisteredOnServer = Boolean(
+      ownDevicesRes?.devices?.some((d) => d.deviceId === initRes.deviceId)
+    );
+    if (!isRegisteredOnServer) {
+      const bundle = await client.exportPublicBundle();
+      await keysApi.publishKeys(bundle);
+    }
+
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(E2E_INITIALIZED_KEY, 'true');
     }
-
-    let spkCreatedAt = initRes.signedPreKeyCreatedAt;
-    let otpCount = initRes.oneTimePreKeyCount;
 
     if (initRes.needsSignedPreKeyRotation) {
       const rotated = await client.rotateSignedPreKey();

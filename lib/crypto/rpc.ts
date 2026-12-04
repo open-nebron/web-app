@@ -143,6 +143,10 @@ export class CryptoRpcClient {
     return this.call<KeyBundlePublishPayload>('generateIdentity', params);
   }
 
+  exportPublicBundle(): Promise<KeyBundlePublishPayload> {
+    return this.call<KeyBundlePublishPayload>('exportPublicBundle', {});
+  }
+
   hasSession(params: {
     peerUserId: string;
     peerDeviceId: string;

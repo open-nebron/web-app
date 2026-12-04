@@ -1090,6 +1090,52 @@ export class CryptoEngine {
     return next;
   }
 
+  async buildPublicBundlePayload(db: IDBPDatabase): Promise<KeyBundlePublishPayload> {
+    const { deviceId, registrationId } = this.requireIdentity();
+    const preKeys = await getAllPreKeys(db);
+    const activeSpkId = (await getMeta<number>(db, 'activeSignedPreKeyId')) ?? 1;
+    const spkRows = await getAllSignedPreKeys(db);
+    const activeSpk =
+      spkRows.find((s) => s.signedPreKeyId === activeSpkId) ??
+      spkRows[spkRows.length - 1];
+    const activeKyberId =
+      (await getMeta<number>(db, 'activeKyberPreKeyId')) ?? 1;
+    const kyberRows = await getAllKyberPreKeys(db);
+    const activeKyber =
+      kyberRows.find((k) => k.kyberPreKeyId === activeKyberId) ??
+      kyberRows[kyberRows.length - 1];
+
+    if (!activeSpk || !activeKyber) {
+      throw new Error('Missing active prekeys in IndexedDB');
+    }
+
+    return {
+      deviceId,
+      identityPublicKey: this.identityPublicKeyB64!,
+      signedPreKey: {
+        id: activeSpk.signedPreKeyId,
+        publicKey: activeSpk.publicKey,
+        signature: activeSpk.signature,
+      },
+      oneTimePreKeys: preKeys.slice(0, 100).map((pk) => ({
+        id: pk.preKeyId,
+        publicKey: pk.publicKey,
+      })),
+      kyberPreKey: {
+        id: activeKyber.kyberPreKeyId,
+        publicKey: activeKyber.publicKey,
+        signature: activeKyber.signature,
+      },
+      registrationId,
+    };
+  }
+
+  async exportPublicBundle(): Promise<KeyBundlePublishPayload> {
+    await ensureSignalWasmInitialized(this.wasmInput);
+    const db = await this.getDb();
+    return this.buildPublicBundlePayload(db);
+  }
+
   async rotateSignedPreKey(params: {
     force?: boolean;
     now?: number;
@@ -1098,8 +1144,7 @@ export class CryptoEngine {
     publishPayload?: KeyBundlePublishPayload;
   }> {
     await ensureSignalWasmInitialized(this.wasmInput);
-    const { deviceId, registrationId, identityKeyPair, signedPreKeyStore } =
-      this.requireIdentity();
+    const { identityKeyPair, signedPreKeyStore } = this.requireIdentity();
     const db = await this.getDb();
 
     const now = params.now ?? Date.now();
@@ -1127,35 +1172,9 @@ export class CryptoEngine {
     await setMeta(db, 'activeSignedPreKeyId', signedPreKey.id);
     this.signedPreKeyCreatedAt = now;
 
-    const preKeys = await getAllPreKeys(db);
-    const activeKyberId =
-      (await getMeta<number>(db, 'activeKyberPreKeyId')) ?? 1;
-    const kyberRows = await getAllKyberPreKeys(db);
-    const activeKyber =
-      kyberRows.find((k) => k.kyberPreKeyId === activeKyberId) ??
-      kyberRows[kyberRows.length - 1];
-
     return {
       rotated: true,
-      publishPayload: {
-        deviceId,
-        identityPublicKey: this.identityPublicKeyB64!,
-        signedPreKey: {
-          id: signedPreKey.id,
-          publicKey: uint8ToBase64(signedPreKey.public_key),
-          signature: uint8ToBase64(signedPreKey.signature),
-        },
-        oneTimePreKeys: preKeys.slice(0, 100).map((pk) => ({
-          id: pk.preKeyId,
-          publicKey: pk.publicKey,
-        })),
-        kyberPreKey: {
-          id: activeKyber.kyberPreKeyId,
-          publicKey: activeKyber.publicKey,
-          signature: activeKyber.signature,
-        },
-        registrationId,
-      },
+      publishPayload: await this.buildPublicBundlePayload(db),
     };
   }
 
@@ -1299,6 +1318,8 @@ export class CryptoEngine {
         return this.generateIdentity(
           params as { userId?: string; deviceId?: string; preKeyCount?: number }
         );
+      case 'exportPublicBundle':
+        return this.exportPublicBundle();
       case 'hasSession':
         return this.hasSession(
           params as { peerUserId: string; peerDeviceId: string }
