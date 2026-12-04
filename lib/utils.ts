@@ -43,15 +43,14 @@ export function normalizeStorageUrl(url: string | null | undefined): string {
   const [, rawHostPort, storagePath] = match;
   const urlHost = rawHostPort.split(':')[0].toLowerCase();
 
-  // Rewrite ephemeral trycloudflare media URLs pointing to an old tunnel (path contains object key)
-  if (
-    urlHost.endsWith('.trycloudflare.com') &&
-    urlHost !== currentHost.toLowerCase() &&
-    storagePath.length > '/nebron-media/'.length
-  ) {
-    return isLocalHost
-      ? `http://${currentHost}:9000${storagePath}`
-      : `${origin}${storagePath}`;
+  // Rewrite ephemeral trycloudflare media URLs pointing to an old tunnel
+  if (urlHost.endsWith('.trycloudflare.com') && urlHost !== currentHost.toLowerCase()) {
+    if (!isLocalHost) {
+      return `${origin}${storagePath}`;
+    }
+    if (storagePath.length > '/nebron-media/'.length) {
+      return `http://${currentHost}:9000${storagePath}`;
+    }
   }
 
   // When browsing via remote/HTTPS tunnel, rewrite localhost:9000 URLs to same-origin proxy
