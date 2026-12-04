@@ -1,0 +1,376 @@
+{
+  "capturedAt": "2026-12-04T13:28:39.323Z",
+  "userId": "6b12c007946c213f6e5d280e",
+  "isColdStart": true,
+  "hasMore": true,
+  "count": 20,
+  "headers": {
+    "x-rec-variant": "v2",
+    "cache-control": "private, max-age=60, stale-while-revalidate=300",
+    "x-rec-cache-leaked-to-non-admin": null
+  },
+  "rankPositionsChangedVsBaseline": 20,
+  "uniqueAuthorsInTop10": 7,
+  "items": [
+    {
+      "position": 1,
+      "contentType": "post",
+      "contentId": "6b0e81d728f415f20c28f949",
+      "authorId": "6b0e811413dd0907d4e6effe",
+      "authorUsername": "e2e_rec_admin",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.30801399054166667,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.18675993694444443,
+        "exploration": 0
+      },
+      "createdAt": "2026-12-01T08:14:15.088Z"
+    },
+    {
+      "position": 2,
+      "contentType": "post",
+      "contentId": "6b0c3fc0af8fa47efaefd2c8",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3059642885391401,
+      "scoreBreakdown": {
+        "velocity": 0.012864335148354384,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.14565134194444443,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:07:44.146Z"
+    },
+    {
+      "position": 3,
+      "contentType": "post",
+      "contentId": "6b0ba76d8f45af05416405a7",
+      "authorId": "6b0ba76a722686b4a2cff6a1",
+      "authorUsername": "smoke_v45_a_17959258",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3030060244021684,
+      "scoreBreakdown": {
+        "velocity": 0.008697211413026321,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.13481944499999998,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T04:17:49.317Z"
+    },
+    {
+      "position": 4,
+      "contentType": "post",
+      "contentId": "6b0e811528f415f20c28f947",
+      "authorId": "6b0e811413dd0907d4e6effe",
+      "authorUsername": "e2e_rec_admin",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.30800590970833336,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.1867060647222222,
+        "exploration": 0
+      },
+      "createdAt": "2026-12-01T08:11:01.148Z"
+    },
+    {
+      "position": 5,
+      "contentType": "post",
+      "contentId": "6b0bac0b8f45af05416405c2",
+      "authorId": "6b0ba73a722686b4a2cff69f",
+      "authorUsername": "smoke_1795925818_317",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3013382131066812,
+      "scoreBreakdown": {
+        "velocity": 0.0033313664792119528,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.13514783888888887,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T04:37:31.535Z"
+    },
+    {
+      "position": 6,
+      "contentType": "post",
+      "contentId": "6b0ae4317621330762eed237",
+      "authorId": "6b0ae431b0c9657ad55829db",
+      "authorUsername": "v451_smoke_179587588",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.29878347068071004,
+      "scoreBreakdown": {
+        "velocity": 0.0020094745230521474,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.12093625888888887,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-28T14:24:49.847Z"
+    },
+    {
+      "position": 7,
+      "contentType": "post",
+      "contentId": "6b0ba8758f45af05416405ae",
+      "authorId": "6b0ba875722686b4a2cff6a5",
+      "authorUsername": "v45_smoke_a_17959261",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.30059130169306264,
+      "scoreBreakdown": {
+        "velocity": 0.0011167948741539237,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.13489284888888886,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T04:22:13.571Z"
+    },
+    {
+      "position": 8,
+      "contentType": "post",
+      "contentId": "6b0c3f17af8fa47efaefd2b8",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.30559635907605276,
+      "scoreBreakdown": {
+        "velocity": 0.011736505576206573,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.14560451527777776,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:04:55.570Z"
+    },
+    {
+      "position": 9,
+      "contentType": "post",
+      "contentId": "6b09974ffc4e9aad354d61ea",
+      "authorId": "6b07e256b3d71fdb9b20d1c5",
+      "authorUsername": "e2e_bob_reels",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.29754881621894264,
+      "scoreBreakdown": {
+        "velocity": 0.009247358496695592,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.09726441,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-27T14:44:31.191Z"
+    },
+    {
+      "position": 10,
+      "contentType": "post",
+      "contentId": "6b0c431daf8fa47efaefd2eb",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3045504536808373,
+      "scoreBreakdown": {
+        "velocity": 0.008333952908866392,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.14589059166666665,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:22:05.445Z"
+    },
+    {
+      "position": 11,
+      "contentType": "post",
+      "contentId": "6b0c41b6af8fa47efaefd2e1",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3045333156387923,
+      "scoreBreakdown": {
+        "velocity": 0.00832712335039257,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.14579090777777776,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:16:06.583Z"
+    },
+    {
+      "position": 12,
+      "contentType": "post",
+      "contentId": "6b0c40f8af8fa47efaefd2da",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.304524227762597,
+      "scoreBreakdown": {
+        "velocity": 0.008323505768532288,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.1457380394444444,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:12:56.257Z"
+    },
+    {
+      "position": 13,
+      "contentType": "post",
+      "contentId": "6b0c405faf8fa47efaefd2d4",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.30451692318125756,
+      "scoreBreakdown": {
+        "velocity": 0.008320600045596408,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.1456955411111111,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:10:23.263Z"
+    },
+    {
+      "position": 14,
+      "contentType": "post",
+      "contentId": "6b0ae8e28964263e2f91b238",
+      "authorId": "6b0ae8e2b0c9657ad55829e2",
+      "authorUsername": "v452_smoke_179587709",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.2985138632848921,
+      "scoreBreakdown": {
+        "velocity": 0.0010105727652877866,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.12126986666666666,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-28T14:44:50.835Z"
+    },
+    {
+      "position": 15,
+      "contentType": "post",
+      "contentId": "6b0c4322af8fa47efaefd2f0",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.30188380262500003,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.14589201749999997,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:22:10.578Z"
+    },
+    {
+      "position": 16,
+      "contentType": "reel",
+      "contentId": "6b0c431daf8fa47efaefd2ee",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3018835946666667,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.1458906311111111,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:22:05.587Z"
+    },
+    {
+      "position": 17,
+      "contentType": "post",
+      "contentId": "6b0c41bcaf8fa47efaefd2e6",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.301868877375,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.14579251583333333,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:16:12.372Z"
+    },
+    {
+      "position": 18,
+      "contentType": "reel",
+      "contentId": "6b0c41b6af8fa47efaefd2e4",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3018686435416667,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.14579095694444444,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:16:06.760Z"
+    },
+    {
+      "position": 19,
+      "contentType": "post",
+      "contentId": "6b0c40feaf8fa47efaefd2df",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.30186097712500004,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.1457398475,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:13:02.766Z"
+    },
+    {
+      "position": 20,
+      "contentType": "reel",
+      "contentId": "6b0c40f8af8fa47efaefd2dd",
+      "authorId": "6b0c3f1612b303a1ac6139a4",
+      "authorUsername": "e2e_a_1795964694686",
+      "reason": "trending",
+      "reasonLabel": "Trending now",
+      "score": 0.3018607117916667,
+      "scoreBreakdown": {
+        "velocity": 0,
+        "quality": 1,
+        "affinity": 0.2,
+        "recency": 0.1457380786111111,
+        "exploration": 0
+      },
+      "createdAt": "2026-11-29T15:12:56.398Z"
+    }
+  ]
+}
