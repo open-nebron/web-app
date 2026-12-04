@@ -1,12 +1,15 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Heart } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { UserPopover } from '@/components/users/user-popover';
+import { FeedItemMenu } from '@/components/feed/feed-item-menu';
+import { ReasonLabel } from '@/components/feed/reason-label';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 import { VideoPlayer } from './video-player';
 import { ReelActions } from './reel-actions';
@@ -15,6 +18,10 @@ import { ReelComments } from './reel-comments';
 import { useToggleReelLike } from '@/hooks/useReels';
 import { useImpressionBeacon, useViewTracking } from '@/lib/beacons';
 import type { AnalyticsSource, ReelItem } from '@/lib/types';
+
+const ReportDialog = dynamic(() => import('@/components/reports/ReportDialog').then((m) => m.ReportDialog), {
+  ssr: false,
+});
 
 interface ReelCardProps {
   reel: ReelItem;
@@ -45,6 +52,9 @@ export const ReelCard = React.memo(function ReelCard({
 }: ReelCardProps) {
   const shouldReduceMotion = useReducedMotion();
   const [commentsOpen, setCommentsOpen] = React.useState(false);
+  const [reportOpen, setReportOpen] = React.useState(false);
+  const [reasonDismissed, setReasonDismissed] = React.useState(false);
+  const [hiddenByFeedback, setHiddenByFeedback] = React.useState(false);
   const [expandedCaption, setExpandedCaption] = React.useState(false);
   const [captionOverflow, setCaptionOverflow] = React.useState(false);
   const [showHeartBurst, setShowHeartBurst] = React.useState(false);
@@ -106,6 +116,10 @@ export const ReelCard = React.memo(function ReelCard({
     }
   }, [reel.id, reel.likedByMe, toggleLike]);
 
+  if (hiddenByFeedback) {
+    return null;
+  }
+
   return (
     <div
       ref={impressionRef}
@@ -116,6 +130,31 @@ export const ReelCard = React.memo(function ReelCard({
       className="snap-start h-[calc(100vh-1.5rem)] min-h-[560px] w-full flex items-center justify-center py-2 px-2 shrink-0"
     >
       <div className="relative h-full w-full max-w-[430px] rounded-2xl overflow-hidden bg-black shadow-2xl border border-white/10">
+        {/* Top bar overlay: recommendation reason pill & feed feedback menu */}
+        <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+          <div className="pointer-events-auto min-w-0">
+            <ReasonLabel
+              label={reel.reasonLabel}
+              dismissed={reasonDismissed}
+              onDismiss={() => setReasonDismissed(true)}
+              className="bg-black/55 text-white/90 backdrop-blur-sm"
+              testId={`reel-rec-reason-${reel.id}`}
+            />
+          </div>
+          {!isOwn && (
+            <div className="pointer-events-auto shrink-0">
+              <FeedItemMenu
+                contentId={reel.id}
+                authorId={reel.authorId}
+                authorUsername={reel.author.username}
+                onHidden={() => setHiddenByFeedback(true)}
+                onRestored={() => setHiddenByFeedback(false)}
+                onReport={() => setReportOpen(true)}
+                triggerClassName="h-8 w-8 rounded-full bg-black/50 text-white hover:bg-black/70 hover:text-white"
+              />
+            </div>
+          )}
+        </div>
         <VideoPlayer
           reelId={reel.id}
           videoUrl={reel.videoUrl}
@@ -245,6 +284,16 @@ export const ReelCard = React.memo(function ReelCard({
         open={commentsOpen}
         onOpenChange={setCommentsOpen}
       />
+
+      {!isOwn && (
+        <ReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          targetType="post"
+          targetId={reel.id}
+          targetTitle={`@${reel.author.username}'s reel`}
+        />
+      )}
     </div>
   );
 });

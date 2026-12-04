@@ -28,6 +28,8 @@ import { triggerHaptic } from '@/lib/haptics';
 import { toast } from '@/components/ui/use-toast';
 import { RichText } from './rich-text';
 import { BlurhashImage } from './blurhash-image';
+import { FeedItemMenu } from '@/components/feed/feed-item-menu';
+import { ReasonLabel } from '@/components/feed/reason-label';
 import type { AnalyticsSource, Post } from '@/lib/types';
 
 const Lightbox = dynamic(() => import('./Lightbox').then((m) => m.Lightbox), { ssr: false });
@@ -88,6 +90,8 @@ export const PostCard = React.memo(function PostCard({
   const [isReportDialogOpen, setIsReportDialogOpen] = useState(false);
   const [isBodyExpanded, setIsBodyExpanded] = useState(false);
   const [isBodyClamped, setIsBodyClamped] = useState(false);
+  const [reasonDismissed, setReasonDismissed] = useState(false);
+  const [hiddenByFeedback, setHiddenByFeedback] = useState(false);
   const bodyRef = React.useRef<HTMLParagraphElement | null>(null);
 
   // Edit mode state
@@ -264,9 +268,32 @@ export const PostCard = React.memo(function PostCard({
     setIsBodyClamped(clampedByMeasure || clampedByLines);
   }, [post.body, isBodyExpanded]);
 
+  if (hiddenByFeedback) {
+    return null;
+  }
+
+  const resolvedReasonLabel =
+    post.reasonLabel ??
+    (post.recommendationReason === 'similar_interest'
+      ? 'Because you liked similar content'
+      : post.recommendationReason === 'trending'
+        ? 'Trending now'
+        : null);
+
   return (
     <>
-      <article
+      <div className="space-y-1.5">
+        {showRecommendationReason && resolvedReasonLabel && !reasonDismissed && (
+          <div className="px-1">
+            <ReasonLabel
+              label={resolvedReasonLabel}
+              dismissed={reasonDismissed}
+              onDismiss={() => setReasonDismissed(true)}
+              testId={`post-rec-reason-${post.id}`}
+            />
+          </div>
+        )}
+        <article
         ref={impressionRef}
         data-post-id={post.id}
         data-focused={isFocused ? 'true' : undefined}
@@ -345,16 +372,18 @@ export const PostCard = React.memo(function PostCard({
                     Share to chat
                   </DropdownMenuItem>
 
-                  {!isAuthor && !isReel && (
+                  {!isAuthor && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => setIsReportDialogOpen(true)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Flag className="w-4 h-4 mr-2" />
-                        Report post
-                      </DropdownMenuItem>
+                      <FeedItemMenu
+                        asMenuItems
+                        contentId={post.id}
+                        authorId={post.author.userId}
+                        authorUsername={post.author.username}
+                        onHidden={() => setHiddenByFeedback(true)}
+                        onRestored={() => setHiddenByFeedback(false)}
+                        onReport={!isReel ? () => setIsReportDialogOpen(true) : undefined}
+                      />
                     </>
                   )}
 
@@ -617,23 +646,12 @@ export const PostCard = React.memo(function PostCard({
                     )}
                   </button>
                 </div>
-
-                {showRecommendationReason &&
-                  (post.recommendationReason === 'similar_interest' ||
-                    post.recommendationReason === 'trending') && (
-                    <div className="mt-2" data-testid={`post-rec-reason-${post.id}`}>
-                      <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-                        {post.recommendationReason === 'similar_interest'
-                          ? 'Because you liked similar content'
-                          : 'Trending now'}
-                      </span>
-                    </div>
-                  )}
               </>
             )}
           </div>
         </div>
       </article>
+      </div>
 
       {/* Lightbox Modal (posts only) */}
       {!isReel && post.imageUrl && (

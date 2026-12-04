@@ -19,6 +19,8 @@ import type {
   UserFollowItem,
   UserSuggestionItem,
   RecommendedFeedResponse,
+  RecommendationFeedbackItem,
+  RecommendationFeedbackTargetType,
   RecommendedUserItem,
   SimilarContentItem,
   RecommendationAdminConfig,
@@ -516,6 +518,39 @@ export const socialApi = {
     });
     return apiFetch<{ data: SimilarContentItem[] }>(
       `/api/recommendation/recommendations/similar-content?${sp.toString()}`
+    );
+  },
+
+  async submitFeedFeedback(payload: {
+    targetType: RecommendationFeedbackTargetType;
+    targetId: string;
+    reason: 'not_interested' | 'show_fewer_like_this' | 'mute_author';
+  }): Promise<void> {
+    return apiFetch<void>('/api/recommendation/recommendations/feedback', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteFeedFeedback(
+    targetType: RecommendationFeedbackTargetType,
+    targetId: string
+  ): Promise<void> {
+    return apiFetch<void>(
+      `/api/recommendation/recommendations/feedback/${targetType}/${encodeURIComponent(targetId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async resetFeedFeedback(): Promise<void> {
+    return apiFetch<void>('/api/recommendation/recommendations/feedback', {
+      method: 'DELETE',
+    });
+  },
+
+  async listFeedFeedback(): Promise<{ data: RecommendationFeedbackItem[] }> {
+    return apiFetch<{ data: RecommendationFeedbackItem[] }>(
+      '/api/recommendation/recommendations/feedback'
     );
   },
 };

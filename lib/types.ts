@@ -144,6 +144,8 @@ export interface Post {
   updatedAt?: string | null;
   author: PostAuthor;
   recommendationReason?: 'following' | 'similar_interest' | 'trending' | 'discovery';
+  reasonLabel?: string | null;
+  scoreBreakdown?: RecommendationScoreBreakdown;
 }
 
 export type ShareContentType = 'post' | 'reel' | 'comment' | 'live';
@@ -346,6 +348,8 @@ export interface ReelItem {
   createdAt: string;
   updatedAt: string;
   author: ReelAuthor;
+  reasonLabel?: string | null;
+  scoreBreakdown?: RecommendationScoreBreakdown;
 }
 
 export interface ReelsFeedResponse {
@@ -905,6 +909,26 @@ export interface RecommendedUserItem {
   followerCount: number;
   reason: RecommendedUserReason;
   mutualFollowers: number;
+}
+
+export type RecommendationFeedbackTargetType = 'content' | 'author' | 'topic';
+export type RecommendationFeedbackReason =
+  | 'not_interested'
+  | 'show_fewer_like_this'
+  | 'mute_author'
+  | 'report';
+
+export interface RecommendationFeedbackItem {
+  targetType: RecommendationFeedbackTargetType;
+  targetId: string;
+  reason: RecommendationFeedbackReason;
+  at: string;
+  author?: {
+    userId: string;
+    username: string;
+    name: string | null;
+    avatarUrl: string | null;
+  } | null;
 }
 
 export interface SimilarContentItem {

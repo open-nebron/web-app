@@ -35,6 +35,8 @@ export function mapRecommendationItemToPost(item: RecommendationFeedItem): Post 
     updatedAt: content.updatedAt ?? null,
     author: content.author,
     recommendationReason: item.reason,
+    reasonLabel: item.reasonLabel ?? null,
+    scoreBreakdown: item.scoreBreakdown,
   };
 }
 

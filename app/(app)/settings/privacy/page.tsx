@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
 import { coreApi } from '@/lib/api';
+import { socialApi } from '@/lib/social-api';
 import type { PrivacyVisibility, UserPrivacy } from '@/lib/types';
 import { toast } from '@/components/ui/use-toast';
-import { UserX, ChevronRight, Check, Eye, Clock, CheckCheck, Loader2, Lock } from 'lucide-react';
+import { UserX, ChevronRight, Check, Eye, Clock, CheckCheck, Loader2, Lock, SlidersHorizontal, RotateCcw, VolumeX } from 'lucide-react';
 import { PROFILE_QUERY_KEY, useProfile } from '@/hooks/use-profile';
 import {
   Dialog,
@@ -97,6 +98,46 @@ export default function PrivacySettingsPage() {
       });
     },
   });
+
+  const { data: feedbackData, isLoading: isFeedbackLoading } = useQuery({
+    queryKey: ['recommendations', 'feedback'],
+    queryFn: () => socialApi.listFeedFeedback(),
+  });
+
+  const unmuteAuthorMutation = useMutation({
+    mutationFn: (authorId: string) => socialApi.deleteFeedFeedback('author', authorId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['recommendations', 'feedback'] });
+      queryClient.invalidateQueries({ queryKey: ['recommendations', 'feed'] });
+      toast({ title: 'Author unmuted', description: 'Their posts may appear in your feed again.' });
+    },
+    onError: (err) => {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to unmute author',
+        description: err instanceof Error ? err.message : 'Please try again',
+      });
+    },
+  });
+
+  const resetPreferencesMutation = useMutation({
+    mutationFn: () => socialApi.resetFeedFeedback(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['recommendations', 'feedback'] });
+      queryClient.invalidateQueries({ queryKey: ['recommendations', 'feed'] });
+      toast({ title: 'Feed preferences reset', description: 'All hidden items and muted authors cleared.' });
+    },
+    onError: (err) => {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to reset feed preferences',
+        description: err instanceof Error ? err.message : 'Please try again',
+      });
+    },
+  });
+
+  const feedbackItems = feedbackData?.data ?? [];
+  const mutedAuthors = feedbackItems.filter((item) => item.targetType === 'author');
 
   const blockedCount = blockedData?.blocked?.length ?? 0;
 
@@ -381,6 +422,90 @@ export default function PrivacySettingsPage() {
               />
             </button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Feed Preferences & Muted Authors */}
+      <Card data-testid="feed-preferences-card">
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-primary" /> Feed preferences
+              </CardTitle>
+              <CardDescription>
+                Manage muted authors and negative feed signals across your personalized feed.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={resetPreferencesMutation.isPending || feedbackItems.length === 0}
+              onClick={() => resetPreferencesMutation.mutate()}
+              className="gap-1.5 shrink-0"
+              data-testid="reset-feed-preferences-btn"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset all feed preferences
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {isFeedbackLoading ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Loading feed preferences...
+            </div>
+          ) : mutedAuthors.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No muted authors. Use the 3-dot menu on any feed item to mute an author or hide similar content.
+            </p>
+          ) : (
+            <div className="space-y-2" data-testid="muted-authors-list">
+              {mutedAuthors.map((signal) => {
+                const displayName =
+                  signal.author?.username
+                    ? `@${signal.author.username}`
+                    : signal.targetId;
+                return (
+                  <div
+                    key={`${signal.targetType}:${signal.targetId}`}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border bg-muted/20"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <VolumeX className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">{displayName}</p>
+                        {signal.author?.name && (
+                          <p className="text-xs text-muted-foreground truncate">
+                            {signal.author.name}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={unmuteAuthorMutation.isPending}
+                      onClick={() => unmuteAuthorMutation.mutate(signal.targetId)}
+                      data-testid={`unmute-author-${signal.targetId}`}
+                    >
+                      Unmute
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {feedbackItems.length > mutedAuthors.length && (
+            <p className="text-xs text-muted-foreground">
+              Plus {feedbackItems.length - mutedAuthors.length} hidden post/topic{' '}
+              {feedbackItems.length - mutedAuthors.length === 1 ? 'signal' : 'signals'}.
+            </p>
+          )}
         </CardContent>
       </Card>
 
