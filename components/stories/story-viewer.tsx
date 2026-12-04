@@ -33,6 +33,7 @@ import {
 import { StoryViewersSheet } from './story-viewers-sheet';
 import { useStories, useDeleteStory } from '@/hooks/useStories';
 import { chatApi } from '@/lib/chat-api';
+import { sendSmartConversationMessage } from '@/lib/crypto/smart-send';
 import { analyticsApi } from '@/lib/analytics-api';
 import { shouldSendImpression, useViewTracking } from '@/lib/beacons';
 import { toast } from '@/components/ui/use-toast';
@@ -361,10 +362,11 @@ export function StoryViewer({
       if (!res.conversationId) {
         throw new Error('Could not open direct conversation');
       }
-      await chatApi.sendMessageHttp(
-        res.conversationId,
-        `Replied to your story: "${clean}"`
-      );
+      await sendSmartConversationMessage({
+        conversationId: res.conversationId,
+        body: `Replied to your story: "${clean}"`,
+        peerUserIdHint: activeGroup.userId,
+      });
       setReplyText('');
       toast({ title: 'Reply sent' });
     } catch (err: unknown) {

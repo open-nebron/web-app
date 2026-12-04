@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from '@/components/ui/use-toast';
 import { useConversations } from '@/hooks/use-conversations';
-import { chatApi } from '@/lib/chat-api';
+import { sendSmartConversationMessage } from '@/lib/crypto/smart-send';
 import { useQueryClient } from '@tanstack/react-query';
 import { Search, Loader2, Users, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -55,17 +55,16 @@ export function ForwardDialog({ open, onOpenChange, message }: ForwardDialogProp
         ? `${comment.trim()}\n\n${forwardedContent}`
         : forwardedContent;
 
-      await chatApi.sendMessageHttp(
-        selectedConvId,
-        finalBody,
-        undefined,
-        undefined,
-        {
+      await sendSmartConversationMessage({
+        conversationId: selectedConvId,
+        body: finalBody,
+        conversationsHint: conversations,
+        forwardOf: {
           messageId: message.id,
           conversationId: message.conversationId,
           senderId: message.senderId,
-        }
-      );
+        },
+      });
 
       // Invalidate target conversation messages so it reflects immediately
       await queryClient.invalidateQueries({ queryKey: ['messages', selectedConvId] });

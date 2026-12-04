@@ -19,7 +19,7 @@ import { useConversations } from '@/hooks/use-conversations';
 import { useUser } from '@/hooks/use-user';
 import type { Conversation } from '@/lib/chat-types';
 import { useShareContent } from '@/hooks/useSaved';
-import { chatApi } from '@/lib/chat-api';
+import { sendSmartConversationMessage } from '@/lib/crypto/smart-send';
 import { buildSocialShareUrls, getFallbackShareUrl } from '@/lib/share-utils';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -205,7 +205,11 @@ export function ShareDialog({
           ? `Watch live: ${previewText} — ${trackedUrl}`
           : `Check out this ${label}: ${trackedUrl}`;
 
-      await chatApi.sendMessageHttp(selectedConvId, messageBody);
+      await sendSmartConversationMessage({
+        conversationId: selectedConvId,
+        body: messageBody,
+        conversationsHint: conversations,
+      });
       queryClient.invalidateQueries({ queryKey: ['messages', selectedConvId] });
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
 
