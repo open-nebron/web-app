@@ -355,11 +355,6 @@ export default function HomePage() {
               );
             })}
           </div>
-          {posts.length > 0 && (
-            <span className="hidden sm:inline-flex items-center text-xs text-muted-foreground tabular-nums shrink-0">
-              {posts.length} {posts.length === 1 ? 'post' : 'posts'}
-            </span>
-          )}
         </div>
       </div>
 
