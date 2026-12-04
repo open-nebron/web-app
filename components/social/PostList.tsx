@@ -57,17 +57,22 @@ export function PostList({
 
   if (isLoading) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="p-4 border rounded-xl bg-card space-y-3">
-            <div className="flex items-center gap-3">
-              <Skeleton className="w-10 h-10 rounded-full" />
-              <div className="space-y-1.5 flex-1">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-3 w-20" />
-              </div>
+          <div key={i} className="space-y-1.5">
+            <div className="px-1">
+              <Skeleton className="h-5 w-40 rounded-full" />
             </div>
-            <Skeleton className="h-12 w-full" />
+            <div className="p-4 border rounded-xl bg-card space-y-3 min-h-[168px]">
+              <div className="flex items-center gap-3">
+                <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                <div className="space-y-1.5 flex-1">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+              <Skeleton className="h-16 w-full" />
+            </div>
           </div>
         ))}
       </div>

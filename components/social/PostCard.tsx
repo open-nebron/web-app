@@ -30,6 +30,7 @@ import { RichText } from './rich-text';
 import { BlurhashImage } from './blurhash-image';
 import { FeedItemMenu } from '@/components/feed/feed-item-menu';
 import { ReasonLabel } from '@/components/feed/reason-label';
+import { dismissReasonLabel, isReasonLabelDismissed } from '@/lib/rec-ui-prefs';
 import type { AnalyticsSource, Post } from '@/lib/types';
 
 const Lightbox = dynamic(() => import('./Lightbox').then((m) => m.Lightbox), { ssr: false });
@@ -91,6 +92,10 @@ export const PostCard = React.memo(function PostCard({
   const [isBodyExpanded, setIsBodyExpanded] = useState(false);
   const [isBodyClamped, setIsBodyClamped] = useState(false);
   const [reasonDismissed, setReasonDismissed] = useState(false);
+
+  React.useEffect(() => {
+    setReasonDismissed(isReasonLabelDismissed(post.id));
+  }, [post.id]);
   const [hiddenByFeedback, setHiddenByFeedback] = useState(false);
   const bodyRef = React.useRef<HTMLParagraphElement | null>(null);
 
@@ -288,7 +293,12 @@ export const PostCard = React.memo(function PostCard({
             <ReasonLabel
               label={resolvedReasonLabel}
               dismissed={reasonDismissed}
-              onDismiss={() => setReasonDismissed(true)}
+              onDismiss={() => {
+                dismissReasonLabel(post.id);
+                setReasonDismissed(true);
+              }}
+              scoreBreakdown={post.scoreBreakdown}
+              showAdminBreakdown={Boolean(myProfile?.isAdmin)}
               testId={`post-rec-reason-${post.id}`}
             />
           </div>

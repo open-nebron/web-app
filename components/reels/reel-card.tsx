@@ -10,6 +10,8 @@ import { VerifiedBadge } from '@/components/social/verified-badge';
 import { UserPopover } from '@/components/users/user-popover';
 import { FeedItemMenu } from '@/components/feed/feed-item-menu';
 import { ReasonLabel } from '@/components/feed/reason-label';
+import { useProfile } from '@/hooks/use-profile';
+import { dismissReasonLabel, isReasonLabelDismissed } from '@/lib/rec-ui-prefs';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 import { VideoPlayer } from './video-player';
 import { ReelActions } from './reel-actions';
@@ -51,9 +53,14 @@ export const ReelCard = React.memo(function ReelCard({
   impressionSource = 'feed',
 }: ReelCardProps) {
   const shouldReduceMotion = useReducedMotion();
+  const { data: myProfile } = useProfile();
   const [commentsOpen, setCommentsOpen] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
   const [reasonDismissed, setReasonDismissed] = React.useState(false);
+
+  React.useEffect(() => {
+    setReasonDismissed(isReasonLabelDismissed(reel.id));
+  }, [reel.id]);
   const [hiddenByFeedback, setHiddenByFeedback] = React.useState(false);
   const [expandedCaption, setExpandedCaption] = React.useState(false);
   const [captionOverflow, setCaptionOverflow] = React.useState(false);
@@ -136,7 +143,12 @@ export const ReelCard = React.memo(function ReelCard({
             <ReasonLabel
               label={reel.reasonLabel}
               dismissed={reasonDismissed}
-              onDismiss={() => setReasonDismissed(true)}
+              onDismiss={() => {
+                dismissReasonLabel(reel.id);
+                setReasonDismissed(true);
+              }}
+              scoreBreakdown={reel.scoreBreakdown}
+              showAdminBreakdown={Boolean(myProfile?.isAdmin)}
               className="bg-black/55 text-white/90 backdrop-blur-sm"
               testId={`reel-rec-reason-${reel.id}`}
             />
