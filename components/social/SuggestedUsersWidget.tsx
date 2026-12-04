@@ -39,7 +39,7 @@ export function SuggestedUsersWidget() {
   return (
     <section
       aria-label="Suggested creators"
-      className="p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface-subtle)] space-y-3"
+      className="p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-3"
       data-testid="suggested-users-widget"
     >
       <div className="flex items-center justify-between">
@@ -48,9 +48,9 @@ export function SuggestedUsersWidget() {
         </h2>
         <Link
           href="/explore"
-          className="text-xs text-[color:var(--home-accent)] hover:underline font-medium"
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors font-medium"
         >
-          Explore
+          See all
         </Link>
       </div>
 
@@ -87,7 +87,7 @@ export function SuggestedUsersWidget() {
                     @{user.username}
                   </div>
                   {reasonLabel && (
-                    <div className="text-[11px] text-[color:var(--home-accent)] font-medium truncate">
+                    <div className="text-[11px] text-muted-foreground truncate">
                       {reasonLabel}
                     </div>
                   )}

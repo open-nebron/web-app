@@ -23,7 +23,7 @@ export function RichText({ text, stopPropagation = true }: RichTextProps) {
               key={`m-${idx}-${seg.username}`}
               href={`/${seg.username}`}
               onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
-              className="text-primary font-medium hover:underline"
+              className="text-foreground font-medium underline decoration-border hover:decoration-foreground transition-colors"
             >
               {seg.text}
             </Link>
@@ -35,7 +35,7 @@ export function RichText({ text, stopPropagation = true }: RichTextProps) {
               key={`h-${idx}-${seg.tag}`}
               href={`/hashtag/${encodeURIComponent(seg.tag)}`}
               onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
-              className="text-primary font-medium hover:underline"
+              className="text-foreground font-medium underline decoration-border hover:decoration-foreground transition-colors"
             >
               {seg.text}
             </Link>

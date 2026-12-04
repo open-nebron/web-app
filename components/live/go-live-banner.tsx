@@ -53,7 +53,7 @@ export function GoLiveBanner() {
     <section
       aria-label="Active live streams"
       data-testid="go-live-banner"
-      className="border-b border-[color:var(--home-hairline)] pb-4 space-y-2.5"
+      className="px-4 py-3 space-y-2.5"
     >
       {spotlightStreamId && spotlightUsername && (
         <Link

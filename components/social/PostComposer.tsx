@@ -242,7 +242,7 @@ export function PostComposer({
     }
   };
 
-  const dynamicRows = Math.min(12, Math.max(3, body.split('\n').length));
+  const dynamicRows = Math.min(12, Math.max(2, body.split('\n').length));
 
   const authorInitials = (profile?.name || profile?.username || 'U')
     .slice(0, 2)
@@ -370,7 +370,7 @@ export function PostComposer({
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-border/50">
+            <div className="flex items-center justify-between pt-1">
               <div className="flex items-center gap-2">
                 <input
                   ref={fileInputRef}

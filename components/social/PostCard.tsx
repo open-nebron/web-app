@@ -63,6 +63,7 @@ interface PostCardProps {
   impressionSource?: AnalyticsSource;
   showRecommendationReason?: boolean;
   isFocused?: boolean;
+  variant?: 'card' | 'timeline';
 }
 
 export const PostCard = React.memo(function PostCard({
@@ -73,6 +74,7 @@ export const PostCard = React.memo(function PostCard({
   impressionSource = 'feed',
   showRecommendationReason = true,
   isFocused = false,
+  variant = 'card',
 }: PostCardProps) {
   const router = useRouter();
   const { data: myProfile } = useProfile();
@@ -287,9 +289,23 @@ export const PostCard = React.memo(function PostCard({
 
   return (
     <>
-      <div className="space-y-1.5">
+      <article
+        ref={impressionRef}
+        data-post-id={post.id}
+        data-focused={isFocused ? 'true' : undefined}
+        onClick={handleCardClick}
+        className={cn(
+          'transition-colors duration-150',
+          variant === 'timeline'
+            ? 'px-4 py-3.5 bg-transparent hover:bg-[color:var(--home-surface-subtle)]/50'
+            : 'p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] hover:bg-[color:var(--home-surface-subtle)]/55',
+          !isEditing && 'cursor-pointer',
+          isFocused && 'ring-2 ring-inset ring-ring',
+          className
+        )}
+      >
         {showRecommendationReason && resolvedReasonLabel && !reasonDismissed && (
-          <div className="px-1">
+          <div className="mb-1.5 pl-[52px]">
             <ReasonLabel
               label={resolvedReasonLabel}
               dismissed={reasonDismissed}
@@ -303,18 +319,6 @@ export const PostCard = React.memo(function PostCard({
             />
           </div>
         )}
-        <article
-        ref={impressionRef}
-        data-post-id={post.id}
-        data-focused={isFocused ? 'true' : undefined}
-        onClick={handleCardClick}
-        className={cn(
-          'p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] transition-colors duration-150',
-          !isEditing && 'cursor-pointer hover:bg-[color:var(--home-surface-subtle)]/55',
-          isFocused && 'ring-2 ring-ring ring-offset-2',
-          className
-        )}
-      >
         <div className="flex gap-3">
           <Link
             href={`/${post.author.username}`}
@@ -644,8 +648,8 @@ export const PostCard = React.memo(function PostCard({
                   >
                     <Bookmark
                       className={cn(
-                        'w-4 h-4 transition-transform group-hover:scale-110',
-                        isSaved && 'fill-primary text-primary'
+                        'w-4 h-4 transition-colors',
+                        isSaved && 'fill-foreground text-foreground'
                       )}
                     />
                     <span className="sr-only">
@@ -661,7 +665,6 @@ export const PostCard = React.memo(function PostCard({
           </div>
         </div>
       </article>
-      </div>
 
       {/* Lightbox Modal (posts only) */}
       {!isReel && post.imageUrl && (

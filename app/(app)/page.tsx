@@ -411,8 +411,8 @@ export default function HomePage() {
       )}
 
       {/* Primary Two-Column Stream + Context Rail */}
-      <div className="max-w-[1060px] mx-auto px-3 sm:px-6 py-4 md:py-6 flex gap-10 items-start justify-center">
-        <div className="flex-1 min-w-0 max-w-[640px] space-y-5">
+      <div className="max-w-[1040px] mx-auto px-0 sm:px-6 flex gap-8 items-start justify-center">
+        <div className="flex-1 min-w-0 max-w-[640px] sm:border-x border-[color:var(--home-hairline)] min-h-[calc(100vh-120px)] divide-y divide-[color:var(--home-hairline)]">
           {/* Inline Stories & Live Pulse */}
           <StoryBar />
           <GoLiveBanner />
@@ -420,28 +420,33 @@ export default function HomePage() {
           {/* Flush Integrated Composer */}
           <PostComposer
             placeholder="Share a thought, link, or update..."
-            className="rounded-none border-0 border-b border-[color:var(--home-hairline)] bg-transparent px-1 pb-5 pt-1 shadow-none"
+            className="rounded-none border-0 bg-transparent px-4 py-3 shadow-none"
             onSuccess={() => {
               recommended.refetch();
               chronological.refetch();
             }}
           />
 
-          {/* Single contextual onboarding prompt (never stacked) */}
+          {/* Single subtle contextual notice (monochrome hairline bar, never stacked) */}
           {showFindFriendsBanner && (
             <div
               data-testid="find-friends-onboarding-banner"
-              className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--home-accent)]/25 bg-[color:var(--home-accent-soft)] px-4 py-3 text-sm"
+              className="flex items-center justify-between gap-3 bg-[color:var(--home-surface-subtle)]/50 px-4 py-2.5 text-xs"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <UserPlus className="w-4 h-4 text-[color:var(--home-accent)] shrink-0" />
-                <p className="text-foreground">
-                  Find friends quickly by importing a CSV contact list.
+              <div className="flex items-center gap-2 min-w-0">
+                <UserPlus className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                <p className="text-muted-foreground truncate">
+                  Import a CSV contact list to find people you know.
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Link href="/find-friends">
-                  <Button type="button" size="sm" variant="default" className="h-7 text-xs">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2.5 text-xs rounded-full border-[color:var(--home-hairline)]"
+                  >
                     Find friends
                   </Button>
                 </Link>
@@ -449,7 +454,7 @@ export default function HomePage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7"
+                  className="h-6 w-6 text-muted-foreground hover:text-foreground"
                   onClick={dismissFindFriendsBanner}
                   aria-label="Dismiss find friends banner"
                 >
@@ -461,20 +466,20 @@ export default function HomePage() {
 
           {showColdStartBanner && (
             <div
-              className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--home-accent)]/25 bg-[color:var(--home-accent-soft)] px-4 py-3 text-sm"
+              className="flex items-center justify-between gap-3 bg-[color:var(--home-surface-subtle)]/50 px-4 py-2.5 text-xs"
               data-testid="cold-start-banner"
             >
-              <div className="flex items-center gap-2.5 text-foreground">
-                <Compass className="w-4 h-4 text-[color:var(--home-accent)] shrink-0" />
-                <p>
-                  Showing popular posts right now — interact with posts you like to tune your feed.
+              <div className="flex items-center gap-2 text-muted-foreground min-w-0">
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <p className="truncate">
+                  Popular posts right now — interact with posts you like to tune your feed.
                 </p>
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 shrink-0"
+                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
                 onClick={dismissColdStartBanner}
                 aria-label="Dismiss banner"
               >
@@ -485,27 +490,22 @@ export default function HomePage() {
 
           {/* Main Feed Content */}
           {isFeedLoading ? (
-            <div className="space-y-4">
+            <div className="divide-y divide-[color:var(--home-hairline)]">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="space-y-1.5">
-                  <div className="px-1">
-                    <Skeleton className={cn('h-5 w-40 rounded-full', STAGGER_DELAY_CLASSES[i])} />
-                  </div>
-                  <div className="p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-3 min-h-[168px]">
-                    <div className="flex items-center gap-3">
-                      <Skeleton className={cn('w-10 h-10 rounded-full shrink-0', STAGGER_DELAY_CLASSES[i])} />
-                      <div className="space-y-1.5 flex-1">
-                        <Skeleton className={cn('h-4 w-32', STAGGER_DELAY_CLASSES[i])} />
-                        <Skeleton className={cn('h-3 w-20', STAGGER_DELAY_CLASSES[i])} />
-                      </div>
+                <div key={i} className="p-4 space-y-3 min-h-[144px]">
+                  <div className="flex items-center gap-3">
+                    <Skeleton className={cn('w-10 h-10 rounded-full shrink-0', STAGGER_DELAY_CLASSES[i])} />
+                    <div className="space-y-1.5 flex-1">
+                      <Skeleton className={cn('h-4 w-32', STAGGER_DELAY_CLASSES[i])} />
+                      <Skeleton className={cn('h-3 w-20', STAGGER_DELAY_CLASSES[i])} />
                     </div>
-                    <Skeleton className={cn('h-16 w-full', STAGGER_DELAY_CLASSES[i])} />
                   </div>
+                  <Skeleton className={cn('h-12 w-full', STAGGER_DELAY_CLASSES[i])} />
                 </div>
               ))}
             </div>
           ) : isFeedError && posts.length === 0 ? (
-            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-3 my-2">
+            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center space-y-3">
               <MessageSquareOff className="w-10 h-10 text-muted-foreground" />
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-semibold text-foreground">
@@ -528,11 +528,12 @@ export default function HomePage() {
               fetchNextPage={fetchNextPage}
               focusedIndex={focusedPostIndex}
               impressionSource={isForYou ? 'recommendations' : 'feed'}
+              variant="timeline"
             />
           ) : isFollowingZero || isForYou ? (
-            <section className="border border-dashed border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] p-6 space-y-5">
+            <section className="p-6 space-y-5">
               <div className="text-center space-y-1.5">
-                <Users className="w-8 h-8 text-[color:var(--home-accent)] mx-auto" />
+                <Users className="w-8 h-8 text-muted-foreground mx-auto" />
                 <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">
                   Follow creators to shape your timeline
                 </h2>
@@ -592,7 +593,7 @@ export default function HomePage() {
                               {user.followerCount === 1 ? 'follower' : 'followers'}
                             </p>
                             {reasonLabel && (
-                              <p className="text-[11px] text-[color:var(--home-accent)] font-medium truncate">
+                              <p className="text-[11px] text-muted-foreground truncate">
                                 {reasonLabel}
                               </p>
                             )}
@@ -616,7 +617,7 @@ export default function HomePage() {
               )}
             </section>
           ) : (
-            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-2 my-2">
+            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center space-y-2">
               <MessageSquareOff className="w-10 h-10 text-muted-foreground mb-1" />
               <h2 className="font-display text-lg font-semibold text-foreground">
                 Quiet timeline for now
@@ -629,7 +630,7 @@ export default function HomePage() {
         </div>
 
         {/* Sticky Context Rail (Desktop) */}
-        <aside className="hidden lg:flex flex-col w-[300px] shrink-0 sticky top-32 gap-5">
+        <aside className="hidden lg:flex flex-col w-[300px] shrink-0 sticky top-28 py-4 gap-5">
           <SuggestedUsersWidget />
 
           <div className="border-t border-[color:var(--home-hairline)] pt-3.5 px-1 space-y-2">

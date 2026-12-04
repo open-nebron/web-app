@@ -118,7 +118,7 @@ export function FollowButton({
         onMouseLeave={() => setIsHovered(false)}
         onClick={handleClick}
         className={cn(
-          'transition-all duration-150 min-w-[100px]',
+          'transition-colors duration-150 min-w-[100px] rounded-full',
           isHovered
             ? 'border-destructive text-destructive-foreground hover:bg-destructive'
             : 'border-border text-foreground hover:bg-muted',
@@ -132,7 +132,7 @@ export function FollowButton({
           </>
         ) : (
           <>
-            <UserCheck className="w-4 h-4 mr-1.5 text-primary" />
+            <UserCheck className="w-4 h-4 mr-1.5 text-foreground" />
             Following
           </>
         )}
@@ -146,9 +146,9 @@ export function FollowButton({
       size={size}
       disabled={isLoading}
       onClick={handleClick}
-      className={cn('min-w-[90px]', className)}
+      className={cn('min-w-[84px] rounded-full', className)}
     >
-      <UserPlus className="w-4 h-4 mr-1.5" />
+      <UserPlus className="w-3.5 h-3.5 mr-1.5" />
       Follow
     </Button>
   );

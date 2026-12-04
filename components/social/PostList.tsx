@@ -18,6 +18,7 @@ interface PostListProps {
   emptyDescription?: string;
   impressionSource?: AnalyticsSource;
   focusedIndex?: number;
+  variant?: 'card' | 'timeline';
   className?: string;
 }
 
@@ -32,6 +33,7 @@ export function PostList({
   emptyDescription = 'Posts will appear here once published.',
   impressionSource = 'feed',
   focusedIndex = -1,
+  variant = 'card',
   className,
 }: PostListProps) {
   const sentinelRef = React.useRef<HTMLDivElement | null>(null);
@@ -91,13 +93,20 @@ export function PostList({
 
   return (
     <div className={className}>
-      <div className="space-y-4">
+      <div
+        className={
+          variant === 'timeline'
+            ? 'divide-y divide-[color:var(--home-hairline)]'
+            : 'space-y-4'
+        }
+      >
         {posts.map((post, idx) => (
           <PostCard
             key={post.id}
             post={post}
             impressionSource={impressionSource}
             isFocused={focusedIndex === idx}
+            variant={variant}
           />
         ))}
       </div>

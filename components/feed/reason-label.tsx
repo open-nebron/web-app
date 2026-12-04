@@ -38,13 +38,13 @@ export function ReasonLabel({
   const pill = (
     <div
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border border-[color:var(--home-hairline)] bg-[color:var(--home-surface-subtle)] text-muted-foreground px-2.5 py-0.5 text-xs font-medium max-w-full',
+        'inline-flex items-center gap-1.5 text-xs text-muted-foreground max-w-full',
         breakdownEntries && 'cursor-help',
         className
       )}
       data-testid={testId ?? 'feed-reason-label'}
     >
-      <Compass className="w-3 h-3 shrink-0 opacity-75" />
+      <Compass className="w-3 h-3 shrink-0 opacity-70" />
       <span className="truncate">{label}</span>
       {onDismiss && (
         <button
@@ -55,7 +55,7 @@ export function ReasonLabel({
           }}
           aria-label="Dismiss recommendation reason"
           data-testid="dismiss-reason-label"
-          className="ml-0.5 rounded-full p-0.5 hover:bg-muted-foreground/20 text-muted-foreground/80 hover:text-foreground transition-colors"
+          className="ml-0.5 rounded-full p-0.5 hover:bg-muted text-muted-foreground/70 hover:text-foreground transition-colors"
         >
           <X className="w-2.5 h-2.5" />
         </button>

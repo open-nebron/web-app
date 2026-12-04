@@ -1,26 +1,21 @@
 # Design System — Nebron Web
 
 ## Overview
-Editorial precision interface for Nebron's social reading stream (`/` Home) and connected real-time views across both light and dark modes. Neutral surfaces are tinted slightly cool (`250–260` hue) to eliminate sterile pure white/black planes, while reserving color strictly for interactive state and live broadcasts.
+Achromatic black, charcoal graphite, and neutral gray interface built around high contrast, quiet chrome, and zero decorative color or AI-template clutter across light and dark modes.
 
-## Color Tokens (OKLCH + Semantic Variables)
+## Color Tokens (Achromatic Monochrome)
 Defined in `app/globals.css`:
-- **Light Surfaces**: `--home-canvas: oklch(0.985 0.005 255)`, `--home-surface: oklch(0.995 0.003 255)`, `--home-surface-subtle: oklch(0.958 0.008 255)`, `--home-hairline: oklch(0.892 0.012 255)`
-- **Dark Surfaces**: `--home-canvas: oklch(0.155 0.014 260)`, `--home-surface: oklch(0.185 0.016 260)`, `--home-surface-subtle: oklch(0.215 0.016 260)`, `--home-hairline: oklch(0.29 0.018 260)`
-- **Interactive Accent**: `--home-accent` (`oklch(0.51 0.18 258)` light / `oklch(0.71 0.16 255)` dark) for active feed tab rule, onboarding links, recommendation attributions, and focus highlights
-- **Live Indicator**: `--home-live` (`oklch(0.57 0.22 25)` light / `oklch(0.66 0.21 25)` dark) reserved exclusively for active live streams
-- Existing Tailwind/Recharts HSL tokens (`--background`, `--foreground`, `--border`, `--primary`, etc.) remain synchronized for cross-route chart and shadcn/ui compatibility.
+- **Dark Theme**: Pure matte obsidian (`#0a0a0a` / `oklch(0.105 0 0)`), raised graphite surfaces (`#121212` / `oklch(0.135 0 0)`), subtle `0 0% 14%` hairlines, muted gray secondary copy (`#949494`), and high-contrast `#ededed` primary ink/actions.
+- **Light Theme**: Crisp neutral paper (`#fafafa` / `oklch(0.985 0 0)`), `#ffffff` raised surfaces, `#e3e3e3` hairlines, and `#171717` primary ink/actions.
+- **Zero blue/purple theme tint**: All surfaces, borders, tabs, mentions, hashtags, and primary buttons remain strictly neutral monochrome (`0` chroma). Only true semantic indicators carry hue (`--home-live` red for active streams, green dot for connected socket, rose heart when liked).
 
 ## Typography
 Configured in `app/layout.tsx`:
-- **Display & UI Headings**: `Plus Jakarta Sans` (`--font-display`, weights `500`, `600`, `700`) via `.font-display`
-- **Reading Body**: `Inter` (`--font-sans`) at `16px` base with `tabular-nums` for post counts, viewer counts, and timestamps
+- **Headings & UI**: `Plus Jakarta Sans` (`--font-display`, weights `500`, `600`, `700`) via `.font-display`
+- **Reading Body**: `Inter` (`--font-sans`) with `tabular-nums` for post counts, viewer counts, and timestamps
 
 ## Layout & Rhythm
 - **Home (`/`)**:
-  - Sticky `AppHeader` followed by a hairline-delimited sticky editorial tab bar (`For you`, `Following`, `Following tags`) with a `2px` underline active rule.
-  - Primary two-column container (`max-w-[1060px]`): a `640px` reading column (cardless `StoryBar` pulse strip, cardless `GoLiveBanner` horizontal strip, flush integrated `PostComposer`, single-slot contextual onboarding notice, `PostList`) paired with a sticky `300px` right rail (`SuggestedUsersWidget` + keyboard shortcut `<kbd>` reference).
-
-## Browser Surfaces & Accessibility
-- Styled `::selection`, `caret-color`, hairline `scrollbar-color`, `scrollbar-gutter: stable`, and `text-underline-offset: 3px` in `app/globals.css`.
-- Visible `:focus-visible` outlines, full `role="tablist"` / `role="tab"` semantics, and preserved keyboard shortcuts (`j`, `k`, `l`, `c`, `s`, `Esc`).
+  - Sticky `AppHeader` followed by a hairline-delimited sticky feed tab bar (`For you`, `Following`, `Following tags`) with a crisp `2px` monochrome active underline.
+  - Unified center timeline (`max-w-[640px]`, hairline-framed `border-x` with `divide-y` across compact `StoryBar`, flush `PostComposer`, inline recommendation reason caption, and hairline-separated `PostCard` stream — zero stacked nested boxes).
+  - Sticky `300px` right rail on desktop hosting `Suggested creators` and compact `<kbd>` keyboard shortcuts.
