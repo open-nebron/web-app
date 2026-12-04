@@ -1,5 +1,6 @@
 import { useAuthStore } from './auth-store';
 import { resetUser } from './analytics';
+import { normalizeMediaUrlsDeep } from './utils';
 import type {
   AuthUser,
   CheckUsernameResponse,
@@ -336,7 +337,8 @@ export async function apiFetch<T = unknown>(
   if (response.status === 204) {
     return null as T;
   }
-  return (await response.json()) as T;
+  const json = (await response.json()) as T;
+  return typeof window !== 'undefined' ? normalizeMediaUrlsDeep(json) : json;
 }
 
 function extractFilenameFromHeader(disposition: string | null): string | null {

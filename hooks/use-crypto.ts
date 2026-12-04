@@ -59,6 +59,17 @@ export const useCryptoStore = create<CryptoStoreState>((set) => ({
 let activeInitPromise: Promise<void> | null = null;
 let initializedForUserId: string | null = null;
 
+/**
+ * Awaits any in-flight crypto identity bootstrap and returns whether the worker
+ * is ready for RPC operations (preventing "Crypto identity is not initialized" races).
+ */
+export async function waitForCryptoReady(): Promise<boolean> {
+  if (activeInitPromise) {
+    await activeInitPromise.catch(() => undefined);
+  }
+  return useCryptoStore.getState().status === 'ready';
+}
+
 async function bootstrapE2EForUser(
   userId: string,
   client: CryptoRpcClient
@@ -172,15 +183,20 @@ export function useCrypto() {
     if (!unsubRef.current) {
       unsubRef.current = client.onEvent((evt) => {
         if (evt.event === 'rotation_needed') {
-          void client.rotateSignedPreKey().then((res) => {
-            if (res.rotated && res.publishPayload) {
-              return keysApi.publishKeys(res.publishPayload).then(() => {
-                useCryptoStore
-                  .getState()
-                  .setState({ signedPreKeyCreatedAt: Date.now() });
+          void waitForCryptoReady()
+            .then((ready) => {
+              if (!ready) return;
+              return client.rotateSignedPreKey().then((res) => {
+                if (res.rotated && res.publishPayload) {
+                  return keysApi.publishKeys(res.publishPayload).then(() => {
+                    useCryptoStore
+                      .getState()
+                      .setState({ signedPreKeyCreatedAt: Date.now() });
+                  });
+                }
               });
-            }
-          });
+            })
+            .catch(() => undefined);
         }
       });
     }

@@ -6,7 +6,7 @@ import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import type { ChatMessage, Conversation, WSMessageNewPayload, WSMessageReadPayload } from '@/lib/chat-types';
 import { useWsEvent, useWsClient } from '@/hooks/use-ws';
 import { useAuthStore } from '@/lib/auth-store';
-import { useCrypto } from '@/hooks/use-crypto';
+import { useCrypto, waitForCryptoReady } from '@/hooks/use-crypto';
 import {
   cacheSentEncryptedMessage,
   decryptDmMessages,
@@ -39,23 +39,28 @@ export function useMessages(
     async (msgs: ChatMessage[]): Promise<ChatMessage[]> => {
       if (!msgs.some((m) => m.encrypted)) {
         if (cryptoClient) {
-          for (const m of msgs) {
-            if (!m.deleted && m.body) {
-              void cryptoClient
-                .storeLocalMessage({
-                  id: m.id,
-                  conversationId: m.conversationId,
-                  senderId: m.senderId,
-                  body: m.body,
-                  sentAt: m.createdAt,
-                  encrypted: false,
-                })
-                .catch(() => undefined);
+          const ready = await waitForCryptoReady();
+          if (ready) {
+            for (const m of msgs) {
+              if (!m.deleted && m.body) {
+                void cryptoClient
+                  .storeLocalMessage({
+                    id: m.id,
+                    conversationId: m.conversationId,
+                    senderId: m.senderId,
+                    body: m.body,
+                    sentAt: m.createdAt,
+                    encrypted: false,
+                  })
+                  .catch(() => undefined);
+              }
             }
           }
         }
         return msgs;
       }
+      const cryptoReady = cryptoClient ? await waitForCryptoReady() : false;
+      const activeClient = cryptoReady ? cryptoClient : null;
       const groupMsgs = msgs.filter(
         (m) => m.encrypted && m.envelope?.type === 'sender_key'
       );
@@ -65,7 +70,7 @@ export function useMessages(
       const [decGroup, decDm] = await Promise.all([
         groupMsgs.length > 0
           ? decryptGroupChatMessages({
-              client: cryptoClient,
+              client: activeClient,
               chatApi,
               currentUserId,
               conversationId,
@@ -74,7 +79,7 @@ export function useMessages(
           : Promise.resolve([]),
         dmMsgs.length > 0
           ? decryptDmMessages({
-              client: cryptoClient,
+              client: activeClient,
               currentUserId,
               currentDeviceId: deviceId,
               messages: dmMsgs,
@@ -204,9 +209,17 @@ export function useMessages(
     };
 
     if (incoming.encrypted && incoming.senderId !== currentUserId) {
-      void decryptBatch([incoming]).then((res) => {
-        upsertIncomingMessage(res[0] || incoming);
-      });
+      void decryptBatch([incoming])
+        .then((res) => {
+          upsertIncomingMessage(res[0] || incoming);
+        })
+        .catch(() => {
+          upsertIncomingMessage({
+            ...incoming,
+            body: '[Unable to decrypt encrypted message]',
+            decryptionError: true,
+          });
+        });
     } else if (incoming.encrypted && incoming.senderId === currentUserId) {
       // Cache optimistic plaintext if matched, or decrypt multi-device self-copy
       const existingData = queryClient.getQueryData<any>(queryKey);
@@ -215,30 +228,42 @@ export function useMessages(
         (m) => m.id === incoming.id || (m.clientId && m.clientId === incoming.clientId)
       );
       if (existingMatch?.body && cryptoClient) {
-        void cacheSentEncryptedMessage({
-          client: cryptoClient,
-          messageId: incoming.id,
-          conversationId,
-          senderId: incoming.senderId,
-          plaintext: existingMatch.body,
-          sentAt: incoming.createdAt,
-        });
+        void waitForCryptoReady()
+          .then((ready) => {
+            if (!ready) return;
+            return cacheSentEncryptedMessage({
+              client: cryptoClient,
+              messageId: incoming.id,
+              conversationId,
+              senderId: incoming.senderId,
+              plaintext: existingMatch.body,
+              sentAt: incoming.createdAt,
+            });
+          })
+          .catch(() => undefined);
         upsertIncomingMessage(incoming);
       } else {
-        void decryptBatch([incoming]).then((res) => {
-          upsertIncomingMessage(res[0] || incoming);
-        });
+        void decryptBatch([incoming])
+          .then((res) => {
+            upsertIncomingMessage(res[0] || incoming);
+          })
+          .catch(() => {
+            upsertIncomingMessage(incoming);
+          });
       }
     } else {
       if (cryptoClient && !incoming.deleted && incoming.body) {
-        void cryptoClient
-          .storeLocalMessage({
-            id: incoming.id,
-            conversationId,
-            senderId: incoming.senderId,
-            body: incoming.body,
-            sentAt: incoming.createdAt,
-            encrypted: false,
+        void waitForCryptoReady()
+          .then((ready) => {
+            if (!ready) return;
+            return cryptoClient.storeLocalMessage({
+              id: incoming.id,
+              conversationId,
+              senderId: incoming.senderId,
+              body: incoming.body,
+              sentAt: incoming.createdAt,
+              encrypted: false,
+            });
           })
           .catch(() => undefined);
       }
@@ -286,11 +311,16 @@ export function useMessages(
     ) {
       return;
     }
-    void processLiveSenderKeyDistribution({
-      client: cryptoClient,
-      item: payload,
-      currentUserId,
-    }).catch(() => undefined);
+    void waitForCryptoReady()
+      .then((ready) => {
+        if (!ready) return;
+        return processLiveSenderKeyDistribution({
+          client: cryptoClient,
+          item: payload,
+          currentUserId,
+        });
+      })
+      .catch(() => undefined);
   });
 
   // Establish Signal sessions for newly linked peer/own devices and prune removed devices
@@ -298,12 +328,17 @@ export function useMessages(
     'device_added',
     (payload: { userId?: string; deviceId?: string }) => {
       if (!payload?.userId || !cryptoClient) return;
-      void handleDeviceAddedEvent({
-        client: cryptoClient,
-        keysApi,
-        userId: payload.userId,
-        ownDeviceId: deviceId,
-      }).catch(() => undefined);
+      void waitForCryptoReady()
+        .then((ready) => {
+          if (!ready) return;
+          return handleDeviceAddedEvent({
+            client: cryptoClient,
+            keysApi,
+            userId: payload.userId!,
+            ownDeviceId: deviceId,
+          });
+        })
+        .catch(() => undefined);
     }
   );
 

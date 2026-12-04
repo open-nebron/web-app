@@ -33,12 +33,12 @@ export function useSendMessage(
   const queryClient = useQueryClient();
   const { sendMessage: wsSendMessage, status: wsStatus } = useWsClient();
   const user = useAuthStore((s) => s.user);
-  const { client: cryptoClient, deviceId } = useCrypto();
+  const { client: cryptoClient, deviceId, status: cryptoStatus } = useCrypto();
   const onSlowMode = options?.onSlowMode;
   const isFlushingRef = useRef(false);
 
   const runFlushOutbox = useCallback(async () => {
-    if (!cryptoClient || !user || isFlushingRef.current) return;
+    if (!cryptoClient || cryptoStatus !== 'ready' || !user || isFlushingRef.current) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     isFlushingRef.current = true;
     try {
@@ -96,10 +96,12 @@ export function useSendMessage(
           return confirmed;
         },
       });
+    } catch {
+      // Crypto identity may still be finishing init; retries on next reconnect/online event
     } finally {
       isFlushingRef.current = false;
     }
-  }, [cryptoClient, user, deviceId, conversationId, wsStatus, wsSendMessage, queryClient]);
+  }, [cryptoClient, cryptoStatus, user, deviceId, conversationId, wsStatus, wsSendMessage, queryClient]);
 
   useEffect(() => {
     if (wsStatus === 'connected') {

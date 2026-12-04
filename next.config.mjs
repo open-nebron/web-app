@@ -39,6 +39,7 @@ const nextConfig = {
       { source: '/api/voice/:path*', destination: 'http://localhost:4004/:path*' },
       { source: '/api/spaces/:path*', destination: 'http://localhost:4005/:path*' },
       { source: '/api/recommendation/:path*', destination: 'http://localhost:4006/:path*' },
+      { source: '/nebron-media/:path*', destination: 'http://127.0.0.1:9000/nebron-media/:path*' },
     ];
   },
 };
