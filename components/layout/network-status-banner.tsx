@@ -8,6 +8,16 @@ import { toast } from '@/components/ui/use-toast';
  * Displays connection status banners ("You're offline", "Reconnecting...") and
  * surfaces live HTTP 429 rate-limit retry countdown notifications.
  */
+function formatCountdown(secs: number): string {
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const remSecs = secs % 60;
+  if (mins < 60) return remSecs > 0 ? `${mins}m ${remSecs}s` : `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+}
+
 export function NetworkStatusBanner() {
   const [status, setStatus] = React.useState<'online' | 'offline' | 'reconnecting'>('online');
   const [rateLimitSecs, setRateLimitSecs] = React.useState<number | null>(null);
@@ -40,7 +50,7 @@ export function NetworkStatusBanner() {
       toast({
         variant: 'destructive',
         title: 'Too many requests',
-        description: `Please wait ${secs}s before trying again.`,
+        description: detail?.message || `Please wait ${formatCountdown(secs)} before trying again.`,
       });
     };
 
@@ -90,7 +100,7 @@ export function NetworkStatusBanner() {
       )}
       {status === 'online' && rateLimitSecs !== null && (
         <div className="bg-amber-500/95 text-amber-950 px-4 py-1.5 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 shadow-sm">
-          <span>Rate limit reached. Try again in {rateLimitSecs}s.</span>
+          <span>Rate limit reached. Try again in {formatCountdown(rateLimitSecs)}.</span>
         </div>
       )}
     </div>
