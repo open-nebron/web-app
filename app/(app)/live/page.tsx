@@ -51,9 +51,21 @@ export default function LiveDirectoryPage() {
     refetchInterval: 15_000,
   });
 
+  const { data: myStreams = [], refetch: refetchMyStreams } = useQuery({
+    queryKey: ['live-streams', 'mine', currentUserId],
+    queryFn: () => liveApi.listUserStreams(currentUserId!, 5),
+    enabled: Boolean(currentUserId),
+    refetchInterval: 15_000,
+  });
+
   const myLiveStream = useMemo(
-    () => (currentUserId ? streams.find((s) => s.hostId === currentUserId && s.status === 'live') ?? null : null),
-    [streams, currentUserId]
+    () =>
+      (currentUserId
+        ? streams.find((s) => s.hostId === currentUserId && s.status === 'live') ??
+          myStreams.find((s) => s.status === 'live' || s.status === 'scheduled') ??
+          null
+        : null),
+    [streams, myStreams, currentUserId]
   );
 
   const handleEndMyLive = async () => {
@@ -64,7 +76,7 @@ export default function LiveDirectoryPage() {
       setEndConfirmOpen(false);
       useLiveStore.getState().onLiveEnded(myLiveStream.id);
       await queryClient.invalidateQueries({ queryKey: ['live-streams'] });
-      await refetch();
+      await Promise.all([refetch(), refetchMyStreams()]);
       toast({ title: 'Stream ended', description: 'Your live broadcast has been stopped.' });
     } catch (err) {
       toast({
@@ -151,7 +163,9 @@ export default function LiveDirectoryPage() {
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400 flex items-center gap-1.5">
                 <Radio className="w-3.5 h-3.5 animate-pulse" />
-                You are currently live
+                {myLiveStream.status === 'scheduled'
+                  ? 'You have a pending scheduled stream'
+                  : 'You are currently live'}
               </p>
               <p className="text-sm font-semibold truncate">
                 {myLiveStream.title} · {myLiveStream.viewerCount.toLocaleString()} watching

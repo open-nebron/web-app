@@ -181,7 +181,7 @@ export default function GoLiveCreatePage() {
       .listUserStreams(userId, 5)
       .then((list) => {
         if (!active) return;
-        const ongoing = list.find((s) => s.status === 'live');
+        const ongoing = list.find((s) => s.status === 'live' || s.status === 'scheduled');
         if (!ongoing) return;
         setTitle(ongoing.title);
         setCategory(ongoing.category);
