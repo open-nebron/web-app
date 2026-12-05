@@ -16,6 +16,6 @@ Configured in `app/layout.tsx`:
 
 ## Layout & Rhythm
 - **Home (`/`)**:
-  - Single sticky `AppHeader` (`64px` desktop) combining `Home`, live connection status, feed tabs (`For you`, `Following`, `Following tags`) with a crisp `2px` monochrome active underline, and refresh/avatar actions.
+  - Compact `44px` sticky feed strip (`For you`, `Following`, `Following tags`, and refresh button) aligned with the main container, replacing the redundant `AppHeader` bar on Home.
   - Centered content shell (`max-w-5xl` container with `max-w-2xl` primary feed column) containing full `64px` `StoryBar`, `GoLiveBanner` (with `View all` and per-stream `Watch` controls), `find-friends-onboarding-banner`, bordered `PostComposer`, `cold-start-banner`, and bordered `PostCard` stream using `--home-surface` and `--home-hairline`.
   - Sticky `320px` (`w-80`) right rail on desktop hosting `Suggested for you` (`SuggestedUsersWidget`) and `<kbd>` keyboard shortcuts.

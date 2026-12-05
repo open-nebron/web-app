@@ -10,7 +10,6 @@ import {
 } from '@/hooks/use-recommendations';
 import { useProfile } from '@/hooks/use-profile';
 import { useWsEvent } from '@/hooks/use-ws';
-import { AppHeader } from '@/components/layout/app-header';
 import { PostComposer } from '@/components/social/PostComposer';
 import { PostList } from '@/components/social/PostList';
 import { StoryBar } from '@/components/stories/story-bar';
@@ -302,13 +301,13 @@ export default function HomePage() {
         setPullPx(0);
       }}
     >
-      <AppHeader
-        title="Home"
-        center={
+      {/* Compact Sticky Feed Navigation Strip */}
+      <header className="sticky top-14 md:top-0 z-sticky border-b border-[color:var(--home-hairline)] bg-[color:var(--home-canvas)]/92 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-4 md:px-6 h-11 flex items-center justify-between gap-4">
           <div
             role="tablist"
             aria-label="Feed views"
-            className="flex items-center gap-5 md:gap-6 h-full overflow-x-auto no-scrollbar"
+            className="flex items-center gap-6 h-full overflow-x-auto no-scrollbar"
           >
             {FEED_TABS.map((tab) => {
               const selected = feedMode === tab.value;
@@ -322,7 +321,7 @@ export default function HomePage() {
                   data-testid={tab.testId}
                   onClick={() => handleTabChange(tab.value)}
                   className={cn(
-                    'relative h-full py-2.5 md:py-0 flex items-center text-sm font-display whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-sm',
+                    'relative h-full flex items-center text-sm font-display whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-sm',
                     selected
                       ? 'font-semibold text-foreground'
                       : 'font-medium text-muted-foreground hover:text-foreground'
@@ -339,20 +338,18 @@ export default function HomePage() {
               );
             })}
           </div>
-        }
-        actions={
           <Button
             type="button"
             variant="ghost"
             size="icon"
             onClick={() => void handleManualRefresh()}
             aria-label="Refresh feed"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="h-8 w-8 text-muted-foreground hover:text-foreground shrink-0"
           >
             <RefreshCw className={cn('w-4 h-4', isRefreshingPull && 'animate-spin text-[color:var(--home-accent)]')} />
           </Button>
-        }
-      />
+        </div>
+      </header>
 
       {/* Mobile pull-to-refresh indicator & new posts floating pill */}
       {(pullPx > 12 || isRefreshingPull) && (
@@ -391,7 +388,7 @@ export default function HomePage() {
       )}
 
       {newPostCount > 0 && (
-        <div className="sticky top-24 md:top-20 z-sticky flex justify-center pt-2 pointer-events-none">
+        <div className="sticky top-28 md:top-14 z-sticky flex justify-center pt-2 pointer-events-none">
           <button
             type="button"
             onClick={() => void handleManualRefresh()}
@@ -623,7 +620,7 @@ export default function HomePage() {
         </div>
 
         {/* Right rail on desktop (hidden on mobile) */}
-        <aside className="hidden lg:flex flex-col w-80 shrink-0 sticky top-20 gap-5">
+        <aside className="hidden lg:flex flex-col w-80 shrink-0 sticky top-16 gap-5">
           <SuggestedUsersWidget />
 
           <div className="border-t border-[color:var(--home-hairline)] pt-3.5 px-1 space-y-2">
