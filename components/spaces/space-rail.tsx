@@ -20,11 +20,13 @@ import {
   horizontalListSortingStrategy,
   sortableKeyboardCoordinates,
   useSortable,
+  verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   ChevronLeft,
   ChevronRight,
+  GripHorizontal,
   GripVertical,
   Home,
   Layers,
@@ -41,7 +43,13 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useMySpaces } from '@/hooks/useSpaces';
 import { useConversations } from '@/hooks/use-conversations';
-import { useSpacesStore } from '@/lib/spaces-store';
+import {
+  DOCK_ALIGN_STORAGE_KEY,
+  DOCK_EDGE_STORAGE_KEY,
+  useSpacesStore,
+  type DockAlign,
+  type DockEdge,
+} from '@/lib/spaces-store';
 import type { Space } from '@/lib/spaces-api';
 import { SpaceIcon } from './space-icon';
 import { CreateSpaceDialog } from './create-space-dialog';
@@ -50,16 +58,28 @@ import { cn, normalizeStorageUrl } from '@/lib/utils';
 const MAX_DOCK_SPACES = 12;
 const PRIMARY_ORDER_STORAGE_KEY = 'nebron:dock_primary_order';
 const SPACE_ORDER_STORAGE_KEY = 'nebron:dock_space_order';
-const DOCK_ALIGN_STORAGE_KEY = 'nebron:dock_align';
 
 type PrimaryItemId = 'home' | 'chat' | 'spaces';
-type DockAlign = 'start' | 'center' | 'end';
 
 const DEFAULT_PRIMARY_ORDER: PrimaryItemId[] = ['home', 'chat', 'spaces'];
 
+const OPPOSITE_SIDE: Record<DockEdge, 'top' | 'bottom' | 'left' | 'right'> = {
+  bottom: 'top',
+  top: 'bottom',
+  left: 'right',
+  right: 'left',
+};
+
+const EDGE_LABELS: Record<DockEdge, string> = {
+  left: 'Left sidebar',
+  right: 'Right sidebar',
+  top: 'Top bar',
+  bottom: 'Bottom dock',
+};
+
 interface SpaceRailProps {
   activeSpaceId?: string;
-  orientation?: 'dock' | 'vertical';
+  forceVertical?: boolean;
   sidebarInsetClass?: string;
 }
 
@@ -134,7 +154,6 @@ function partitionDockSpaces(
     return { dockSpaces: orderedSpaces, overflowSpaces: [] };
   }
 
-  // Respect user's manual dock order when customized, keeping the active space visible.
   if (hasCustomOrder) {
     const baseDock = orderedSpaces.slice(0, MAX_DOCK_SPACES);
     if (activeSpaceId && !baseDock.some((s) => s.id === activeSpaceId)) {
@@ -177,14 +196,44 @@ function partitionDockSpaces(
   };
 }
 
+function detectSnapTarget(
+  clientX: number,
+  clientY: number,
+  vw: number,
+  vh: number,
+  sidebarInsetPx: number
+): { edge: DockEdge; align: DockAlign } {
+  const edgeThresholdX = Math.min(140, vw * 0.14);
+  const topThresholdY = vh * 0.28;
+
+  if (clientX <= edgeThresholdX) {
+    return { edge: 'left', align: 'center' };
+  }
+  if (clientX >= vw - edgeThresholdX) {
+    return { edge: 'right', align: 'center' };
+  }
+  if (clientY <= topThresholdY) {
+    const ratio = Math.max(0, Math.min(1, clientX / Math.max(1, vw)));
+    const align: DockAlign = ratio < 0.34 ? 'start' : ratio > 0.66 ? 'end' : 'center';
+    return { edge: 'top', align };
+  }
+
+  const workWidth = Math.max(1, vw - sidebarInsetPx);
+  const ratio = Math.max(0, Math.min(1, (clientX - sidebarInsetPx) / workWidth));
+  const align: DockAlign = ratio < 0.34 ? 'start' : ratio > 0.66 ? 'end' : 'center';
+  return { edge: 'bottom', align };
+}
+
 function SortableDockSlot({
   id,
-  isDock,
+  isHorizontal,
+  enabled,
   recentDragAtRef,
   children,
 }: {
   id: string;
-  isDock: boolean;
+  isHorizontal: boolean;
+  enabled: boolean;
   recentDragAtRef: React.MutableRefObject<number>;
   children: React.ReactNode;
 }) {
@@ -195,12 +244,13 @@ function SortableDockSlot({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id, disabled: !isDock });
+  } = useSortable({ id, disabled: !enabled });
 
   const clampedTransform = transform
     ? CSS.Transform.toString({
         ...transform,
-        y: isDock ? 0 : transform.y,
+        x: isHorizontal ? transform.x : 0,
+        y: isHorizontal ? 0 : transform.y,
         scaleX: 1,
         scaleY: 1,
       })
@@ -213,8 +263,8 @@ function SortableDockSlot({
         transform: clampedTransform,
         transition,
       }}
-      {...(isDock ? attributes : {})}
-      {...(isDock ? listeners : {})}
+      {...(enabled ? attributes : {})}
+      {...(enabled ? listeners : {})}
       onClickCapture={(e) => {
         if (Date.now() - recentDragAtRef.current < 260) {
           e.preventDefault();
@@ -223,7 +273,7 @@ function SortableDockSlot({
       }}
       className={cn(
         'touch-none',
-        isDock ? 'shrink-0' : 'w-full',
+        isHorizontal ? 'shrink-0' : 'w-full flex justify-center',
         isDragging && 'z-20 scale-105 opacity-90 cursor-grabbing'
       )}
     >
@@ -234,7 +284,7 @@ function SortableDockSlot({
 
 export function SpaceRail({
   activeSpaceId,
-  orientation = 'dock',
+  forceVertical = false,
   sidebarInsetClass,
 }: SpaceRailProps) {
   const pathname = usePathname();
@@ -242,6 +292,11 @@ export function SpaceRail({
   const { conversations } = useConversations();
   const unreadBySpace = useSpacesStore((s) => s.unreadBySpace);
   const mentionsBySpace = useSpacesStore((s) => s.mentionsBySpace);
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
+  const dockAlign = useSpacesStore((s) => s.dockAlign);
+  const setDockEdge = useSpacesStore((s) => s.setDockEdge);
+  const setDockAlign = useSpacesStore((s) => s.setDockAlign);
+
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [stackOpen, setStackOpen] = useState(false);
   const [stackQuery, setStackQuery] = useState('');
@@ -249,17 +304,25 @@ export function SpaceRail({
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [primaryOrder, setPrimaryOrder] = useState<PrimaryItemId[]>(DEFAULT_PRIMARY_ORDER);
   const [spaceOrder, setSpaceOrder] = useState<string[]>([]);
-  const [dockAlign, setDockAlign] = useState<DockAlign>('center');
-  const [dockDragOffsetX, setDockDragOffsetX] = useState(0);
-  const [isDraggingDockBar, setIsDraggingDockBar] = useState(false);
+  const [dragPreview, setDragPreview] = useState<{
+    edge: DockEdge;
+    align: DockAlign;
+    deltaX: number;
+    deltaY: number;
+  } | null>(null);
   const [draggingPrimaryId, setDraggingPrimaryId] = useState<string | null>(null);
   const [draggingSpaceId, setDraggingSpaceId] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const recentDragAtRef = useRef(0);
 
-  const isDock = orientation === 'dock';
+  const effectiveEdge: DockEdge = forceVertical ? 'left' : dockEdge;
+  const isHorizontal = effectiveEdge === 'bottom' || effectiveEdge === 'top';
+  const isFloatingBottom = effectiveEdge === 'bottom';
+  const isTopBar = effectiveEdge === 'top';
+  const tooltipSide = OPPOSITE_SIDE[effectiveEdge];
+  const tooltipOffset = isFloatingBottom ? 10 : 6;
+  const sidebarInsetPx = sidebarInsetClass === 'md:left-60' ? 240 : 256;
 
   useEffect(() => {
     const storedPrimary = readStoredStringArray(PRIMARY_ORDER_STORAGE_KEY);
@@ -269,14 +332,6 @@ export function SpaceRail({
     const storedSpaces = readStoredStringArray(SPACE_ORDER_STORAGE_KEY);
     if (storedSpaces) {
       setSpaceOrder(storedSpaces);
-    }
-    try {
-      const storedAlign = localStorage.getItem(DOCK_ALIGN_STORAGE_KEY);
-      if (storedAlign === 'start' || storedAlign === 'center' || storedAlign === 'end') {
-        setDockAlign(storedAlign);
-      }
-    } catch {
-      // Ignore storage error
     }
   }, []);
 
@@ -296,9 +351,6 @@ export function SpaceRail({
   const isChatActive = !activeSpaceId && pathname.startsWith('/chat');
   const isSpacesHubActive = !activeSpaceId && pathname.startsWith('/spaces');
 
-  const tooltipSide = isDock ? 'top' : 'right';
-  const tooltipOffset = isDock ? 10 : 6;
-
   const orderedSpaces = useMemo(
     () => applySpaceOrder(spaces, spaceOrder),
     [spaces, spaceOrder]
@@ -306,7 +358,7 @@ export function SpaceRail({
 
   const { dockSpaces, overflowSpaces } = useMemo(
     () =>
-      isDock
+      !forceVertical
         ? partitionDockSpaces(
             orderedSpaces,
             activeSpaceId,
@@ -315,7 +367,7 @@ export function SpaceRail({
             spaceOrder.length > 0
           )
         : { dockSpaces: orderedSpaces, overflowSpaces: [] },
-    [isDock, orderedSpaces, activeSpaceId, unreadBySpace, mentionsBySpace, spaceOrder.length]
+    [forceVertical, orderedSpaces, activeSpaceId, unreadBySpace, mentionsBySpace, spaceOrder.length]
   );
 
   const overflowMentions = useMemo(
@@ -335,35 +387,35 @@ export function SpaceRail({
 
   const updateScrollEdges = useCallback(() => {
     const el = scrollRef.current;
-    if (!el || !isDock) {
+    if (!el || !isHorizontal) {
       setCanScrollLeft(false);
       setCanScrollRight(false);
       return;
     }
     setCanScrollLeft(el.scrollLeft > 4);
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, [isDock]);
+  }, [isHorizontal]);
 
   useEffect(() => {
-    if (!isDock) return;
+    if (!isHorizontal) return;
     updateScrollEdges();
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(updateScrollEdges);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isDock, dockSpaces.length, updateScrollEdges]);
+  }, [isHorizontal, dockSpaces.length, updateScrollEdges]);
 
   useEffect(() => {
-    if (!isDock || !activeSpaceId || !scrollRef.current) return;
+    if (!activeSpaceId || !scrollRef.current) return;
     const target = scrollRef.current.querySelector<HTMLElement>(
       `[data-testid="space-rail-item-${activeSpaceId}"]`
     );
     target?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-  }, [isDock, activeSpaceId, dockSpaces.length]);
+  }, [activeSpaceId, dockSpaces.length, effectiveEdge]);
 
   const handleDockWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!isDock || !scrollRef.current) return;
+    if (!isHorizontal || !scrollRef.current) return;
     const el = scrollRef.current;
     if (el.scrollWidth <= el.clientWidth) return;
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -413,47 +465,89 @@ export function SpaceRail({
     persistJson(SPACE_ORDER_STORAGE_KEY, next);
   };
 
-  const updateDockAlign = (next: DockAlign) => {
-    setDockAlign(next);
-    try {
-      localStorage.setItem(DOCK_ALIGN_STORAGE_KEY, next);
-    } catch {
-      // Ignore storage error
-    }
-  };
+  const commitDockPlacement = useCallback(
+    (edge: DockEdge, align: DockAlign) => {
+      setDockEdge(edge);
+      setDockAlign(align);
+      try {
+        localStorage.setItem(DOCK_EDGE_STORAGE_KEY, edge);
+        localStorage.setItem(DOCK_ALIGN_STORAGE_KEY, align);
+      } catch {
+        // Ignore storage error
+      }
+    },
+    [setDockEdge, setDockAlign]
+  );
 
-  const handleGripPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!isDock || e.button !== 0) return;
+  const startBarEdgeDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (forceVertical || e.button !== 0) return;
     e.preventDefault();
     const startX = e.clientX;
-    setIsDraggingDockBar(true);
+    const startY = e.clientY;
+    let moved = false;
+
+    const initialSnap = detectSnapTarget(
+      startX,
+      startY,
+      window.innerWidth,
+      window.innerHeight,
+      sidebarInsetPx
+    );
 
     const onMove = (moveEvent: PointerEvent) => {
-      setDockDragOffsetX(moveEvent.clientX - startX);
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true;
+      const target = detectSnapTarget(
+        moveEvent.clientX,
+        moveEvent.clientY,
+        window.innerWidth,
+        window.innerHeight,
+        sidebarInsetPx
+      );
+      setDragPreview({
+        edge: target.edge,
+        align: target.align,
+        deltaX: dx,
+        deltaY: dy,
+      });
     };
 
     const onUp = (upEvent: PointerEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      setIsDraggingDockBar(false);
-      setDockDragOffsetX(0);
-
-      const containerRect = containerRef.current?.getBoundingClientRect();
-      if (!containerRect || containerRect.width <= 0) return;
-      const ratio = (upEvent.clientX - containerRect.left) / containerRect.width;
-      const nextAlign: DockAlign =
-        ratio < 0.34 ? 'start' : ratio > 0.66 ? 'end' : 'center';
-      updateDockAlign(nextAlign);
+      if (moved) {
+        const finalTarget = detectSnapTarget(
+          upEvent.clientX,
+          upEvent.clientY,
+          window.innerWidth,
+          window.innerHeight,
+          sidebarInsetPx
+        );
+        commitDockPlacement(finalTarget.edge, finalTarget.align);
+      } else if (initialSnap.edge === effectiveEdge) {
+        // Click without moving leaves current edge intact
+      }
+      setDragPreview(null);
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp, { once: true });
   };
 
+  const handleAsidePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (forceVertical) return;
+    if ((e.target as HTMLElement).closest('a, button, input')) return;
+    startBarEdgeDrag(e);
+  };
+
   const tileBaseClass = cn(
     'flex items-center justify-center transition-all duration-200 ease-out border',
-    isDock
+    isFloatingBottom
       ? 'w-10 h-10 rounded-[11px] hover:-translate-y-1 hover:scale-105'
+      : isTopBar
+      ? 'w-9 h-9 rounded-[10px] hover:translate-y-0.5 hover:scale-105'
       : 'w-9 h-9 rounded-2xl hover:rounded-xl'
   );
 
@@ -492,15 +586,22 @@ export function SpaceRail({
 
   const renderPrimaryTile = (id: PrimaryItemId) => {
     const { href, label, isActive, icon, testId, badgeCount = 0 } = primaryItems[id];
+    const badgePos = isHorizontal
+      ? '-top-1 -right-1'
+      : effectiveEdge === 'right'
+      ? '-bottom-0.5 left-0.5'
+      : '-bottom-0.5 right-0.5';
+
     const tile = (
       <TooltipProvider delayDuration={150}>
         <Tooltip open={draggingPrimaryId ? false : undefined}>
           <TooltipTrigger asChild>
             <div className="relative flex items-center justify-center group shrink-0">
-              {isDock && (
+              {isHorizontal && (
                 <span
                   className={cn(
-                    'absolute -bottom-1.5 left-1/2 -translate-x-1/2 h-1 rounded-full bg-foreground transition-all duration-150',
+                    'absolute left-1/2 -translate-x-1/2 h-1 rounded-full bg-foreground transition-all duration-150',
+                    effectiveEdge === 'bottom' ? '-bottom-1.5' : '-top-1.5',
                     isActive
                       ? 'w-3 opacity-100'
                       : 'w-0 opacity-0 group-hover:w-1.5 group-hover:opacity-60'
@@ -527,7 +628,7 @@ export function SpaceRail({
                   aria-label={`${badgeCount} unread messages`}
                   className={cn(
                     'pointer-events-none absolute min-w-[15px] h-[15px] px-1 rounded-full bg-foreground text-background text-[9px] font-bold flex items-center justify-center ring-2 ring-card',
-                    isDock ? '-top-1 -right-1' : '-bottom-0.5 right-0.5'
+                    badgePos
                   )}
                 >
                   {badgeCount > 99 ? '99+' : badgeCount}
@@ -542,12 +643,18 @@ export function SpaceRail({
       </TooltipProvider>
     );
 
-    if (!isDock) {
+    if (forceVertical) {
       return <React.Fragment key={id}>{tile}</React.Fragment>;
     }
 
     return (
-      <SortableDockSlot key={id} id={id} isDock={isDock} recentDragAtRef={recentDragAtRef}>
+      <SortableDockSlot
+        key={id}
+        id={id}
+        isHorizontal={isHorizontal}
+        enabled={!forceVertical}
+        recentDragAtRef={recentDragAtRef}
+      >
         {tile}
       </SortableDockSlot>
     );
@@ -564,8 +671,10 @@ export function SpaceRail({
             data-testid="space-rail-add-btn"
             className={cn(
               'border border-dashed border-border/80 bg-muted/40 hover:bg-accent hover:text-foreground hover:border-foreground/40 text-muted-foreground flex items-center justify-center transition-all duration-200 ease-out shrink-0',
-              isDock
+              isFloatingBottom
                 ? 'w-10 h-10 rounded-[11px] hover:-translate-y-1 hover:scale-105'
+                : isTopBar
+                ? 'w-9 h-9 rounded-[10px] hover:translate-y-0.5 hover:scale-105'
                 : 'w-9 h-9 rounded-2xl hover:rounded-xl'
             )}
           >
@@ -580,7 +689,7 @@ export function SpaceRail({
   );
 
   const stackLauncher =
-    isDock && overflowSpaces.length > 0 ? (
+    !forceVertical && overflowSpaces.length > 0 ? (
       <Popover
         open={stackOpen}
         onOpenChange={(open) => {
@@ -613,15 +722,15 @@ export function SpaceRail({
                 </button>
               </PopoverTrigger>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={10} className="text-xs font-medium">
+            <TooltipContent side={tooltipSide} sideOffset={tooltipOffset} className="text-xs font-medium">
               All Spaces ({spaces.length})
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
 
         <PopoverContent
-          side="top"
-          align={dockAlign}
+          side={tooltipSide}
+          align={isHorizontal ? dockAlign : 'end'}
           sideOffset={12}
           className="w-80 sm:w-96 p-3 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-xl shadow-2xl"
         >
@@ -718,57 +827,94 @@ export function SpaceRail({
       </Popover>
     ) : null;
 
+  const gripButton = !forceVertical ? (
+    <TooltipProvider delayDuration={300}>
+      <Tooltip open={dragPreview ? false : undefined}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            data-testid="macos-dock-grip"
+            aria-label="Drag bar to left, right, top, or bottom edge"
+            onPointerDown={startBarEdgeDrag}
+            onDoubleClick={() => commitDockPlacement('bottom', 'center')}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                commitDockPlacement('left', 'center');
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                commitDockPlacement('right', 'center');
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                commitDockPlacement('top', 'center');
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                commitDockPlacement('bottom', 'center');
+              }
+            }}
+            className={cn(
+              'rounded-md flex items-center justify-center text-muted-foreground/45 hover:text-foreground hover:bg-accent/50 cursor-grab active:cursor-grabbing shrink-0 transition-colors',
+              isHorizontal ? 'w-4 h-8 -mr-0.5' : 'w-8 h-4 -mb-0.5'
+            )}
+          >
+            {isHorizontal ? (
+              <GripVertical className="w-3.5 h-3.5" />
+            ) : (
+              <GripHorizontal className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side={tooltipSide} sideOffset={tooltipOffset} className="text-xs">
+          Drag bar to any edge (top, bottom, left, right) • Double-click to reset
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  ) : null;
+
+  const asideClasses = cn(
+    'select-none',
+    isFloatingBottom
+      ? cn(
+          'pointer-events-auto flex items-center gap-1.5 pl-1.5 pr-2.5 pt-2 pb-2.5 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/88 backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(0,0,0,0.42)] dark:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.88)] max-w-full',
+          !dragPreview && 'transition-transform duration-200 ease-out'
+        )
+      : isTopBar
+      ? cn(
+          'pointer-events-auto flex items-center gap-1.5 max-w-full',
+          !dragPreview && 'transition-transform duration-200 ease-out'
+        )
+      : cn(
+          'w-12 shrink-0 bg-card/95 flex flex-col items-center py-2.5 gap-2 z-20',
+          forceVertical ? 'h-full border-r' : 'h-screen sticky top-0',
+          effectiveEdge === 'left' && !forceVertical && 'border-r',
+          effectiveEdge === 'right' && 'border-l'
+        )
+  );
+
   const dockContent = (
     <aside
       aria-label="Spaces rail"
-      data-testid={isDock ? 'macos-dock' : 'spaces-rail-vertical'}
+      data-testid={
+        forceVertical
+          ? 'spaces-rail-vertical'
+          : isFloatingBottom
+          ? 'macos-dock'
+          : `spaces-rail-${effectiveEdge}`
+      }
+      data-dock-edge={effectiveEdge}
+      onPointerDown={handleAsidePointerDown}
       style={
-        isDock && dockDragOffsetX !== 0
-          ? { transform: `translateX(${dockDragOffsetX}px)` }
+        dragPreview
+          ? {
+              transform: `translate(${dragPreview.deltaX}px, ${dragPreview.deltaY}px)`,
+            }
           : undefined
       }
-      className={cn(
-        'select-none',
-        isDock
-          ? cn(
-              'pointer-events-auto flex items-center gap-1.5 pl-1.5 pr-2.5 pt-2 pb-2.5 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/88 backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(0,0,0,0.42)] dark:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.88)] max-w-full',
-              !isDraggingDockBar && 'transition-transform duration-200 ease-out'
-            )
-          : 'w-12 shrink-0 h-screen sticky top-0 border-r bg-card/95 flex flex-col items-center py-2.5 gap-2 z-20'
-      )}
+      className={asideClasses}
     >
-      {isDock && (
-        <TooltipProvider delayDuration={300}>
-          <Tooltip open={isDraggingDockBar ? false : undefined}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                data-testid="macos-dock-grip"
-                aria-label="Drag dock to left, center, or right"
-                onPointerDown={handleGripPointerDown}
-                onDoubleClick={() => updateDockAlign('center')}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    updateDockAlign(dockAlign === 'end' ? 'center' : 'start');
-                  } else if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    updateDockAlign(dockAlign === 'start' ? 'center' : 'end');
-                  }
-                }}
-                className="w-4 h-8 -mr-0.5 rounded-md flex items-center justify-center text-muted-foreground/45 hover:text-foreground hover:bg-accent/50 cursor-grab active:cursor-grabbing shrink-0 transition-colors"
-              >
-                <GripVertical className="w-3.5 h-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={10} className="text-xs">
-              Drag left, center, or right (double-click to center)
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
+      {gripButton}
 
-      {isDock ? (
+      {!forceVertical ? (
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -776,8 +922,16 @@ export function SpaceRail({
           onDragEnd={handlePrimaryDragEnd}
           onDragCancel={() => setDraggingPrimaryId(null)}
         >
-          <SortableContext items={primaryOrder} strategy={horizontalListSortingStrategy}>
-            <div className="flex items-center gap-1.5">
+          <SortableContext
+            items={primaryOrder}
+            strategy={isHorizontal ? horizontalListSortingStrategy : verticalListSortingStrategy}
+          >
+            <div
+              className={cn(
+                'flex items-center',
+                isHorizontal ? 'flex-row gap-1.5' : 'flex-col gap-2 w-full'
+              )}
+            >
               {primaryOrder.map(renderPrimaryTile)}
             </div>
           </SortableContext>
@@ -789,7 +943,7 @@ export function SpaceRail({
       <div
         className={cn(
           'shrink-0 bg-[color:var(--home-hairline)]',
-          isDock ? 'w-px h-6 mx-1' : 'w-6 h-px my-0.5'
+          isHorizontal ? 'w-px h-6 mx-1' : 'w-6 h-px my-0.5'
         )}
       />
 
@@ -797,10 +951,10 @@ export function SpaceRail({
         <div
           className={cn(
             'relative flex items-center',
-            isDock ? 'min-w-0' : 'flex-1 w-full flex-col overflow-hidden'
+            isHorizontal ? 'min-w-0' : 'flex-1 w-full flex-col overflow-hidden'
           )}
         >
-          {isDock && canScrollLeft && (
+          {isHorizontal && canScrollLeft && (
             <button
               type="button"
               onClick={() => scrollDockBy(-180)}
@@ -817,12 +971,12 @@ export function SpaceRail({
             onWheel={handleDockWheel}
             className={cn(
               '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-              isDock
+              isHorizontal
                 ? 'flex items-center gap-1.5 max-w-[42vw] overflow-x-auto py-2 -my-2 px-1'
                 : 'flex-1 w-full overflow-y-auto overflow-x-hidden flex flex-col items-center gap-2 py-0.5'
             )}
           >
-            {isDock ? (
+            {!forceVertical ? (
               <DndContext
                 sensors={sensors}
                 collisionDetection={closestCenter}
@@ -832,14 +986,20 @@ export function SpaceRail({
               >
                 <SortableContext
                   items={dockSpaces.map((s) => s.id)}
-                  strategy={horizontalListSortingStrategy}
+                  strategy={isHorizontal ? horizontalListSortingStrategy : verticalListSortingStrategy}
                 >
-                  <div className="flex items-center gap-1.5">
+                  <div
+                    className={cn(
+                      'flex items-center',
+                      isHorizontal ? 'flex-row gap-1.5' : 'flex-col gap-2 w-full'
+                    )}
+                  >
                     {dockSpaces.map((space) => (
                       <SortableDockSlot
                         key={space.id}
                         id={space.id}
-                        isDock={isDock}
+                        isHorizontal={isHorizontal}
+                        enabled={!forceVertical}
                         recentDragAtRef={recentDragAtRef}
                       >
                         <SpaceIcon
@@ -847,7 +1007,7 @@ export function SpaceRail({
                           isActive={space.id === activeSpaceId}
                           unreadCount={unreadBySpace[space.id] || 0}
                           mentionCount={mentionsBySpace[space.id] || 0}
-                          orientation={orientation}
+                          edge={effectiveEdge}
                           suppressTooltip={Boolean(draggingSpaceId)}
                         />
                       </SortableDockSlot>
@@ -863,13 +1023,13 @@ export function SpaceRail({
                   isActive={space.id === activeSpaceId}
                   unreadCount={unreadBySpace[space.id] || 0}
                   mentionCount={mentionsBySpace[space.id] || 0}
-                  orientation={orientation}
+                  edge={effectiveEdge}
                 />
               ))
             )}
           </div>
 
-          {isDock && canScrollRight && (
+          {isHorizontal && canScrollRight && (
             <button
               type="button"
               onClick={() => scrollDockBy(180)}
@@ -885,12 +1045,10 @@ export function SpaceRail({
       {/* Pinned Stack (+N) & Create/Join (+) controls */}
       <div
         className={cn(
-          'shrink-0 flex items-center gap-1.5',
-          isDock
-            ? dockSpaces.length > 0
-              ? 'pl-0.5'
-              : ''
-            : 'flex-col pt-1.5 border-t border-border/50 w-full'
+          'shrink-0 flex items-center',
+          isHorizontal
+            ? cn('gap-1.5', dockSpaces.length > 0 && 'pl-0.5')
+            : 'flex-col gap-2 pt-1.5 border-t border-border/50 w-full'
         )}
       >
         {stackLauncher}
@@ -908,9 +1066,8 @@ export function SpaceRail({
 
   return (
     <>
-      {isDock ? (
+      {isFloatingBottom ? (
         <div
-          ref={containerRef}
           className={cn(
             'pointer-events-none fixed bottom-3.5 left-0 right-0 z-30 hidden md:flex px-4',
             justifyClass,
@@ -919,8 +1076,60 @@ export function SpaceRail({
         >
           {dockContent}
         </div>
+      ) : isTopBar ? (
+        <div
+          className={cn(
+            'hidden md:flex h-14 w-full shrink-0 border-b border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-xl px-4 items-center z-30',
+            justifyClass
+          )}
+        >
+          {dockContent}
+        </div>
       ) : (
         dockContent
+      )}
+
+      {dragPreview && (
+        <div
+          data-testid="dock-edge-drop-overlay"
+          className="fixed inset-0 z-50 pointer-events-none"
+        >
+          <div
+            className={cn(
+              'fixed top-3 bottom-3 left-3 w-12 rounded-2xl border transition-all duration-150',
+              dragPreview.edge === 'left'
+                ? 'border-foreground bg-foreground/15 shadow-lg'
+                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+            )}
+          />
+          <div
+            className={cn(
+              'fixed top-3 bottom-3 right-3 w-12 rounded-2xl border transition-all duration-150',
+              dragPreview.edge === 'right'
+                ? 'border-foreground bg-foreground/15 shadow-lg'
+                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+            )}
+          />
+          <div
+            className={cn(
+              'fixed top-3 left-20 right-20 h-12 rounded-2xl border transition-all duration-150',
+              dragPreview.edge === 'top'
+                ? 'border-foreground bg-foreground/15 shadow-lg'
+                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+            )}
+          />
+          <div
+            className={cn(
+              'fixed bottom-3 left-20 right-20 h-14 rounded-2xl border transition-all duration-150',
+              dragPreview.edge === 'bottom'
+                ? 'border-foreground bg-foreground/15 shadow-lg'
+                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+            )}
+          />
+          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 text-xs font-medium text-foreground shadow-xl">
+            Snap to {EDGE_LABELS[dragPreview.edge]}
+          </div>
+        </div>
       )}
 
       <CreateSpaceDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />

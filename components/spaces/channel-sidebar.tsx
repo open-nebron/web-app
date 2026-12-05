@@ -108,6 +108,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const { data: profile } = useProfile();
   const { logout } = useAuth();
   const { subscribeChannel, status: wsStatus } = useWsClient();
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
 
   const createChannelMutation = useCreateChannel(spaceId);
   const createCategoryMutation = useCreateCategory(spaceId);
@@ -421,7 +422,10 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     <>
       <aside
         aria-label="Space channels sidebar"
-        className="w-60 shrink-0 h-screen sticky top-0 border-r bg-card flex flex-col select-none"
+        className={cn(
+          'w-60 shrink-0 border-r bg-card flex flex-col select-none',
+          dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
+        )}
       >
         {/* Space Header */}
         <div className="h-14 border-b px-3 flex items-center justify-between shrink-0">

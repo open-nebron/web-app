@@ -32,6 +32,7 @@ import { useMySpaces } from '@/hooks/useSpaces';
 import { useSearchStore } from '@/lib/search-store';
 import { useChatStore } from '@/lib/chat-store';
 import { useLiveStore } from '@/lib/live-store';
+import { useSpacesStore } from '@/lib/spaces-store';
 import { chatApi } from '@/lib/chat-api';
 import { socialApi } from '@/lib/social-api';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -59,6 +60,7 @@ export function AppSidebar() {
   const activeFollowedStreams = useLiveStore((s) => s.activeFollowedStreams);
   const unreadLiveCount = useLiveStore((s) => s.unreadLiveCount);
   const clearUnreadLive = useLiveStore((s) => s.clearUnreadLive);
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
   const hasFollowedLive = activeFollowedStreams.length > 0 || unreadLiveCount > 0;
   const pendingFollowRequestsCount = useChatStore(
     (state) => state.pendingFollowRequestsCount
@@ -120,7 +122,12 @@ export function AppSidebar() {
   const isChatActive = pathname.startsWith('/chat');
 
   return (
-    <aside className="w-64 shrink-0 border-r bg-card flex flex-col h-screen sticky top-0 select-none">
+    <aside
+      className={cn(
+        'w-64 shrink-0 border-r bg-card flex flex-col select-none',
+        dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
+      )}
+    >
       {/* Brand Header */}
       <div className="h-16 shrink-0 border-b flex items-center px-6 space-x-2.5">
         <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-display font-semibold">

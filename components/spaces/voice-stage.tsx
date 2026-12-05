@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { spacesApi, type SpaceChannel, type SpaceVoiceParticipant } from '@/lib/spaces-api';
 import { useModerateVoiceParticipant, useVoiceState } from '@/hooks/useSpaces';
-import { useSpacesStore } from '@/lib/spaces-store';
+import { getDesktopWorkspaceHeightClass, useSpacesStore } from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -226,6 +226,7 @@ export function VoiceStage({
   );
   const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
   const setDeafened = useSpacesStore((s) => s.setDeafened);
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
 
   const { data: voiceStateData } = useVoiceState(spaceId, channel.id, true);
   const moderateMutation = useModerateVoiceParticipant(spaceId, channel.id);
@@ -331,7 +332,12 @@ export function VoiceStage({
   const canModerateMembers = canMuteMembersPerm || canDeafenMembersPerm;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)] md:h-[calc(100vh-4.75rem)] bg-background">
+    <div
+      className={cn(
+        'flex flex-col h-[calc(100vh-3.5rem)] bg-background',
+        getDesktopWorkspaceHeightClass(dockEdge, 'screen')
+      )}
+    >
       {/* Header */}
       <header className="h-14 border-b px-5 flex items-center justify-between shrink-0 bg-card/40">
         <div className="flex items-center gap-2.5 min-w-0">

@@ -9,7 +9,14 @@ import { AppSidebar } from '@/components/layout/app-sidebar';
 import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav';
 import { SpaceRail } from '@/components/spaces/space-rail';
 import { ChannelSidebar } from '@/components/spaces/channel-sidebar';
-import { useSpacesStore } from '@/lib/spaces-store';
+import {
+  DOCK_ALIGN_STORAGE_KEY,
+  DOCK_EDGE_STORAGE_KEY,
+  useSpacesStore,
+  type DockAlign,
+  type DockEdge,
+} from '@/lib/spaces-store';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 const SpaceVoiceHost = dynamic(
@@ -24,8 +31,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const activeVoice = useSpacesStore((s) => s.activeVoice);
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
+  const setDockEdge = useSpacesStore((s) => s.setDockEdge);
+  const setDockAlign = useSpacesStore((s) => s.setDockAlign);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      const savedEdge = localStorage.getItem(DOCK_EDGE_STORAGE_KEY) as DockEdge | null;
+      if (savedEdge === 'bottom' || savedEdge === 'left' || savedEdge === 'right' || savedEdge === 'top') {
+        setDockEdge(savedEdge);
+      }
+      const savedAlign = localStorage.getItem(DOCK_ALIGN_STORAGE_KEY) as DockAlign | null;
+      if (savedAlign === 'start' || savedAlign === 'center' || savedAlign === 'end') {
+        setDockAlign(savedAlign);
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, [setDockEdge, setDockAlign]);
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -66,20 +91,93 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const sidebarInsetClass = spaceId ? 'md:left-60' : 'md:left-64';
+  const isTopDocked = dockEdge === 'top';
+
+  const desktopSidebar = (
+    <div className="hidden md:flex shrink-0">
+      {dockEdge === 'left' && (
+        <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />
+      )}
+      {spaceId ? (
+        <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />
+      ) : (
+        <AppSidebar />
+      )}
+    </div>
+  );
+
+  const mainSection = (
+    <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex md:hidden items-center justify-between gap-2 px-3 py-1.5 border-b bg-card sticky top-0 z-sticky">
+        <div className="flex items-center gap-2 min-w-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-11 w-11 shrink-0"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+          >
+            <Menu className="w-5 h-5" />
+          </Button>
+          <span className="text-sm font-semibold text-foreground truncate">
+            {spaceId ? 'Space Navigation' : 'Nebron'}
+          </span>
+        </div>
+        {!spaceId && (
+          <Button asChild variant="outline" size="sm" className="h-9 min-h-[44px] px-3 text-xs gap-1.5 shrink-0">
+            <Link href="/spaces" prefetch>
+              <Layers className="w-3.5 h-3.5" />
+              <span>Spaces</span>
+            </Link>
+          </Button>
+        )}
+      </div>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={cn(
+          'flex-1 min-w-0 pb-16 outline-none',
+          isTopDocked ? 'md:overflow-y-auto md:pb-6' : dockEdge === 'bottom' ? 'md:pb-24' : 'md:pb-0'
+        )}
+      >
+        {children}
+      </main>
+    </div>
+  );
+
   return (
     <div
-      className="flex min-h-screen bg-background"
+      className={cn(
+        'bg-background',
+        isTopDocked
+          ? 'flex flex-col min-h-screen md:h-screen md:overflow-hidden'
+          : 'flex min-h-screen'
+      )}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Desktop Sidebar */}
-      <div className="hidden md:flex shrink-0">
-        {spaceId ? (
-          <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />
-        ) : (
-          <AppSidebar />
-        )}
-      </div>
+      {isTopDocked && (
+        <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />
+      )}
+
+      {isTopDocked ? (
+        <div className="flex flex-1 min-h-0">
+          {desktopSidebar}
+          {mainSection}
+        </div>
+      ) : (
+        <>
+          {desktopSidebar}
+          {mainSection}
+          {dockEdge === 'right' && (
+            <div className="hidden md:flex shrink-0">
+              <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />
+            </div>
+          )}
+        </>
+      )}
 
       {/* Mobile Navigation Drawer */}
       {mobileNavOpen && (
@@ -89,7 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileNavOpen(false)}
           />
           <div className="relative flex z-dropdown h-full bg-card shadow-xl">
-            <SpaceRail activeSpaceId={spaceId} orientation="vertical" />
+            <SpaceRail activeSpaceId={spaceId} forceVertical />
             {spaceId ? (
               <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />
             ) : (
@@ -109,44 +207,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <div className="flex md:hidden items-center justify-between gap-2 px-3 py-1.5 border-b bg-card sticky top-0 z-sticky">
-          <div className="flex items-center gap-2 min-w-0">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 shrink-0"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation menu"
-            >
-              <Menu className="w-5 h-5" />
-            </Button>
-            <span className="text-sm font-semibold text-foreground truncate">
-              {spaceId ? 'Space Navigation' : 'Nebron'}
-            </span>
-          </div>
-          {!spaceId && (
-            <Button asChild variant="outline" size="sm" className="h-9 min-h-[44px] px-3 text-xs gap-1.5 shrink-0">
-              <Link href="/spaces" prefetch>
-                <Layers className="w-3.5 h-3.5" />
-                <span>Spaces</span>
-              </Link>
-            </Button>
-          )}
-        </div>
-        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-16 md:pb-24 outline-none">
-          {children}
-        </main>
-      </div>
-
       {/* Desktop macOS-style floating bottom dock */}
-      <SpaceRail
-        activeSpaceId={spaceId}
-        orientation="dock"
-        sidebarInsetClass={spaceId ? 'md:left-60' : 'md:left-64'}
-      />
+      {dockEdge === 'bottom' && (
+        <SpaceRail
+          activeSpaceId={spaceId}
+          sidebarInsetClass={sidebarInsetClass}
+        />
+      )}
 
       <MobileBottomNav />
 

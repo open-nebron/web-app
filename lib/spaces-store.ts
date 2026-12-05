@@ -1,5 +1,24 @@
 import { create } from 'zustand';
 
+export type DockEdge = 'bottom' | 'left' | 'right' | 'top';
+export type DockAlign = 'start' | 'center' | 'end';
+
+export const DOCK_EDGE_STORAGE_KEY = 'nebron:dock_edge';
+export const DOCK_ALIGN_STORAGE_KEY = 'nebron:dock_align';
+
+export function getDesktopWorkspaceHeightClass(
+  dockEdge: DockEdge,
+  unit: 'dvh' | 'screen' = 'dvh'
+): string {
+  if (dockEdge === 'bottom') {
+    return unit === 'dvh' ? 'md:h-[calc(100dvh-4.75rem)]' : 'md:h-[calc(100vh-4.75rem)]';
+  }
+  if (dockEdge === 'top') {
+    return unit === 'dvh' ? 'md:h-[calc(100dvh-3.5rem)]' : 'md:h-[calc(100vh-3.5rem)]';
+  }
+  return unit === 'dvh' ? 'md:h-dvh' : 'md:h-screen';
+}
+
 export interface ActiveSpaceVoiceSession {
   spaceId: string;
   spaceName: string;
@@ -47,6 +66,11 @@ interface SpacesStoreState {
   mentionsByChannel: Record<string, number>;
   mentionsBySpace: Record<string, number>;
   collapsedCategories: Record<string, boolean>;
+  dockEdge: DockEdge;
+  dockAlign: DockAlign;
+
+  setDockEdge: (edge: DockEdge) => void;
+  setDockAlign: (align: DockAlign) => void;
 
   setActiveVoice: (session: ActiveSpaceVoiceSession | null) => void;
   setVoiceConnectionState: (state: 'disconnected' | 'connecting' | 'connected') => void;
@@ -87,6 +111,11 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
   mentionsByChannel: {},
   mentionsBySpace: {},
   collapsedCategories: {},
+  dockEdge: 'bottom',
+  dockAlign: 'center',
+
+  setDockEdge: (dockEdge) => set({ dockEdge }),
+  setDockAlign: (dockAlign) => set({ dockAlign }),
 
   setActiveVoice: (activeVoice) =>
     set((state) => ({

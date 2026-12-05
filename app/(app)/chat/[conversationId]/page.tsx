@@ -12,6 +12,8 @@ import { useConversations } from '@/hooks/use-conversations';
 import { useMessages } from '@/hooks/use-messages';
 import { useSendMessage } from '@/hooks/use-send-message';
 import { useAuthStore } from '@/lib/auth-store';
+import { getDesktopWorkspaceHeightClass, useSpacesStore } from '@/lib/spaces-store';
+import { cn } from '@/lib/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import { useWsClient } from '@/hooks/use-ws';
@@ -45,6 +47,7 @@ export default function ConversationPage() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const { subscribeChannel, status: wsStatus } = useWsClient();
   const { setActiveConversation } = useChatStore();
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
   const queryClient = useQueryClient();
   const [isAcceptedLocally, setIsAcceptedLocally] = React.useState(false);
   const [isActingOnRequest, setIsActingOnRequest] = React.useState(false);
@@ -425,7 +428,12 @@ export default function ConversationPage() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4.75rem)] w-full overflow-hidden bg-background">
+    <div
+      className={cn(
+        'flex h-[calc(100dvh-3.5rem)] w-full overflow-hidden bg-background',
+        getDesktopWorkspaceHeightClass(dockEdge, 'dvh')
+      )}
+    >
       {/* Desktop Conversation Sidebar */}
       <div className="hidden md:block w-80 lg:w-96 shrink-0 h-full border-r">
         <ConversationList activeId={conversationId} />

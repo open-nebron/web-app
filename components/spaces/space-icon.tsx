@@ -13,15 +13,23 @@ import { MuteDurationMenuContent } from './mute-duration-popover';
 import { spacesApi, type MuteDuration, type Space } from '@/lib/spaces-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { spacesQueryKeys } from '@/hooks/useSpaces';
+import type { DockEdge } from '@/lib/spaces-store';
 import { toast } from '@/components/ui/use-toast';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
+
+const OPPOSITE_SIDE: Record<DockEdge, 'top' | 'bottom' | 'left' | 'right'> = {
+  bottom: 'top',
+  top: 'bottom',
+  left: 'right',
+  right: 'left',
+};
 
 interface SpaceIconProps {
   space: Space;
   isActive: boolean;
   unreadCount?: number;
   mentionCount?: number;
-  orientation?: 'dock' | 'vertical';
+  edge?: DockEdge;
   suppressTooltip?: boolean;
 }
 
@@ -30,7 +38,7 @@ export function SpaceIcon({
   isActive,
   unreadCount = 0,
   mentionCount = 0,
-  orientation = 'dock',
+  edge = 'bottom',
   suppressTooltip = false,
 }: SpaceIconProps) {
   const queryClient = useQueryClient();
@@ -54,7 +62,14 @@ export function SpaceIcon({
       ? `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase()
       : space.name.slice(0, 2).toUpperCase();
 
-  const isDock = orientation === 'dock';
+  const isHorizontal = edge === 'bottom' || edge === 'top';
+  const isFloatingBottom = edge === 'bottom';
+  const oppositeSide = OPPOSITE_SIDE[edge];
+  const badgePositionClass = isHorizontal
+    ? '-top-1 -right-1'
+    : edge === 'right'
+    ? '-bottom-0.5 left-0.5'
+    : '-bottom-0.5 right-0.5';
 
   return (
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>
@@ -69,14 +84,15 @@ export function SpaceIcon({
                 }}
                 className={cn(
                   'relative flex items-center justify-center group',
-                  isDock ? 'shrink-0' : 'w-full'
+                  isHorizontal ? 'shrink-0' : 'w-full'
                 )}
               >
                 {/* Active / hover indicator pill */}
-                {isDock ? (
+                {isHorizontal ? (
                   <span
                     className={cn(
-                      'absolute -bottom-1.5 left-1/2 -translate-x-1/2 h-1 rounded-full bg-foreground transition-all duration-150',
+                      'absolute left-1/2 -translate-x-1/2 h-1 rounded-full bg-foreground transition-all duration-150',
+                      edge === 'bottom' ? '-bottom-1.5' : '-top-1.5',
                       isActive
                         ? 'w-3 opacity-100'
                         : unreadCount > 0 || mentionCount > 0
@@ -87,7 +103,8 @@ export function SpaceIcon({
                 ) : (
                   <span
                     className={cn(
-                      'absolute left-0 w-1 rounded-r-full bg-foreground transition-all duration-150',
+                      'absolute w-1 bg-foreground transition-all duration-150',
+                      edge === 'right' ? 'right-0 rounded-l-full' : 'left-0 rounded-r-full',
                       isActive
                         ? 'h-7'
                         : unreadCount > 0 || mentionCount > 0
@@ -103,8 +120,10 @@ export function SpaceIcon({
                   data-testid={`space-rail-item-${space.id}`}
                   className={cn(
                     'relative flex items-center justify-center text-xs font-bold transition-all duration-200 ease-out overflow-hidden border',
-                    isDock
+                    isFloatingBottom
                       ? 'w-10 h-10 rounded-[11px] hover:-translate-y-1 hover:scale-105'
+                      : isHorizontal
+                      ? 'w-9 h-9 rounded-[10px] hover:translate-y-0.5 hover:scale-105'
                       : 'w-9 h-9 rounded-2xl hover:rounded-xl',
                     isActive
                       ? 'bg-foreground text-background border-foreground shadow-sm'
@@ -133,7 +152,7 @@ export function SpaceIcon({
                     aria-label={`${mentionCount} mentions`}
                     className={cn(
                       'pointer-events-none absolute min-w-[15px] h-[15px] px-1 rounded-full bg-destructive text-destructive-foreground text-[9px] font-bold flex items-center justify-center ring-2 ring-card',
-                      isDock ? '-top-1 -right-1' : '-bottom-0.5 right-0.5'
+                      badgePositionClass
                     )}
                   >
                     {mentionCount > 99 ? '99+' : mentionCount}
@@ -144,7 +163,7 @@ export function SpaceIcon({
                     aria-label={`${unreadCount} unread messages`}
                     className={cn(
                       'pointer-events-none absolute min-w-[15px] h-[15px] px-1 rounded-full bg-foreground text-background text-[9px] font-bold flex items-center justify-center ring-2 ring-card',
-                      isDock ? '-top-1 -right-1' : '-bottom-0.5 right-0.5'
+                      badgePositionClass
                     )}
                   >
                     {unreadCount > 99 ? '99+' : unreadCount}
@@ -154,8 +173,8 @@ export function SpaceIcon({
             </PopoverAnchor>
           </TooltipTrigger>
           <TooltipContent
-            side={isDock ? 'top' : 'right'}
-            sideOffset={isDock ? 10 : 6}
+            side={oppositeSide}
+            sideOffset={isFloatingBottom ? 10 : 6}
             className="font-medium text-xs"
           >
             {space.name}
@@ -164,7 +183,7 @@ export function SpaceIcon({
       </TooltipProvider>
 
       <MuteDurationMenuContent
-        side={isDock ? 'top' : 'right'}
+        side={oppositeSide}
         title={`Mute ${space.name}`}
         unmuteLabel="Unmute Space"
         onClose={() => setMenuOpen(false)}

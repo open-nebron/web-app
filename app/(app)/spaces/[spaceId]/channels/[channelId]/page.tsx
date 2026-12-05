@@ -52,7 +52,10 @@ import { useProfile } from '@/hooks/use-profile';
 import { useMessages } from '@/hooks/use-messages';
 import { useSendMessage } from '@/hooks/use-send-message';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
-import { useSpacesStore } from '@/lib/spaces-store';
+import {
+  getDesktopWorkspaceHeightClass,
+  useSpacesStore,
+} from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
 import { usePresence } from '@/hooks/use-presence';
 import { MessageList } from '@/components/chat/message-list';
@@ -147,6 +150,7 @@ export default function SpaceChannelPage() {
   const queryClient = useQueryClient();
   const { subscribeChannel, status: wsStatus } = useWsClient();
   const clearChannelUnread = useSpacesStore((s) => s.clearChannelUnread);
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
   const kickMemberMutation = useKickMember(spaceId);
   const updateMemberNicknameMutation = useUpdateMemberNickname(spaceId);
 
@@ -495,7 +499,12 @@ export default function SpaceChannelPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] md:h-[calc(100vh-4.75rem)] bg-background overflow-hidden">
+    <div
+      className={cn(
+        'flex h-[calc(100vh-3.5rem)] bg-background overflow-hidden',
+        getDesktopWorkspaceHeightClass(dockEdge, 'screen')
+      )}
+    >
       {/* Main Channel Thread */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Header */}
