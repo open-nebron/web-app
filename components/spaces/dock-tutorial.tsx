@@ -17,7 +17,7 @@ const TUTORIAL_STEPS: TutorialStep[] = [
   {
     title: 'Quick navigation dock',
     description:
-      'Switch between Home, Direct Messages, and Spaces from here. In chat and channel screens, click or hover the bottom Dock tab (or press Alt+D) to toggle it.',
+      'Switch between Home, Direct Messages, and Spaces from here. In chat and channel screens, click the bottom Dock tab (or press Alt+D) to toggle it.',
     icon: <Layers className="w-4 h-4" />,
   },
   {

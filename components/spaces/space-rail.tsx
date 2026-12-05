@@ -380,14 +380,6 @@ export function SpaceRail({
     };
   }, []);
 
-  const revealAutoHiddenDock = useCallback(() => {
-    if (hideDockTimerRef.current) {
-      clearTimeout(hideDockTimerRef.current);
-      hideDockTimerRef.current = null;
-    }
-    setDockRevealed(true);
-  }, []);
-
   const closeAutoHiddenDock = useCallback(() => {
     if (hideDockTimerRef.current) {
       clearTimeout(hideDockTimerRef.current);
@@ -1288,13 +1280,8 @@ export function SpaceRail({
                 type="button"
                 data-testid="macos-dock-reveal-handle"
                 aria-label="Toggle navigation dock (Alt+D)"
-                onMouseEnter={revealAutoHiddenDock}
-                onFocus={revealAutoHiddenDock}
-                onClick={() => {
-                  setDockPinnedOpen(true);
-                  setDockRevealed(true);
-                }}
-                className="pointer-events-auto h-6 w-44 rounded-t-xl border border-b-0 border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-md shadow-[0_-4px_18px_rgba(0,0,0,0.22)] flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:h-7 transition-all duration-150 focus:outline-none"
+                onClick={toggleAutoHiddenDock}
+                className="pointer-events-auto h-6 w-44 rounded-t-xl border border-b-0 border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-md shadow-[0_-4px_18px_rgba(0,0,0,0.22)] flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:h-7 hover:border-foreground/40 transition-all duration-150 focus-visible:ring-1 focus-visible:ring-foreground/50 focus:outline-none"
               >
                 <ChevronUp className="w-3.5 h-3.5" />
                 <span>Dock</span>
@@ -1302,7 +1289,6 @@ export function SpaceRail({
             </div>
           )}
           <div
-            onMouseEnter={autoHideDock ? revealAutoHiddenDock : undefined}
             className={cn(
               'fixed bottom-3.5 left-0 right-0 z-30 hidden md:flex px-4 transition-all duration-200 ease-out',
               justifyClass,
