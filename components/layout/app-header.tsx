@@ -3,12 +3,9 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useProfile } from '@/hooks/use-profile';
-import { useWsStatus } from '@/hooks/use-ws';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { normalizeStorageUrl } from '@/lib/utils';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 
 interface AppHeaderProps {
   title: string;
@@ -18,27 +15,12 @@ interface AppHeaderProps {
 
 export function AppHeader({ title, actions, leading }: AppHeaderProps) {
   const { data: profile, isLoading } = useProfile();
-  const wsStatus = useWsStatus();
 
   const userInitial = profile?.name
     ? profile.name[0].toUpperCase()
     : profile?.username
     ? profile.username[0].toUpperCase()
     : 'U';
-
-  const wsStatusText = {
-    connected: 'Real-time connected',
-    connecting: 'Connecting to chat server...',
-    disconnected: 'Disconnected. Reconnecting...',
-    'auth-failed': 'Authentication failed. Please re-login.',
-  }[wsStatus] || 'Connecting...';
-
-  const wsDotColor = {
-    connected: 'bg-emerald-500',
-    connecting: 'bg-amber-500',
-    disconnected: 'bg-rose-500',
-    'auth-failed': 'bg-rose-600',
-  }[wsStatus] || 'bg-amber-500';
 
   return (
     <header className="h-14 md:h-16 border-b border-[color:var(--home-hairline)] px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 bg-background/92 backdrop-blur supports-[backdrop-filter]:bg-background/75 sticky top-0 z-sticky">
@@ -47,24 +29,6 @@ export function AppHeader({ title, actions, leading }: AppHeaderProps) {
         <h1 className="font-display text-lg md:text-xl font-semibold tracking-tight text-foreground truncate">
           {title}
         </h1>
-
-        {/* Real-time status badge */}
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div
-                aria-label={wsStatusText}
-                className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-muted/60 border text-[11px] text-muted-foreground cursor-default select-none shrink-0"
-              >
-                <span className={cn('w-2 h-2 rounded-full', wsDotColor)} />
-                <span className="hidden sm:inline capitalize">{wsStatus}</span>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              <p>{wsStatusText}</p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
       </div>
 
       <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
