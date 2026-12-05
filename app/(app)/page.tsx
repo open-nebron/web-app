@@ -338,16 +338,6 @@ export default function HomePage() {
               );
             })}
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => void handleManualRefresh()}
-            aria-label="Refresh feed"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground shrink-0"
-          >
-            <RefreshCw className={cn('w-4 h-4', isRefreshingPull && 'animate-spin text-[color:var(--home-accent)]')} />
-          </Button>
         </div>
       </header>
 
