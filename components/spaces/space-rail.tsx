@@ -24,7 +24,6 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -317,7 +316,6 @@ export function SpaceRail({
   const [draggingPrimaryId, setDraggingPrimaryId] = useState<string | null>(null);
   const [draggingSpaceId, setDraggingSpaceId] = useState<string | null>(null);
   const [dockRevealed, setDockRevealed] = useState(false);
-  const [dockPinnedOpen, setDockPinnedOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
 
   const dockAsideRef = useRef<HTMLElement>(null);
@@ -338,8 +336,7 @@ export function SpaceRail({
     createDialogOpen ||
     Boolean(draggingPrimaryId) ||
     Boolean(draggingSpaceId);
-  const isDockShown =
-    !autoHideDock || dockRevealed || dockPinnedOpen || hasInteractiveLock;
+  const isDockShown = !autoHideDock || dockRevealed || hasInteractiveLock;
   const tooltipSide = OPPOSITE_SIDE[effectiveEdge];
   const tooltipOffset = isFloatingBottom ? 10 : 6;
   const sidebarInsetPx = sidebarInsetClass === 'md:left-60' ? 240 : 256;
@@ -368,7 +365,6 @@ export function SpaceRail({
 
   useEffect(() => {
     setDockRevealed(false);
-    setDockPinnedOpen(false);
     if (hideDockTimerRef.current) {
       clearTimeout(hideDockTimerRef.current);
       hideDockTimerRef.current = null;
@@ -416,7 +412,6 @@ export function SpaceRail({
       hideDockTimerRef.current = null;
     }
     setDockRevealed(false);
-    setDockPinnedOpen(false);
   }, [clearHoverRevealTimer]);
 
   const toggleAutoHiddenDock = useCallback(() => {
@@ -425,21 +420,17 @@ export function SpaceRail({
       clearTimeout(hideDockTimerRef.current);
       hideDockTimerRef.current = null;
     }
-    setDockPinnedOpen((prev) => {
-      const next = !prev;
-      setDockRevealed(next);
-      return next;
-    });
+    setDockRevealed((prev) => !prev);
   }, [clearHoverRevealTimer]);
 
   const collapseAutoHiddenDockSoon = useCallback(() => {
-    if (!autoHideDock || dockPinnedOpen) return;
+    if (!autoHideDock) return;
     if (hideDockTimerRef.current) return;
     hideDockTimerRef.current = setTimeout(() => {
       setDockRevealed(false);
       hideDockTimerRef.current = null;
     }, 200);
-  }, [autoHideDock, dockPinnedOpen]);
+  }, [autoHideDock]);
 
   useEffect(() => {
     if (!autoHideDock) return;
@@ -447,7 +438,7 @@ export function SpaceRail({
       if (e.altKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         toggleAutoHiddenDock();
-      } else if (e.key === 'Escape' && (dockRevealed || dockPinnedOpen) && !stackOpen && !createDialogOpen) {
+      } else if (e.key === 'Escape' && dockRevealed && !stackOpen && !createDialogOpen) {
         closeAutoHiddenDock();
       }
     };
@@ -456,7 +447,6 @@ export function SpaceRail({
   }, [
     autoHideDock,
     dockRevealed,
-    dockPinnedOpen,
     stackOpen,
     createDialogOpen,
     toggleAutoHiddenDock,
@@ -464,10 +454,10 @@ export function SpaceRail({
   ]);
 
   useEffect(() => {
-    if (!autoHideDock || (!dockRevealed && !dockPinnedOpen)) return;
+    if (!autoHideDock || !dockRevealed) return;
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (hasInteractiveLock || dockPinnedOpen) {
+      if (hasInteractiveLock) {
         if (hideDockTimerRef.current) {
           clearTimeout(hideDockTimerRef.current);
           hideDockTimerRef.current = null;
@@ -525,7 +515,6 @@ export function SpaceRail({
   }, [
     autoHideDock,
     dockRevealed,
-    dockPinnedOpen,
     hasInteractiveLock,
     collapseAutoHiddenDockSoon,
     closeAutoHiddenDock,
@@ -1252,7 +1241,7 @@ export function SpaceRail({
         </div>
       )}
 
-      {/* Pinned Stack (+N), Create/Join (+), and Hide controls */}
+      {/* Pinned Stack (+N) & Create/Join (+) controls */}
       <div
         className={cn(
           'shrink-0 flex items-center',
@@ -1263,26 +1252,6 @@ export function SpaceRail({
       >
         {stackLauncher}
         {addSpaceButton}
-        {autoHideDock && (
-          <TooltipProvider delayDuration={150}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={closeAutoHiddenDock}
-                  aria-label="Hide navigation dock"
-                  data-testid="macos-dock-collapse-btn"
-                  className="w-8 h-10 rounded-[10px] border border-border/60 bg-muted/60 hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors shrink-0"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={10} className="text-xs font-medium">
-                Hide dock (Alt+D)
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        )}
       </div>
     </aside>
   );
