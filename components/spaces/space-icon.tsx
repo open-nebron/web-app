@@ -22,6 +22,7 @@ interface SpaceIconProps {
   unreadCount?: number;
   mentionCount?: number;
   orientation?: 'dock' | 'vertical';
+  suppressTooltip?: boolean;
 }
 
 export function SpaceIcon({
@@ -30,6 +31,7 @@ export function SpaceIcon({
   unreadCount = 0,
   mentionCount = 0,
   orientation = 'dock',
+  suppressTooltip = false,
 }: SpaceIconProps) {
   const queryClient = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -57,7 +59,7 @@ export function SpaceIcon({
   return (
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>
       <TooltipProvider delayDuration={150}>
-        <Tooltip>
+        <Tooltip open={suppressTooltip ? false : undefined}>
           <TooltipTrigger asChild>
             <PopoverAnchor asChild>
               <div
@@ -97,6 +99,7 @@ export function SpaceIcon({
 
                 <Link
                   href={`/spaces/${space.id}`}
+                  draggable={false}
                   data-testid={`space-rail-item-${space.id}`}
                   className={cn(
                     'relative flex items-center justify-center text-xs font-bold transition-all duration-200 ease-out overflow-hidden border',
@@ -113,6 +116,7 @@ export function SpaceIcon({
                     <img
                       src={normalizeStorageUrl(space.iconKey)}
                       alt={space.name}
+                      draggable={false}
                       className="w-full h-full object-cover"
                     />
                   ) : (
