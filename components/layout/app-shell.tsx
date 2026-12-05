@@ -137,7 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Button>
           )}
         </div>
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto pb-16 md:pb-0 outline-none">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-16 md:pb-0 outline-none">
           {children}
         </main>
       </div>

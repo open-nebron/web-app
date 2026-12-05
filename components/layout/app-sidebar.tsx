@@ -120,9 +120,9 @@ export function AppSidebar() {
   const isChatActive = pathname.startsWith('/chat');
 
   return (
-    <aside className="w-64 border-r bg-card flex flex-col h-screen select-none">
+    <aside className="w-64 shrink-0 border-r bg-card flex flex-col h-screen sticky top-0 select-none">
       {/* Brand Header */}
-      <div className="h-16 border-b flex items-center px-6 space-x-2.5">
+      <div className="h-16 shrink-0 border-b flex items-center px-6 space-x-2.5">
         <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-display font-semibold">
           N
         </div>
