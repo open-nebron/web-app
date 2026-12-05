@@ -54,6 +54,7 @@ import {
 import type { Space } from '@/lib/spaces-api';
 import { SpaceIcon } from './space-icon';
 import { CreateSpaceDialog } from './create-space-dialog';
+import { DOCK_TUTORIAL_SEEN_KEY, DockTutorial } from './dock-tutorial';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 const MAX_DOCK_SPACES = 12;
@@ -314,7 +315,10 @@ export function SpaceRail({
   const [draggingPrimaryId, setDraggingPrimaryId] = useState<string | null>(null);
   const [draggingSpaceId, setDraggingSpaceId] = useState<string | null>(null);
   const [dockRevealed, setDockRevealed] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
 
+  const dockAsideRef = useRef<HTMLElement>(null);
+  const revealHandleRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const recentDragAtRef = useRef(0);
   const hideDockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -324,17 +328,38 @@ export function SpaceRail({
   const isFloatingBottom = effectiveEdge === 'bottom';
   const isTopBar = effectiveEdge === 'top';
   const autoHideDock = isFloatingBottom && isImmersiveDockRoute(pathname);
-  const isDockShown =
-    !autoHideDock ||
-    dockRevealed ||
+  const hasInteractiveLock =
     Boolean(dragPreview) ||
     stackOpen ||
     createDialogOpen ||
     Boolean(draggingPrimaryId) ||
     Boolean(draggingSpaceId);
+  const isDockShown = !autoHideDock || dockRevealed || hasInteractiveLock;
   const tooltipSide = OPPOSITE_SIDE[effectiveEdge];
   const tooltipOffset = isFloatingBottom ? 10 : 6;
   const sidebarInsetPx = sidebarInsetClass === 'md:left-60' ? 240 : 256;
+
+  const dismissTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    try {
+      localStorage.setItem(DOCK_TUTORIAL_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
+  useEffect(() => {
+    if (forceVertical || !isFloatingBottom || autoHideDock) return;
+    try {
+      if (localStorage.getItem(DOCK_TUTORIAL_SEEN_KEY) === '1') return;
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setTutorialOpen(true);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [forceVertical, isFloatingBottom, autoHideDock]);
 
   useEffect(() => {
     setDockRevealed(false);
@@ -358,14 +383,79 @@ export function SpaceRail({
     setDockRevealed(true);
   }, []);
 
-  const scheduleHideAutoHiddenDock = useCallback(() => {
+  const collapseAutoHiddenDockSoon = useCallback(() => {
     if (!autoHideDock) return;
-    if (hideDockTimerRef.current) clearTimeout(hideDockTimerRef.current);
+    if (hideDockTimerRef.current) return;
     hideDockTimerRef.current = setTimeout(() => {
       setDockRevealed(false);
       hideDockTimerRef.current = null;
-    }, 220);
+    }, 200);
   }, [autoHideDock]);
+
+  useEffect(() => {
+    if (!autoHideDock || !dockRevealed) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (hasInteractiveLock) {
+        if (hideDockTimerRef.current) {
+          clearTimeout(hideDockTimerRef.current);
+          hideDockTimerRef.current = null;
+        }
+        return;
+      }
+
+      const rect = dockAsideRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const dockTopThreshold = Math.min(rect.top - 20, window.innerHeight - 96);
+      const insideDockZone =
+        e.clientX >= rect.left - 24 &&
+        e.clientX <= rect.right + 24 &&
+        e.clientY >= dockTopThreshold;
+
+      if (insideDockZone) {
+        if (hideDockTimerRef.current) {
+          clearTimeout(hideDockTimerRef.current);
+          hideDockTimerRef.current = null;
+        }
+      } else {
+        collapseAutoHiddenDockSoon();
+      }
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (hasInteractiveLock) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        dockAsideRef.current?.contains(target) ||
+        revealHandleRef.current?.contains(target) ||
+        target.closest('[data-radix-popper-content-wrapper]')
+      ) {
+        return;
+      }
+      if (hideDockTimerRef.current) {
+        clearTimeout(hideDockTimerRef.current);
+        hideDockTimerRef.current = null;
+      }
+      setDockRevealed(false);
+    };
+
+    const handleWindowBlur = () => {
+      if (!hasInteractiveLock) {
+        setDockRevealed(false);
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [autoHideDock, dockRevealed, hasInteractiveLock, collapseAutoHiddenDockSoon]);
 
   useEffect(() => {
     const storedPrimary = readStoredStringArray(PRIMARY_ORDER_STORAGE_KEY);
@@ -512,6 +602,7 @@ export function SpaceRail({
     (edge: DockEdge, align: DockAlign) => {
       setDockEdge(edge);
       setDockAlign(align);
+      dismissTutorial();
       try {
         localStorage.setItem(DOCK_EDGE_STORAGE_KEY, edge);
         localStorage.setItem(DOCK_ALIGN_STORAGE_KEY, align);
@@ -519,7 +610,7 @@ export function SpaceRail({
         // Ignore storage error
       }
     },
-    [setDockEdge, setDockAlign]
+    [setDockEdge, setDockAlign, dismissTutorial]
   );
 
   const startBarEdgeDrag = (e: React.PointerEvent<HTMLElement>) => {
@@ -937,6 +1028,7 @@ export function SpaceRail({
 
   const dockContent = (
     <aside
+      ref={dockAsideRef}
       aria-label="Spaces rail"
       data-testid={
         forceVertical
@@ -1121,6 +1213,7 @@ export function SpaceRail({
               )}
             >
               <button
+                ref={revealHandleRef}
                 type="button"
                 data-testid="macos-dock-reveal-handle"
                 aria-label="Show navigation dock"
@@ -1135,7 +1228,6 @@ export function SpaceRail({
           )}
           <div
             onMouseEnter={autoHideDock ? revealAutoHiddenDock : undefined}
-            onMouseLeave={autoHideDock ? scheduleHideAutoHiddenDock : undefined}
             className={cn(
               'fixed bottom-3.5 left-0 right-0 z-30 hidden md:flex px-4 transition-all duration-200 ease-out',
               justifyClass,
@@ -1147,6 +1239,12 @@ export function SpaceRail({
           >
             {dockContent}
           </div>
+          <DockTutorial
+            open={tutorialOpen}
+            align={dockAlign}
+            sidebarInsetClass={sidebarInsetClass}
+            onDismiss={dismissTutorial}
+          />
         </>
       ) : isTopBar ? (
         <div
