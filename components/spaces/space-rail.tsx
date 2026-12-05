@@ -325,6 +325,7 @@ export function SpaceRail({
   const scrollRef = useRef<HTMLDivElement>(null);
   const recentDragAtRef = useRef(0);
   const hideDockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const effectiveEdge: DockEdge = forceVertical ? 'left' : dockEdge;
   const isHorizontal = effectiveEdge === 'bottom' || effectiveEdge === 'top';
@@ -372,24 +373,54 @@ export function SpaceRail({
       clearTimeout(hideDockTimerRef.current);
       hideDockTimerRef.current = null;
     }
+    if (hoverRevealTimerRef.current) {
+      clearTimeout(hoverRevealTimerRef.current);
+      hoverRevealTimerRef.current = null;
+    }
   }, [pathname]);
 
   useEffect(() => {
     return () => {
       if (hideDockTimerRef.current) clearTimeout(hideDockTimerRef.current);
+      if (hoverRevealTimerRef.current) clearTimeout(hoverRevealTimerRef.current);
     };
   }, []);
 
+  const clearHoverRevealTimer = useCallback(() => {
+    if (hoverRevealTimerRef.current) {
+      clearTimeout(hoverRevealTimerRef.current);
+      hoverRevealTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHoverRevealDock = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType !== 'mouse') return;
+      clearHoverRevealTimer();
+      hoverRevealTimerRef.current = setTimeout(() => {
+        if (hideDockTimerRef.current) {
+          clearTimeout(hideDockTimerRef.current);
+          hideDockTimerRef.current = null;
+        }
+        setDockRevealed(true);
+        hoverRevealTimerRef.current = null;
+      }, 80);
+    },
+    [clearHoverRevealTimer]
+  );
+
   const closeAutoHiddenDock = useCallback(() => {
+    clearHoverRevealTimer();
     if (hideDockTimerRef.current) {
       clearTimeout(hideDockTimerRef.current);
       hideDockTimerRef.current = null;
     }
     setDockRevealed(false);
     setDockPinnedOpen(false);
-  }, []);
+  }, [clearHoverRevealTimer]);
 
   const toggleAutoHiddenDock = useCallback(() => {
+    clearHoverRevealTimer();
     if (hideDockTimerRef.current) {
       clearTimeout(hideDockTimerRef.current);
       hideDockTimerRef.current = null;
@@ -399,7 +430,7 @@ export function SpaceRail({
       setDockRevealed(next);
       return next;
     });
-  }, []);
+  }, [clearHoverRevealTimer]);
 
   const collapseAutoHiddenDockSoon = useCallback(() => {
     if (!autoHideDock || dockPinnedOpen) return;
@@ -1279,7 +1310,9 @@ export function SpaceRail({
                 ref={revealHandleRef}
                 type="button"
                 data-testid="macos-dock-reveal-handle"
-                aria-label="Toggle navigation dock (Alt+D)"
+                aria-label="Hover or click to toggle navigation dock (Alt+D)"
+                onPointerEnter={scheduleHoverRevealDock}
+                onPointerLeave={clearHoverRevealTimer}
                 onClick={toggleAutoHiddenDock}
                 className="pointer-events-auto h-6 w-44 rounded-t-xl border border-b-0 border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-md shadow-[0_-4px_18px_rgba(0,0,0,0.22)] flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:h-7 hover:border-foreground/40 transition-all duration-150 focus-visible:ring-1 focus-visible:ring-foreground/50 focus:outline-none"
               >
