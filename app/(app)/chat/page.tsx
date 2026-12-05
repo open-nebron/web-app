@@ -6,7 +6,7 @@ import { EmptyChatState } from '@/components/chat/empty-state';
 
 export default function ChatPage() {
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] md:h-dvh w-full overflow-hidden bg-background">
+    <div className="flex h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4.75rem)] w-full overflow-hidden bg-background">
       {/* Sidebar: Full width on mobile, 340px-380px on desktop */}
       <div className="w-full md:w-80 lg:w-96 shrink-0 h-full">
         <ConversationList />

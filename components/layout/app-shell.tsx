@@ -72,9 +72,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Desktop Two-Sidebar Layout */}
+      {/* Desktop Sidebar */}
       <div className="hidden md:flex shrink-0">
-        <SpaceRail activeSpaceId={spaceId} />
         {spaceId ? (
           <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />
         ) : (
@@ -90,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileNavOpen(false)}
           />
           <div className="relative flex z-dropdown h-full bg-card shadow-xl">
-            <SpaceRail activeSpaceId={spaceId} />
+            <SpaceRail activeSpaceId={spaceId} orientation="vertical" />
             {spaceId ? (
               <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />
             ) : (
@@ -137,10 +136,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Button>
           )}
         </div>
-        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-16 md:pb-0 outline-none">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-16 md:pb-24 outline-none">
           {children}
         </main>
       </div>
+
+      {/* Desktop macOS-style floating bottom dock */}
+      <SpaceRail
+        activeSpaceId={spaceId}
+        orientation="dock"
+        sidebarInsetClass={spaceId ? 'md:left-60' : 'md:left-64'}
+      />
 
       <MobileBottomNav />
 

@@ -331,7 +331,7 @@ export function VoiceStage({
   const canModerateMembers = canMuteMembersPerm || canDeafenMembersPerm;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)] md:h-screen bg-background">
+    <div className="flex flex-col h-[calc(100vh-3.5rem)] md:h-[calc(100vh-4.75rem)] bg-background">
       {/* Header */}
       <header className="h-14 border-b px-5 flex items-center justify-between shrink-0 bg-card/40">
         <div className="flex items-center gap-2.5 min-w-0">

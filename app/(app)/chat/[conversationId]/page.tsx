@@ -425,7 +425,7 @@ export default function ConversationPage() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] md:h-dvh w-full overflow-hidden bg-background">
+    <div className="flex h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4.75rem)] w-full overflow-hidden bg-background">
       {/* Desktop Conversation Sidebar */}
       <div className="hidden md:block w-80 lg:w-96 shrink-0 h-full border-r">
         <ConversationList activeId={conversationId} />

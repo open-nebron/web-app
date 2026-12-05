@@ -495,7 +495,7 @@ export default function SpaceChannelPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] md:h-screen bg-background overflow-hidden">
+    <div className="flex h-[calc(100vh-3.5rem)] md:h-[calc(100vh-4.75rem)] bg-background overflow-hidden">
       {/* Main Channel Thread */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Header */}
