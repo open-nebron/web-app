@@ -25,6 +25,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { toast } from '@/components/ui/use-toast';
 import { triggerHaptic } from '@/lib/haptics';
+import { useSpacesStore } from '@/lib/spaces-store';
+import { cn } from '@/lib/utils';
 
 interface MessageComposerProps {
   conversationId: string;
@@ -54,6 +56,7 @@ export function MessageComposer({
   const queryClient = useQueryClient();
   const prefersReducedMotion = useReducedMotion();
   const { drafts, setDraft, clearDraft, editingMessage, clearEditingMessage, replyingTo, clearReplyingTo } = useChatStore();
+  const dockEdge = useSpacesStore((s) => s.dockEdge);
   const initialDraft = drafts[conversationId] || '';
   const [text, setText] = useState(initialDraft);
   const [dismissedPreviewUrl, setDismissedPreviewUrl] = useState<string | null>(null);
@@ -325,7 +328,12 @@ export function MessageComposer({
   };
 
   return (
-    <div className="relative p-3 bg-background border-t">
+    <div
+      className={cn(
+        'relative p-3 bg-background border-t',
+        dockEdge === 'bottom' && 'md:pb-7'
+      )}
+    >
       {mentionQuery && mentionResults.length > 0 && (
         <div
           className="absolute bottom-full left-3 right-3 mb-1.5 z-30 bg-popover border rounded-xl shadow-lg overflow-hidden max-w-sm"
