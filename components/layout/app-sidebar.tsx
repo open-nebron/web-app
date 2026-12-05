@@ -131,7 +131,7 @@ export function AppSidebar() {
             Nebron
           </span>
           <span className="text-[11px] text-muted-foreground">
-            Social workspace
+            Platform
           </span>
         </div>
       </div>

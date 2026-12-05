@@ -17,5 +17,5 @@ Configured in `app/layout.tsx`:
 ## Layout & Rhythm
 - **Home (`/`)**:
   - Sticky `AppHeader` followed by a hairline-delimited sticky feed tab bar (`For you`, `Following`, `Following tags`) with a crisp `2px` monochrome active underline.
-  - Unified center timeline (`max-w-[640px]`, hairline-framed `border-x` with `divide-y` across compact `StoryBar`, flush `PostComposer`, inline recommendation reason caption, and hairline-separated `PostCard` stream — zero stacked nested boxes).
-  - Sticky `300px` right rail on desktop hosting `Suggested creators` and compact `<kbd>` keyboard shortcuts.
+  - Centered content shell (`max-w-5xl` container with `max-w-2xl` primary feed column) containing full `64px` `StoryBar`, `GoLiveBanner` (with `View all` and per-stream `Watch` controls), `find-friends-onboarding-banner`, bordered `PostComposer`, `cold-start-banner`, and bordered `PostCard` stream using `--home-surface` and `--home-hairline`.
+  - Sticky `320px` (`w-80`) right rail on desktop hosting `Suggested for you` (`SuggestedUsersWidget`) and `<kbd>` keyboard shortcuts.

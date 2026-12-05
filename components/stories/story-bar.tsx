@@ -67,7 +67,7 @@ export function StoryBar() {
   return (
     <>
       <div
-        className="w-full px-4 py-3"
+        className="w-full p-3.5 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)]"
         data-testid="story-bar"
         onTouchStart={(e) => {
           touchStartYRef.current = e.touches[0]?.clientY ?? null;

@@ -44,7 +44,7 @@ export function SuggestedUsersWidget() {
     >
       <div className="flex items-center justify-between">
         <h2 className="font-display text-sm font-semibold tracking-tight text-foreground">
-          Suggested creators
+          Suggested for you
         </h2>
         <Link
           href="/explore"

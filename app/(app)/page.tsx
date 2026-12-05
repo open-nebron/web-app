@@ -275,7 +275,7 @@ export default function HomePage() {
 
   const showFindFriendsBanner = isWithinFirst7Days && !findFriendsDismissed;
   const showColdStartBanner =
-    !showFindFriendsBanner && isForYou && recommended.isColdStart && !coldStartDismissed;
+    isForYou && recommended.isColdStart && !coldStartDismissed;
 
   return (
     <div
@@ -411,42 +411,29 @@ export default function HomePage() {
       )}
 
       {/* Primary Two-Column Stream + Context Rail */}
-      <div className="max-w-[1040px] mx-auto px-0 sm:px-6 flex gap-8 items-start justify-center">
-        <div className="flex-1 min-w-0 max-w-[640px] sm:border-x border-[color:var(--home-hairline)] min-h-[calc(100vh-120px)] divide-y divide-[color:var(--home-hairline)]">
-          {/* Inline Stories & Live Pulse */}
+      <div className="max-w-5xl mx-auto px-4 md:px-6 py-5 flex gap-8 items-start justify-center">
+        <div className="flex-1 min-w-0 max-w-2xl space-y-5">
+          {/* Stories bar at top of home feed */}
           <StoryBar />
+
+          {/* Active live streams strip (max 3, followed prioritized) */}
           <GoLiveBanner />
 
-          {/* Flush Integrated Composer */}
-          <PostComposer
-            placeholder="Share a thought, link, or update..."
-            className="rounded-none border-0 bg-transparent px-4 py-3 shadow-none"
-            onSuccess={() => {
-              recommended.refetch();
-              chronological.refetch();
-            }}
-          />
-
-          {/* Single subtle contextual notice (monochrome hairline bar, never stacked) */}
+          {/* Dismissible Find Friends banner for new users (first 7 days) */}
           {showFindFriendsBanner && (
             <div
               data-testid="find-friends-onboarding-banner"
-              className="flex items-center justify-between gap-3 bg-[color:var(--home-surface-subtle)]/50 px-4 py-2.5 text-xs"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] px-4 py-3 text-sm"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <UserPlus className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                <p className="text-muted-foreground truncate">
-                  Import a CSV contact list to find people you know.
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UserPlus className="w-4 h-4 text-foreground shrink-0" />
+                <p className="text-foreground">
+                  New to Nebron? Find friends by syncing a CSV of your contacts.
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Link href="/find-friends">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2.5 text-xs rounded-full border-[color:var(--home-hairline)]"
-                  >
+                  <Button type="button" size="sm" variant="default" className="h-7 text-xs rounded-full">
                     Find friends
                   </Button>
                 </Link>
@@ -454,7 +441,7 @@ export default function HomePage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                  className="h-6 w-6"
                   onClick={dismissFindFriendsBanner}
                   aria-label="Dismiss find friends banner"
                 >
@@ -464,22 +451,33 @@ export default function HomePage() {
             </div>
           )}
 
+          {/* Post composer */}
+          <PostComposer
+            placeholder="What's happening?"
+            className="border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] shadow-none"
+            onSuccess={() => {
+              recommended.refetch();
+              chronological.refetch();
+            }}
+          />
+
           {showColdStartBanner && (
             <div
-              className="flex items-center justify-between gap-3 bg-[color:var(--home-surface-subtle)]/50 px-4 py-2.5 text-xs"
+              className="flex items-start justify-between gap-3 rounded-xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] px-4 py-3 text-sm"
               data-testid="cold-start-banner"
             >
-              <div className="flex items-center gap-2 text-muted-foreground min-w-0">
-                <Compass className="w-3.5 h-3.5 shrink-0" />
-                <p className="truncate">
-                  Popular posts right now — interact with posts you like to tune your feed.
+              <div className="flex items-center gap-2.5 text-foreground">
+                <Compass className="w-4 h-4 text-muted-foreground shrink-0" />
+                <p>
+                  Welcome! Here&apos;s what&apos;s popular. Like a few posts to see personalized
+                  recommendations.
                 </p>
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                className="h-6 w-6 shrink-0"
                 onClick={dismissColdStartBanner}
                 aria-label="Dismiss banner"
               >
@@ -488,11 +486,11 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Main Feed Content */}
+          {/* Loading state */}
           {isFeedLoading ? (
-            <div className="divide-y divide-[color:var(--home-hairline)]">
+            <div className="space-y-3">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="p-4 space-y-3 min-h-[144px]">
+                <div key={i} className="p-4 border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-3 min-h-[144px]">
                   <div className="flex items-center gap-3">
                     <Skeleton className={cn('w-10 h-10 rounded-full shrink-0', STAGGER_DELAY_CLASSES[i])} />
                     <div className="space-y-1.5 flex-1">
@@ -505,7 +503,7 @@ export default function HomePage() {
               ))}
             </div>
           ) : isFeedError && posts.length === 0 ? (
-            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center space-y-3">
+            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-3">
               <MessageSquareOff className="w-10 h-10 text-muted-foreground" />
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-semibold text-foreground">
@@ -516,7 +514,7 @@ export default function HomePage() {
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => refetchFeed()}>
-                Retry feed
+                Retry
               </Button>
             </div>
           ) : posts.length > 0 ? (
@@ -528,17 +526,16 @@ export default function HomePage() {
               fetchNextPage={fetchNextPage}
               focusedIndex={focusedPostIndex}
               impressionSource={isForYou ? 'recommendations' : 'feed'}
-              variant="timeline"
             />
           ) : isFollowingZero || isForYou ? (
-            <section className="p-6 space-y-5">
+            <section className="border border-dashed border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] p-6 space-y-5">
               <div className="text-center space-y-1.5">
                 <Users className="w-8 h-8 text-muted-foreground mx-auto" />
                 <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">
-                  Follow creators to shape your timeline
+                  Find people to follow
                 </h2>
                 <p className="text-sm text-muted-foreground max-w-[46ch] mx-auto">
-                  Start with a few active voices below and their posts will stream directly into your feed.
+                  Your home feed is quiet right now. Follow creators and friends to see their latest updates here.
                 </p>
               </div>
 
@@ -612,25 +609,25 @@ export default function HomePage() {
                 </div>
               ) : (
                 <div className="text-center py-6 text-sm text-muted-foreground">
-                  No creator suggestions available yet. Explore public topics or publish the first post above.
+                  No suggestions available right now. Check back soon!
                 </div>
               )}
             </section>
           ) : (
-            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center space-y-2">
+            <div className="min-h-[360px] flex flex-col items-center justify-center p-8 text-center border border-[color:var(--home-hairline)] rounded-xl bg-[color:var(--home-surface)] space-y-2">
               <MessageSquareOff className="w-10 h-10 text-muted-foreground mb-1" />
               <h2 className="font-display text-lg font-semibold text-foreground">
-                Quiet timeline for now
+                No posts yet from people you follow
               </h2>
               <p className="text-sm max-w-[44ch] text-center text-muted-foreground">
-                When accounts or tags you follow publish updates, they will appear here in chronological order.
+                When people you follow post updates or thoughts, they will appear here in your feed.
               </p>
             </div>
           )}
         </div>
 
-        {/* Sticky Context Rail (Desktop) */}
-        <aside className="hidden lg:flex flex-col w-[300px] shrink-0 sticky top-28 py-4 gap-5">
+        {/* Right rail on desktop (hidden on mobile) */}
+        <aside className="hidden lg:flex flex-col w-80 shrink-0 sticky top-28 gap-5">
           <SuggestedUsersWidget />
 
           <div className="border-t border-[color:var(--home-hairline)] pt-3.5 px-1 space-y-2">

@@ -54,7 +54,7 @@ export function StoryTile({
           type="button"
           onClick={onClick}
           className={cn(
-            'w-12 h-12 rounded-full p-0.5 transition-[opacity,transform] duration-150 group-hover:opacity-85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            'w-16 h-16 rounded-full p-0.5 transition-[opacity,transform] duration-150 group-hover:opacity-85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
             ringClass
           )}
         >
@@ -91,9 +91,9 @@ export function StoryTile({
               }
             }}
             aria-label="Add a story"
-            className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-foreground text-background border-2 border-background flex items-center justify-center hover:opacity-90 transition-opacity"
+            className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-foreground text-background border-2 border-background flex items-center justify-center hover:opacity-90 transition-opacity"
           >
-            <Plus className="w-2.5 h-2.5 stroke-[3]" />
+            <Plus className="w-3 h-3 stroke-[3]" />
           </button>
         )}
       </div>
