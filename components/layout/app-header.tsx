@@ -14,9 +14,10 @@ interface AppHeaderProps {
   title: string;
   actions?: React.ReactNode;
   leading?: React.ReactNode;
+  center?: React.ReactNode;
 }
 
-export function AppHeader({ title, actions, leading }: AppHeaderProps) {
+export function AppHeader({ title, actions, leading, center }: AppHeaderProps) {
   const { data: profile, isLoading } = useProfile();
   const wsStatus = useWsStatus();
 
@@ -41,8 +42,18 @@ export function AppHeader({ title, actions, leading }: AppHeaderProps) {
   }[wsStatus] || 'bg-amber-500';
 
   return (
-    <header className="h-14 md:h-16 border-b border-[color:var(--home-hairline)] px-3 sm:px-4 md:px-6 flex items-center justify-between gap-2 bg-[color:var(--home-canvas)]/92 backdrop-blur supports-[backdrop-filter]:bg-[color:var(--home-canvas)]/75 sticky top-0 z-sticky">
-      <div className="flex items-center gap-2 md:gap-3 min-w-0">
+    <header
+      className={cn(
+        'border-b border-[color:var(--home-hairline)] px-3 sm:px-4 md:px-6 flex items-center justify-between gap-x-3 bg-[color:var(--home-canvas)]/92 backdrop-blur supports-[backdrop-filter]:bg-[color:var(--home-canvas)]/75 sticky top-0 z-sticky',
+        center ? 'flex-wrap md:flex-nowrap md:h-16' : 'h-14 md:h-16 gap-2'
+      )}
+    >
+      <div
+        className={cn(
+          'flex items-center gap-2 md:gap-3 min-w-0',
+          center && 'order-1 h-14 md:h-full shrink-0'
+        )}
+      >
         {leading}
         <h1 className="font-display text-lg md:text-xl font-semibold tracking-tight text-foreground truncate">
           {title}
@@ -67,7 +78,18 @@ export function AppHeader({ title, actions, leading }: AppHeaderProps) {
         </TooltipProvider>
       </div>
 
-      <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
+      {center && (
+        <div className="order-3 md:order-2 w-full md:w-auto min-w-0 border-t border-[color:var(--home-hairline)] md:border-t-0 md:h-full flex items-center md:justify-center">
+          {center}
+        </div>
+      )}
+
+      <div
+        className={cn(
+          'flex items-center space-x-2 sm:space-x-4 shrink-0',
+          center && 'order-2 md:order-3 h-14 md:h-full'
+        )}
+      >
         {actions && <div className="flex items-center space-x-2">{actions}</div>}
 
         <Link
