@@ -929,7 +929,7 @@ export function SpaceRail({
           side={tooltipSide}
           align={isHorizontal ? dockAlign : 'end'}
           sideOffset={12}
-          className="w-80 sm:w-96 p-3 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-xl shadow-2xl"
+          className="w-80 sm:w-96 p-3 rounded-2xl border border-[color:var(--home-hairline)] bg-card/95 backdrop-blur-xl shadow-2xl"
         >
           <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[color:var(--home-hairline)]">
             <div className="flex items-center gap-2">
@@ -981,7 +981,7 @@ export function SpaceRail({
                       'relative flex flex-col items-center gap-1.5 p-2 rounded-xl border text-center transition-colors',
                       isActive
                         ? 'bg-accent border-foreground/30 text-foreground'
-                        : 'bg-[color:var(--home-surface-subtle)]/50 border-transparent hover:bg-accent/70 hover:border-[color:var(--home-hairline)] text-foreground'
+                        : 'bg-muted/50 border-transparent hover:bg-accent/70 hover:border-[color:var(--home-hairline)] text-foreground'
                     )}
                   >
                     <div
@@ -1073,7 +1073,7 @@ export function SpaceRail({
     isFloatingBottom
       ? cn(
           isDockShown ? 'pointer-events-auto' : 'pointer-events-none',
-          'flex items-center gap-1.5 pl-1.5 pr-2.5 pt-2 pb-2.5 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/88 backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(0,0,0,0.42)] dark:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.88)] max-w-full',
+          'flex items-center gap-1.5 pl-1.5 pr-2.5 pt-2 pb-2.5 rounded-2xl border border-[color:var(--home-hairline)] bg-card/90 backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(0,0,0,0.42)] dark:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.88)] max-w-full',
           !dragPreview && 'transition-transform duration-200 ease-out'
         )
       : isTopBar
@@ -1283,7 +1283,7 @@ export function SpaceRail({
                 onPointerEnter={scheduleHoverRevealDock}
                 onPointerLeave={clearHoverRevealTimer}
                 onClick={toggleAutoHiddenDock}
-                className="pointer-events-auto h-6 w-44 rounded-t-xl border border-b-0 border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-md shadow-[0_-4px_18px_rgba(0,0,0,0.22)] flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:h-7 hover:border-foreground/40 transition-all duration-150 focus-visible:ring-1 focus-visible:ring-foreground/50 focus:outline-none"
+                className="pointer-events-auto h-6 w-44 rounded-t-xl border border-b-0 border-[color:var(--home-hairline)] bg-card/95 backdrop-blur-md shadow-[0_-4px_18px_rgba(0,0,0,0.22)] flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:h-7 hover:border-foreground/40 transition-all duration-150 focus-visible:ring-1 focus-visible:ring-foreground/50 focus:outline-none"
               >
                 <ChevronUp className="w-3.5 h-3.5" />
                 <span>Dock</span>
@@ -1312,7 +1312,7 @@ export function SpaceRail({
       ) : isTopBar ? (
         <div
           className={cn(
-            'hidden md:flex h-14 w-full shrink-0 border-b border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-xl px-4 items-center z-30',
+            'hidden md:flex h-14 w-full shrink-0 border-b border-[color:var(--home-hairline)] bg-card/95 backdrop-blur-xl px-4 items-center z-30',
             justifyClass
           )}
         >
@@ -1332,7 +1332,7 @@ export function SpaceRail({
               'fixed top-3 bottom-3 left-3 w-12 rounded-2xl border transition-all duration-150',
               dragPreview.edge === 'left'
                 ? 'border-foreground bg-foreground/15 shadow-lg'
-                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+                : 'border-[color:var(--home-hairline)] bg-card/25 opacity-40'
             )}
           />
           <div
@@ -1340,7 +1340,7 @@ export function SpaceRail({
               'fixed top-3 bottom-3 right-3 w-12 rounded-2xl border transition-all duration-150',
               dragPreview.edge === 'right'
                 ? 'border-foreground bg-foreground/15 shadow-lg'
-                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+                : 'border-[color:var(--home-hairline)] bg-card/25 opacity-40'
             )}
           />
           <div
@@ -1348,7 +1348,7 @@ export function SpaceRail({
               'fixed top-3 left-20 right-20 h-12 rounded-2xl border transition-all duration-150',
               dragPreview.edge === 'top'
                 ? 'border-foreground bg-foreground/15 shadow-lg'
-                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+                : 'border-[color:var(--home-hairline)] bg-card/25 opacity-40'
             )}
           />
           <div
@@ -1356,10 +1356,10 @@ export function SpaceRail({
               'fixed bottom-3 left-20 right-20 h-14 rounded-2xl border transition-all duration-150',
               dragPreview.edge === 'bottom'
                 ? 'border-foreground bg-foreground/15 shadow-lg'
-                : 'border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/25 opacity-40'
+                : 'border-[color:var(--home-hairline)] bg-card/25 opacity-40'
             )}
           />
-          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 text-xs font-medium text-foreground shadow-xl">
+          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full border border-[color:var(--home-hairline)] bg-card/95 text-xs font-medium text-foreground shadow-xl">
             Snap to {EDGE_LABELS[dragPreview.edge]}
           </div>
         </div>

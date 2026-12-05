@@ -302,7 +302,7 @@ export default function HomePage() {
       }}
     >
       {/* Compact Sticky Feed Navigation Strip */}
-      <header className="sticky top-14 md:top-0 z-sticky border-b border-[color:var(--home-hairline)] bg-[color:var(--home-canvas)]/92 backdrop-blur-md">
+      <header className="sticky top-14 md:top-0 z-sticky border-b border-[color:var(--home-hairline)] bg-background/92 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-4 md:px-6 h-11 flex items-center justify-between gap-4">
           <div
             role="tablist"

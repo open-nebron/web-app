@@ -84,7 +84,7 @@ export function DockTutorial({
         role="dialog"
         aria-label="Navigation dock guide"
         data-testid="dock-tutorial-card"
-        className="pointer-events-auto relative w-80 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/95 backdrop-blur-xl p-4 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.45)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.9)]"
+        className="pointer-events-auto relative w-80 rounded-2xl border border-[color:var(--home-hairline)] bg-card/95 backdrop-blur-xl p-4 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.45)] dark:shadow-[0_22px_54px_-10px_rgba(0,0,0,0.9)]"
       >
         <div className="flex items-start justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2 min-w-0">
