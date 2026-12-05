@@ -45,12 +45,14 @@ export function normalizeStorageUrl(url: string | null | undefined): string {
 
   // Rewrite ephemeral trycloudflare media URLs pointing to an old tunnel
   if (urlHost.endsWith('.trycloudflare.com') && urlHost !== currentHost.toLowerCase()) {
+    const hasObjectKey = storagePath.length > '/nebron-media/'.length;
+    if (!hasObjectKey) {
+      return '';
+    }
     if (!isLocalHost) {
       return `${origin}${storagePath}`;
     }
-    if (storagePath.length > '/nebron-media/'.length) {
-      return `http://${currentHost}:9000${storagePath}`;
-    }
+    return `http://${currentHost}:9000${storagePath}`;
   }
 
   // When browsing via remote/HTTPS tunnel, rewrite localhost:9000 URLs to same-origin proxy
@@ -65,7 +67,7 @@ export function normalizeStorageUrl(url: string | null | undefined): string {
 }
 
 const QUICK_FIX_URL_PREFIX_RE =
-  /^https?:\/\/(?:minio:9000|(?:localhost|127\.0\.0\.1):9000|[a-z0-9-]+\.trycloudflare\.com)\/nebron-media\/.+$/i;
+  /^https?:\/\/(?:minio:9000|(?:localhost|127\.0\.0\.1):9000|[a-z0-9-]+\.trycloudflare\.com)\/nebron-media(?:\/.*)?$/i;
 
 /**
  * Recursively rewrites stale tunnel / internal MinIO URLs inside API JSON responses.

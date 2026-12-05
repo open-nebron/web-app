@@ -43,6 +43,10 @@ describe('normalizeStorageUrl & normalizeMediaUrlsDeep', () => {
     expect(
       normalizeStorageUrl('http://localhost:9000/nebron-media/posts/u1/pic.jpg')
     ).toBe('https://active-tunnel-123.trycloudflare.com/nebron-media/posts/u1/pic.jpg');
+
+    expect(
+      normalizeStorageUrl('https://dead-tunnel.trycloudflare.com/nebron-media')
+    ).toBe('');
   });
 
   it('deep-normalizes nested API JSON payloads without mutating unrelated fields', () => {
