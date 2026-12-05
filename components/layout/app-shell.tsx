@@ -12,6 +12,7 @@ import { ChannelSidebar } from '@/components/spaces/channel-sidebar';
 import {
   DOCK_ALIGN_STORAGE_KEY,
   DOCK_EDGE_STORAGE_KEY,
+  isImmersiveDockRoute,
   useSpacesStore,
   type DockAlign,
   type DockEdge,
@@ -93,6 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const sidebarInsetClass = spaceId ? 'md:left-60' : 'md:left-64';
   const isTopDocked = dockEdge === 'top';
+  const isImmersive = isImmersiveDockRoute(pathname);
 
   const desktopSidebar = (
     <div className="hidden md:flex shrink-0">
@@ -139,7 +141,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         className={cn(
           'flex-1 min-w-0 pb-16 outline-none',
-          isTopDocked ? 'md:overflow-y-auto md:pb-6' : dockEdge === 'bottom' ? 'md:pb-24' : 'md:pb-0'
+          isTopDocked
+            ? 'md:overflow-y-auto md:pb-6'
+            : dockEdge === 'bottom' && !isImmersive
+            ? 'md:pb-24'
+            : 'md:pb-0'
         )}
       >
         {children}

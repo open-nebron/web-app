@@ -6,13 +6,20 @@ export type DockAlign = 'start' | 'center' | 'end';
 export const DOCK_EDGE_STORAGE_KEY = 'nebron:dock_edge';
 export const DOCK_ALIGN_STORAGE_KEY = 'nebron:dock_align';
 
+export function isImmersiveDockRoute(pathname: string): boolean {
+  if (pathname === '/chat') return true;
+  if (/^\/chat\/[^/]+$/.test(pathname)) {
+    return pathname !== '/chat/mentions' && pathname !== '/chat/requests';
+  }
+  if (/^\/spaces\/[^/]+\/channels(?:\/|$)/.test(pathname)) return true;
+  if (pathname.startsWith('/reels')) return true;
+  return false;
+}
+
 export function getDesktopWorkspaceHeightClass(
   dockEdge: DockEdge,
   unit: 'dvh' | 'screen' = 'dvh'
 ): string {
-  if (dockEdge === 'bottom') {
-    return unit === 'dvh' ? 'md:h-[calc(100dvh-4.75rem)]' : 'md:h-[calc(100vh-4.75rem)]';
-  }
   if (dockEdge === 'top') {
     return unit === 'dvh' ? 'md:h-[calc(100dvh-3.5rem)]' : 'md:h-[calc(100vh-3.5rem)]';
   }

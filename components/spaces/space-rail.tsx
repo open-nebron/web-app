@@ -46,6 +46,7 @@ import { useConversations } from '@/hooks/use-conversations';
 import {
   DOCK_ALIGN_STORAGE_KEY,
   DOCK_EDGE_STORAGE_KEY,
+  isImmersiveDockRoute,
   useSpacesStore,
   type DockAlign,
   type DockEdge,
@@ -312,17 +313,59 @@ export function SpaceRail({
   } | null>(null);
   const [draggingPrimaryId, setDraggingPrimaryId] = useState<string | null>(null);
   const [draggingSpaceId, setDraggingSpaceId] = useState<string | null>(null);
+  const [dockRevealed, setDockRevealed] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const recentDragAtRef = useRef(0);
+  const hideDockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const effectiveEdge: DockEdge = forceVertical ? 'left' : dockEdge;
   const isHorizontal = effectiveEdge === 'bottom' || effectiveEdge === 'top';
   const isFloatingBottom = effectiveEdge === 'bottom';
   const isTopBar = effectiveEdge === 'top';
+  const autoHideDock = isFloatingBottom && isImmersiveDockRoute(pathname);
+  const isDockShown =
+    !autoHideDock ||
+    dockRevealed ||
+    Boolean(dragPreview) ||
+    stackOpen ||
+    createDialogOpen ||
+    Boolean(draggingPrimaryId) ||
+    Boolean(draggingSpaceId);
   const tooltipSide = OPPOSITE_SIDE[effectiveEdge];
   const tooltipOffset = isFloatingBottom ? 10 : 6;
   const sidebarInsetPx = sidebarInsetClass === 'md:left-60' ? 240 : 256;
+
+  useEffect(() => {
+    setDockRevealed(false);
+    if (hideDockTimerRef.current) {
+      clearTimeout(hideDockTimerRef.current);
+      hideDockTimerRef.current = null;
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    return () => {
+      if (hideDockTimerRef.current) clearTimeout(hideDockTimerRef.current);
+    };
+  }, []);
+
+  const revealAutoHiddenDock = useCallback(() => {
+    if (hideDockTimerRef.current) {
+      clearTimeout(hideDockTimerRef.current);
+      hideDockTimerRef.current = null;
+    }
+    setDockRevealed(true);
+  }, []);
+
+  const scheduleHideAutoHiddenDock = useCallback(() => {
+    if (!autoHideDock) return;
+    if (hideDockTimerRef.current) clearTimeout(hideDockTimerRef.current);
+    hideDockTimerRef.current = setTimeout(() => {
+      setDockRevealed(false);
+      hideDockTimerRef.current = null;
+    }, 220);
+  }, [autoHideDock]);
 
   useEffect(() => {
     const storedPrimary = readStoredStringArray(PRIMARY_ORDER_STORAGE_KEY);
@@ -875,7 +918,8 @@ export function SpaceRail({
     'select-none',
     isFloatingBottom
       ? cn(
-          'pointer-events-auto flex items-center gap-1.5 pl-1.5 pr-2.5 pt-2 pb-2.5 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/88 backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(0,0,0,0.42)] dark:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.88)] max-w-full',
+          isDockShown ? 'pointer-events-auto' : 'pointer-events-none',
+          'flex items-center gap-1.5 pl-1.5 pr-2.5 pt-2 pb-2.5 rounded-2xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)]/88 backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(0,0,0,0.42)] dark:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.88)] max-w-full',
           !dragPreview && 'transition-transform duration-200 ease-out'
         )
       : isTopBar
@@ -1067,15 +1111,43 @@ export function SpaceRail({
   return (
     <>
       {isFloatingBottom ? (
-        <div
-          className={cn(
-            'pointer-events-none fixed bottom-3.5 left-0 right-0 z-30 hidden md:flex px-4',
-            justifyClass,
-            sidebarInsetClass
+        <>
+          {autoHideDock && !isDockShown && (
+            <div
+              className={cn(
+                'pointer-events-none fixed bottom-0 left-0 right-0 z-30 hidden md:flex px-4',
+                justifyClass,
+                sidebarInsetClass
+              )}
+            >
+              <button
+                type="button"
+                data-testid="macos-dock-reveal-handle"
+                aria-label="Show navigation dock"
+                onMouseEnter={revealAutoHiddenDock}
+                onFocus={revealAutoHiddenDock}
+                onClick={revealAutoHiddenDock}
+                className="pointer-events-auto h-3 w-32 flex items-end justify-center pb-1 group focus:outline-none"
+              >
+                <span className="w-16 h-1 rounded-full bg-muted-foreground/35 group-hover:w-20 group-hover:bg-foreground/70 transition-all duration-150" />
+              </button>
+            </div>
           )}
-        >
-          {dockContent}
-        </div>
+          <div
+            onMouseEnter={autoHideDock ? revealAutoHiddenDock : undefined}
+            onMouseLeave={autoHideDock ? scheduleHideAutoHiddenDock : undefined}
+            className={cn(
+              'fixed bottom-3.5 left-0 right-0 z-30 hidden md:flex px-4 transition-all duration-200 ease-out',
+              justifyClass,
+              sidebarInsetClass,
+              autoHideDock && !isDockShown
+                ? 'pointer-events-none translate-y-[calc(100%+20px)] opacity-0'
+                : 'pointer-events-none translate-y-0 opacity-100'
+            )}
+          >
+            {dockContent}
+          </div>
+        </>
       ) : isTopBar ? (
         <div
           className={cn(
