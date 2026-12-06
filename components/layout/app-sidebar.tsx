@@ -407,12 +407,6 @@ export function AppSidebar() {
             </nav>
           </div>
         </div>
-
-        {/* Footer info */}
-        <div className="px-2 text-[11px] text-muted-foreground">
-          <p>Nebron Web Client</p>
-          <p className="text-[10px] text-muted-foreground/60 mt-0.5">Real-time chat & groups</p>
-        </div>
       </div>
 
       {/* Footer / User Menu */}
