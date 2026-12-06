@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { CalendarClock, Download, Mail, Plus, Trash2 } from 'lucide-react';
 import {
   useCreateReportSchedule,
@@ -8,7 +9,9 @@ import {
   useReportSchedules,
   useUpdateReportSchedule,
 } from '@/hooks/useAnalytics';
+import { useProfile } from '@/hooks/use-profile';
 import { analyticsApi } from '@/lib/analytics-api';
+import { canAccessCreatorStudio, getCreatorStudioGateReason } from '@/lib/creator-studio';
 import { triggerBlobDownload } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -50,7 +53,10 @@ const COMMON_TIMEZONES = [
 ];
 
 export default function SettingsReportsPage() {
-  const { data, isLoading } = useReportSchedules();
+  const { data: profile, isLoading: isProfileLoading } = useProfile();
+  const studioEnabled = canAccessCreatorStudio(profile);
+  const gateReason = getCreatorStudioGateReason(profile);
+  const { data, isLoading } = useReportSchedules(studioEnabled);
   const createMut = useCreateReportSchedule();
   const updateMut = useUpdateReportSchedule();
   const deleteMut = useDeleteReportSchedule();
@@ -146,7 +152,7 @@ export default function SettingsReportsPage() {
         <Button
           type="button"
           onClick={() => setOpen(true)}
-          disabled={activeCount >= 3}
+          disabled={!studioEnabled || activeCount >= 3}
           data-testid="add-schedule-btn"
           className="gap-1.5"
         >
@@ -155,11 +161,30 @@ export default function SettingsReportsPage() {
         </Button>
       </div>
 
-      {isLoading ? (
+      {isProfileLoading || (studioEnabled && isLoading) ? (
         <div className="space-y-3">
           {[1, 2].map((i) => (
             <Skeleton key={i} className="h-24 rounded-xl" />
           ))}
+        </div>
+      ) : !studioEnabled ? (
+        <div className="rounded-xl border border-dashed bg-card p-8 text-center space-y-3" data-testid="reports-studio-gated">
+          <CalendarClock className="h-8 w-8 mx-auto text-muted-foreground/60" />
+          <h2 className="text-sm font-semibold">
+            {gateReason === 'private'
+              ? 'Creator Studio requires a public profile'
+              : 'Creator Studio is not enabled'}
+          </h2>
+          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            {gateReason === 'private'
+              ? 'Switch your account to public in Privacy settings, then enable Creator Studio to schedule analytics reports.'
+              : 'Enable Creator Studio in settings to configure and receive scheduled PDF analytics reports.'}
+          </p>
+          <Button asChild size="sm" variant="outline">
+            <Link href={gateReason === 'private' ? '/settings/privacy' : '/settings/creator-studio'}>
+              {gateReason === 'private' ? 'Go to Privacy settings' : 'Go to Creator Studio settings'}
+            </Link>
+          </Button>
         </div>
       ) : schedules.length === 0 ? (
         <div className="rounded-xl border border-dashed bg-card p-10 text-center space-y-2">

@@ -47,6 +47,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { openKeyboardShortcutsDialog } from '@/components/layout/keyboard-shortcuts-dialog';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
+import { canAccessCreatorStudio } from '@/lib/creator-studio';
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -356,17 +357,20 @@ export function AppSidebar() {
                 <span>Profile</span>
               </Link>
 
-              <Link
-                href="/analytics"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  pathname.startsWith('/analytics')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-                }`}
-              >
-                <BarChart3 className="h-4 w-4" />
-                <span>Creator Studio</span>
-              </Link>
+              {canAccessCreatorStudio(profile) && (
+                <Link
+                  href="/analytics"
+                  data-testid="sidebar-creator-studio-link"
+                  className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                    pathname.startsWith('/analytics')
+                      ? 'bg-accent text-accent-foreground'
+                      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                  }`}
+                >
+                  <BarChart3 className="h-4 w-4" />
+                  <span>Creator Studio</span>
+                </Link>
+              )}
 
               <Link
                 prefetch
@@ -461,12 +465,14 @@ export function AppSidebar() {
                   <span>Find friends</span>
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/analytics" className="cursor-pointer">
-                  <BarChart3 className="mr-2 h-4 w-4" />
-                  <span>Analytics</span>
-                </Link>
-              </DropdownMenuItem>
+              {canAccessCreatorStudio(profile) && (
+                <DropdownMenuItem asChild>
+                  <Link href="/analytics" className="cursor-pointer">
+                    <BarChart3 className="mr-2 h-4 w-4" />
+                    <span>Analytics</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem asChild>
                 <Link href="/calls" className="cursor-pointer">
                   <Phone className="mr-2 h-4 w-4" />

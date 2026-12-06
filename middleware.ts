@@ -11,6 +11,7 @@ export function middleware(request: NextRequest) {
     pathname.startsWith('/profile') ||
     pathname.startsWith('/settings') ||
     pathname.startsWith('/chat') ||
+    pathname.startsWith('/analytics') ||
     pathname.startsWith('/starred') ||
     pathname.startsWith('/join');
 

@@ -20,6 +20,7 @@ import {
   Sticker,
   Lock,
   Keyboard,
+  BarChart3,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -124,6 +125,11 @@ export function SettingsSidebar() {
       href: '/settings/account',
       label: 'Account',
       icon: KeyRound,
+    },
+    {
+      href: '/settings/creator-studio',
+      label: 'Creator Studio',
+      icon: BarChart3,
     },
     {
       href: '/settings/reports',

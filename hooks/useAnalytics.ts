@@ -247,10 +247,11 @@ export function useCrossContentCompare(
   });
 }
 
-export function useReportSchedules() {
+export function useReportSchedules(enabled: boolean = true) {
   return useQuery({
     queryKey: ['analytics', 'report-schedules'],
     queryFn: () => analyticsApi.getReportSchedules(),
+    enabled,
     staleTime: 30_000,
   });
 }

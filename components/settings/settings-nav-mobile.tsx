@@ -16,6 +16,7 @@ import {
   Mic,
   Lock,
   Keyboard,
+  BarChart3,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -98,6 +99,12 @@ export function SettingsNavMobile() {
       label: 'Account',
       description: 'Email, password, and session actions',
       icon: KeyRound,
+    },
+    {
+      href: '/settings/creator-studio',
+      label: 'Creator Studio',
+      description: 'Opt in to creator analytics and insights',
+      icon: BarChart3,
     },
     {
       href: '/settings/reports',

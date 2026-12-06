@@ -52,6 +52,7 @@ export interface UserProfile {
   verifiedAt?: string | null;
   verificationCategory?: string | null;
   isPrivate?: boolean;
+  enableCreatorStudio?: boolean;
   hasPendingRequest?: boolean;
   pendingRequestId?: string | null;
   createdAt: string;
