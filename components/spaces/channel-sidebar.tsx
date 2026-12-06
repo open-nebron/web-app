@@ -57,13 +57,11 @@ import {
 } from '@/hooks/useSpaces';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useProfile } from '@/hooks/use-profile';
-import { useAuth } from '@/hooks/use-auth';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
 import type { WSMessageNewPayload } from '@/lib/chat-types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -88,7 +86,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { toast } from '@/components/ui/use-toast';
-import { cn, normalizeStorageUrl } from '@/lib/utils';
+import { cn } from '@/lib/utils';
+import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
 import { CategoryGroup } from './category-group';
 import { ChannelItem } from './channel-item';
 import { VoiceChannelPanel } from './voice-channel-panel';
@@ -106,7 +105,6 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const queryClient = useQueryClient();
   const { data: detail, isLoading, isError } = useSpaceDetail(spaceId);
   const { data: profile } = useProfile();
-  const { logout } = useAuth();
   const { subscribeChannel, status: wsStatus } = useWsClient();
   const dockEdge = useSpacesStore((s) => s.dockEdge);
 
@@ -416,15 +414,13 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     }
   };
 
-  const userInitial = (profile?.name?.[0] || profile?.username?.[0] || 'U').toUpperCase();
-
   return (
     <>
       <aside
         aria-label="Space channels sidebar"
         data-testid="space-channel-sidebar"
         className={cn(
-          'w-60 shrink-0 border-r border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex flex-col select-none',
+          'w-64 shrink-0 border-r border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex flex-col select-none',
           dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
         )}
       >
@@ -604,54 +600,8 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         {/* Persistent Active Voice Channel Control Strip */}
         <VoiceChannelPanel />
 
-        {/* Bottom User Bar */}
-        <div className="border-t border-border dark:border-zinc-800 p-2.5 flex items-center justify-between gap-2 bg-zinc-100/95 dark:bg-zinc-950">
-          <Link href="/profile" className="flex items-center gap-2 min-w-0 hover:opacity-85">
-            <Avatar className="w-8 h-8 border">
-              {profile?.avatarUrl && (
-                <AvatarImage
-                  src={normalizeStorageUrl(profile.avatarUrl)}
-                  alt={profile.name || profile.username}
-                />
-              )}
-              <AvatarFallback className="text-xs">{userInitial}</AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold truncate leading-tight">
-                {profile?.name || profile?.username || 'User'}
-              </p>
-              <p className="text-[11px] text-muted-foreground truncate">
-                @{profile?.username || 'user'}
-              </p>
-            </div>
-          </Link>
-
-          <div className="flex items-center gap-0.5 shrink-0">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground"
-              asChild
-              aria-label="User settings"
-            >
-              <Link href="/settings">
-                <Settings className="w-3.5 h-3.5" />
-              </Link>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-destructive"
-              onClick={() => logout()}
-              aria-label="Log out"
-              title="Log out"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </Button>
-          </div>
-        </div>
+        {/* Unified Bottom User Menu */}
+        <SidebarUserMenu />
       </aside>
 
       {/* Modals */}

@@ -7,12 +7,9 @@ import {
   MessageSquare,
   User,
   Settings,
-  LogOut,
-  ChevronUp,
   Phone,
   Star,
   Search,
-  Keyboard,
   Home,
   Play,
   Bookmark,
@@ -21,11 +18,9 @@ import {
   BarChart3,
   AtSign,
   Layers,
-  UserPlus,
   Radio,
 } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
-import { useAuth } from '@/hooks/use-auth';
 import { useConversations } from '@/hooks/use-conversations';
 import { useMySpaces } from '@/hooks/useSpaces';
 import { useSearchStore } from '@/lib/search-store';
@@ -34,25 +29,14 @@ import { useLiveStore } from '@/lib/live-store';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { chatApi } from '@/lib/chat-api';
 import { socialApi } from '@/lib/social-api';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Skeleton } from '@/components/ui/skeleton';
-import { openKeyboardShortcutsDialog } from '@/components/layout/keyboard-shortcuts-dialog';
-import { cn, normalizeStorageUrl } from '@/lib/utils';
+import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
+import { cn } from '@/lib/utils';
 import { canAccessCreatorStudio } from '@/lib/creator-studio';
 
 export function AppSidebar() {
   const pathname = usePathname();
-  const { data: profile, isLoading } = useProfile();
-  const { logout, isLoggingOut } = useAuth();
+  const { data: profile } = useProfile();
   const { conversations } = useConversations();
   const { data: mySpaces = [] } = useMySpaces();
   const openSearch = useSearchStore((state) => state.openSearch);
@@ -114,28 +98,23 @@ export function AppSidebar() {
     0
   );
 
-  const userInitial = profile?.name
-    ? profile.name[0].toUpperCase()
-    : profile?.username
-    ? profile.username[0].toUpperCase()
-    : 'U';
-
   const isChatActive = pathname.startsWith('/chat');
 
   return (
     <aside
+      data-testid="home-sidebar"
       className={cn(
-        'w-64 shrink-0 border-r bg-card flex flex-col select-none',
+        'w-64 shrink-0 border-r border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex flex-col select-none',
         dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
       )}
     >
       {/* Brand Header */}
-      <div className="h-16 shrink-0 border-b flex items-center px-6 space-x-2.5">
+      <div className="h-14 shrink-0 border-b border-border dark:border-zinc-800 px-4 flex items-center space-x-2.5 bg-zinc-100/90 dark:bg-zinc-950">
         <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-display font-semibold">
           N
         </div>
         <div className="flex flex-col">
-          <span className="font-display font-semibold text-base leading-tight tracking-tight">
+          <span className="font-display font-semibold text-sm leading-tight tracking-tight">
             Nebron
           </span>
           <span className="text-[11px] text-muted-foreground">
@@ -145,17 +124,17 @@ export function AppSidebar() {
       </div>
 
       {/* Main Navigation */}
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col justify-between">
+      <div className="flex-1 overflow-y-auto px-2 py-3 flex flex-col justify-between">
         <div className="space-y-4">
-          <div className="px-2">
-            <h4 className="text-xs font-medium text-muted-foreground mb-2">
+          <div className="px-1">
+            <h4 className="px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
               Navigation
             </h4>
-            <nav className="space-y-1">
+            <nav className="space-y-0.5">
               <button
                 type="button"
                 onClick={() => openSearch()}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground transition-colors"
               >
                 <div className="flex items-center space-x-3">
                   <Search className="h-4 w-4" />
@@ -169,10 +148,10 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname === '/'
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <Home className="h-4 w-4" />
@@ -182,10 +161,10 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/reels"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/reels')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <Play className="h-4 w-4" />
@@ -197,10 +176,10 @@ export function AppSidebar() {
                 href="/live"
                 onClick={() => clearUnreadLive()}
                 data-testid="sidebar-live-nav"
-                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/live')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <span className="flex items-center space-x-3">
@@ -228,10 +207,10 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/saved"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/saved')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <Bookmark className="h-4 w-4" />
@@ -241,10 +220,10 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/explore"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/explore')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <Compass className="h-4 w-4" />
@@ -255,10 +234,10 @@ export function AppSidebar() {
                 prefetch
                 href="/spaces"
                 data-testid="sidebar-nav-spaces"
-                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/spaces')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <div className="flex items-center space-x-3">
@@ -278,10 +257,10 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/chat"
-                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   isChatActive
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <div className="flex items-center space-x-3">
@@ -300,10 +279,10 @@ export function AppSidebar() {
 
               <Link
                 href="/chat/mentions"
-                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/chat/mentions')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <div className="flex items-center space-x-3">
@@ -322,10 +301,10 @@ export function AppSidebar() {
 
               <Link
                 href="/starred"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/starred')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <Star className="h-4 w-4" />
@@ -334,10 +313,10 @@ export function AppSidebar() {
 
               <Link
                 href="/calls"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/calls')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <Phone className="h-4 w-4" />
@@ -347,10 +326,10 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/profile"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/profile')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <User className="h-4 w-4" />
@@ -361,10 +340,10 @@ export function AppSidebar() {
                 <Link
                   href="/analytics"
                   data-testid="sidebar-creator-studio-link"
-                  className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                     pathname.startsWith('/analytics')
-                      ? 'bg-accent text-accent-foreground'
-                      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                      ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                      : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                   }`}
                 >
                   <BarChart3 className="h-4 w-4" />
@@ -375,10 +354,10 @@ export function AppSidebar() {
               <Link
                 prefetch
                 href="/settings"
-                className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/settings')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
                 }`}
               >
                 <div className="flex items-center space-x-3">
@@ -398,7 +377,7 @@ export function AppSidebar() {
               {profile?.isAdmin && (
                 <Link
                   href="/admin"
-                  className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                     pathname.startsWith('/admin')
                       ? 'bg-destructive/15 text-destructive font-semibold'
                       : 'text-destructive/80 hover:bg-destructive/10 hover:text-destructive'
@@ -413,104 +392,7 @@ export function AppSidebar() {
         </div>
       </div>
 
-      {/* Footer / User Menu */}
-      <div className="p-3 border-t">
-        {isLoading ? (
-          <div className="flex items-center space-x-3 p-2">
-            <Skeleton className="h-9 w-9 rounded-full" />
-            <div className="space-y-1">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-3 w-16" />
-            </div>
-          </div>
-        ) : (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-accent transition-colors text-left"
-              >
-                <span className="sr-only">Account menu:</span>
-                <div className="flex items-center space-x-3 min-w-0">
-                  <Avatar className="h-9 w-9">
-                    {profile?.avatarUrl && (
-                      <AvatarImage src={normalizeStorageUrl(profile.avatarUrl)} alt={profile.name || profile.username} />
-                    )}
-                    <AvatarFallback>{userInitial}</AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium truncate leading-tight">
-                      {profile?.name || profile?.username || 'User'}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      @{profile?.username || 'user'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56" side="top">
-              <DropdownMenuLabel>My Account</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/profile" className="cursor-pointer">
-                  <User className="mr-2 h-4 w-4" />
-                  <span>View Profile</span>
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/find-friends" className="cursor-pointer">
-                  <UserPlus className="mr-2 h-4 w-4" />
-                  <span>Find friends</span>
-                </Link>
-              </DropdownMenuItem>
-              {canAccessCreatorStudio(profile) && (
-                <DropdownMenuItem asChild>
-                  <Link href="/analytics" className="cursor-pointer">
-                    <BarChart3 className="mr-2 h-4 w-4" />
-                    <span>Analytics</span>
-                  </Link>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem asChild>
-                <Link href="/calls" className="cursor-pointer">
-                  <Phone className="mr-2 h-4 w-4" />
-                  <span>Calls</span>
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/settings" className="cursor-pointer">
-                  <Settings className="mr-2 h-4 w-4" />
-                  <span>Settings</span>
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => openKeyboardShortcutsDialog()}
-                className="cursor-pointer flex items-center justify-between"
-                data-testid="account-menu-shortcuts"
-              >
-                <span className="flex items-center">
-                  <Keyboard className="mr-2 h-4 w-4" />
-                  <span>Keyboard shortcuts</span>
-                </span>
-                <kbd aria-hidden="true" className="ml-2 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
-                  ⌘?
-                </kbd>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => logout()}
-                disabled={isLoggingOut}
-                className="text-destructive focus:text-destructive cursor-pointer"
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                <span>{isLoggingOut ? 'Logging out...' : 'Log out'}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
+      <SidebarUserMenu />
     </aside>
   );
 }

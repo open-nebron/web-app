@@ -92,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const sidebarInsetClass = spaceId ? 'md:left-60' : 'md:left-64';
+  const sidebarInsetClass = 'md:left-64';
   const isTopDocked = dockEdge === 'top';
   const isImmersive = isImmersiveDockRoute(pathname);
 
