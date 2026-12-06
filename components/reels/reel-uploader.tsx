@@ -18,6 +18,7 @@ import {
   MIN_REEL_DURATION_SECONDS,
   MAX_REEL_DURATION_SECONDS,
 } from '@/lib/reels-api';
+import { readVideoMetadata } from '@/lib/video-metadata';
 import { useCreateReel } from '@/hooks/useReels';
 import type { ReelItem } from '@/lib/types';
 
@@ -35,12 +36,15 @@ export function ReelUploader({ open, onOpenChange, onUploaded }: ReelUploaderPro
   const [progress, setProgress] = React.useState<number | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [validating, setValidating] = React.useState(false);
+  const [previewPlayable, setPreviewPlayable] = React.useState(true);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const abortControllerRef = React.useRef<AbortController | null>(null);
+  const validationRunRef = React.useRef(0);
   const createReelMutation = useCreateReel();
 
   const resetForm = React.useCallback(() => {
+    validationRunRef.current += 1;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -55,6 +59,7 @@ export function ReelUploader({ open, onOpenChange, onUploaded }: ReelUploaderPro
     setProgress(null);
     setError(null);
     setValidating(false);
+    setPreviewPlayable(true);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -66,7 +71,7 @@ export function ReelUploader({ open, onOpenChange, onUploaded }: ReelUploaderPro
     }
   }, [open, resetForm]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0];
     if (!selected) return;
 
@@ -79,39 +84,35 @@ export function ReelUploader({ open, onOpenChange, onUploaded }: ReelUploaderPro
       return;
     }
 
-    const objectUrl = URL.createObjectURL(selected);
+    const runId = ++validationRunRef.current;
     setValidating(true);
 
-    const video = document.createElement('video');
-    video.preload = 'metadata';
-    video.src = objectUrl;
+    const metadata = await readVideoMetadata(selected);
+    if (runId !== validationRunRef.current) return;
 
-    video.onloadedmetadata = () => {
-      setValidating(false);
-      const vidDuration = video.duration;
-      const durErr = validateReelDuration(vidDuration);
-      if (durErr) {
-        URL.revokeObjectURL(objectUrl);
-        setError(durErr);
-        toast({ variant: 'destructive', title: 'Invalid duration', description: durErr });
-        if (fileInputRef.current) fileInputRef.current.value = '';
-        return;
-      }
-
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setFile(selected);
-      setPreviewUrl(objectUrl);
-      setDuration(vidDuration);
-    };
-
-    video.onerror = () => {
-      setValidating(false);
-      URL.revokeObjectURL(objectUrl);
+    setValidating(false);
+    if (!metadata) {
       const msg = 'Could not read MP4 metadata from selected video.';
       setError(msg);
       toast({ variant: 'destructive', title: 'Invalid MP4 file', description: msg });
       if (fileInputRef.current) fileInputRef.current.value = '';
-    };
+      return;
+    }
+
+    const durErr = validateReelDuration(metadata.duration);
+    if (durErr) {
+      setError(durErr);
+      toast({ variant: 'destructive', title: 'Invalid duration', description: durErr });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(selected);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setFile(selected);
+    setPreviewUrl(objectUrl);
+    setDuration(metadata.duration);
+    setPreviewPlayable(metadata.playableInBrowser);
   };
 
   const handlePublish = async (e: React.FormEvent) => {
@@ -184,15 +185,28 @@ export function ReelUploader({ open, onOpenChange, onUploaded }: ReelUploaderPro
               )}
             </div>
           ) : (
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-[9/16] max-h-72 mx-auto">
-              <video
-                src={previewUrl}
-                muted
-                playsInline
-                loop
-                controls
-                className="w-full h-full object-contain"
-              />
+            <div className="relative rounded-xl overflow-hidden bg-black aspect-[9/16] max-h-72 mx-auto flex items-center justify-center">
+              {previewPlayable ? (
+                <video
+                  src={previewUrl}
+                  muted
+                  playsInline
+                  loop
+                  controls
+                  onError={() => setPreviewPlayable(false)}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-2 px-4 text-center text-white/85">
+                  <Film className="w-8 h-8 text-primary" />
+                  <p className="text-xs font-medium line-clamp-2 break-all">
+                    {file?.name || 'MP4 video selected'}
+                  </p>
+                  <p className="text-[11px] text-white/60">
+                    Preview unavailable in this browser; ready to upload
+                  </p>
+                </div>
+              )}
               {!isUploading && (
                 <button
                   type="button"
@@ -214,7 +228,7 @@ export function ReelUploader({ open, onOpenChange, onUploaded }: ReelUploaderPro
           <input
             ref={fileInputRef}
             type="file"
-            accept="video/mp4"
+            accept="video/mp4,.mp4"
             onChange={handleFileChange}
             data-testid="reel-file-input"
             className="hidden"

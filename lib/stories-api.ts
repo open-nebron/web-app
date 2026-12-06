@@ -21,7 +21,12 @@ export const storiesApi = {
     file: File,
     onProgress?: (percent: number) => void
   ): Promise<PresignedUploadSlot> {
-    const slot = await this.getUploadUrl(file.type, file.size);
+    const contentType =
+      (!file.type || file.type === 'application/mp4') &&
+      file.name?.toLowerCase().endsWith('.mp4')
+        ? 'video/mp4'
+        : file.type;
+    const slot = await this.getUploadUrl(contentType, file.size);
     const uploadUrl = normalizeStorageUrl(slot.uploadUrl);
 
     const formData = new FormData();

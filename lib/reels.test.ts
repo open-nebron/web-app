@@ -32,6 +32,8 @@ describe('Reels frontend utilities and API client', () => {
 
   it('validates MP4 mime type and 50MB size limit', () => {
     expect(validateReelVideoFile({ type: 'video/mp4', size: 1024 * 1024 })).toBeNull();
+    expect(validateReelVideoFile({ type: '', size: 1024, name: 'clip.mp4' })).toBeNull();
+    expect(validateReelVideoFile({ type: 'application/mp4', size: 1024, name: 'CLIP.MP4' })).toBeNull();
     expect(validateReelVideoFile({ type: 'video/webm', size: 1024 })).toMatch(/MP4/i);
     expect(validateReelVideoFile({ type: 'video/mp4', size: 0 })).toMatch(/empty/i);
     expect(validateReelVideoFile({ type: 'video/mp4', size: MAX_REEL_VIDEO_BYTES + 1 })).toMatch(

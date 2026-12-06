@@ -31,6 +31,8 @@ import { toast } from '@/components/ui/use-toast';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
 import { useCreateStory } from '@/hooks/useStories';
 import type { StickerItem } from '@/lib/stickers-api';
+import { isAcceptedMp4File } from '@/lib/reels-api';
+import { readVideoMetadata } from '@/lib/video-metadata';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 import type { StoryMediaType } from '@/lib/types';
 
@@ -82,6 +84,7 @@ interface StoryDraftSlide {
   file: File;
   mediaType: StoryMediaType;
   previewUrl: string;
+  previewPlayable?: boolean;
   duration: number;
   caption: string;
   texts: TextOverlay[];
@@ -236,7 +239,8 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
     const added: StoryDraftSlide[] = [];
     for (const selected of Array.from(fileList)) {
       const isImage = ACCEPTED_IMAGE_TYPES.includes(selected.type);
-      const isVideo = ACCEPTED_VIDEO_TYPES.includes(selected.type);
+      const isVideo =
+        ACCEPTED_VIDEO_TYPES.includes(selected.type) || isAcceptedMp4File(selected);
 
       if (!isImage && !isVideo) {
         const msg = 'Please select JPEG, PNG, WebP images or MP4 videos.';
@@ -259,22 +263,14 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
         continue;
       }
 
-      const objectUrl = URL.createObjectURL(selected);
       if (isVideo) {
-        const videoDuration = await new Promise<number | null>((resolve) => {
-          const videoEl = document.createElement('video');
-          videoEl.preload = 'metadata';
-          videoEl.src = objectUrl;
-          videoEl.onloadedmetadata = () => resolve(videoEl.duration);
-          videoEl.onerror = () => resolve(null);
-        });
-        if (videoDuration === null) {
-          URL.revokeObjectURL(objectUrl);
+        const metadata = await readVideoMetadata(selected);
+        if (!metadata) {
           toast({ variant: 'destructive', title: 'Invalid video', description: 'Could not read video metadata.' });
           continue;
         }
+        const videoDuration = metadata.duration;
         if (Number.isFinite(videoDuration) && videoDuration > MAX_VIDEO_DURATION_SECONDS + 0.5) {
-          URL.revokeObjectURL(objectUrl);
           toast({
             variant: 'destructive',
             title: 'Video too long',
@@ -282,11 +278,13 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
           });
           continue;
         }
+        const objectUrl = URL.createObjectURL(selected);
         added.push({
           id: `${Date.now()}-${Math.random()}`,
           file: selected,
           mediaType: 'video',
           previewUrl: objectUrl,
+          previewPlayable: metadata.playableInBrowser,
           duration: Number.isFinite(videoDuration) ? Math.min(15, Math.max(1, Math.round(videoDuration))) : 15,
           caption: '',
           texts: [],
@@ -294,6 +292,7 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
           strokes: [],
         });
       } else {
+        const objectUrl = URL.createObjectURL(selected);
         added.push({
           id: `${Date.now()}-${Math.random()}`,
           file: selected,
@@ -638,6 +637,16 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
                         toolMode === 'draw' ? 'cursor-crosshair' : 'cursor-grab'
                       )}
                     />
+                  ) : activeSlide.previewPlayable === false ? (
+                    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center text-white/85">
+                      <Video className="w-8 h-8 text-primary" />
+                      <p className="text-xs font-medium line-clamp-2 break-all">
+                        {activeSlide.file.name}
+                      </p>
+                      <p className="text-[11px] text-white/60">
+                        Preview unavailable in this browser ({activeSlide.duration}s); ready to upload
+                      </p>
+                    </div>
                   ) : (
                     <video
                       src={activeSlide.previewUrl}
@@ -646,6 +655,9 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
                       loop
                       muted
                       playsInline
+                      onError={() =>
+                        updateActiveSlide((s) => ({ ...s, previewPlayable: false }))
+                      }
                       className="max-h-72 w-auto"
                     />
                   )}
@@ -810,7 +822,7 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp,video/mp4"
+            accept="image/jpeg,image/png,image/webp,video/mp4,.mp4"
             onChange={(e) => void addSelectedFiles(e.target.files)}
             className="hidden"
             data-testid="story-file-input"
@@ -818,7 +830,7 @@ export function StoryComposer({ open, onOpenChange, onSuccess }: StoryComposerPr
           <input
             ref={cameraInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,video/mp4"
+            accept="image/jpeg,image/png,image/webp,video/mp4,.mp4"
             capture="environment"
             onChange={(e) => void addSelectedFiles(e.target.files)}
             className="hidden"

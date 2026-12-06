@@ -14,8 +14,15 @@ export const MIN_REEL_DURATION_SECONDS = 5;
 export const MAX_REEL_DURATION_SECONDS = 120;
 export const VIEWED_REELS_STORAGE_KEY = 'viewed_reels';
 
-export function validateReelVideoFile(file: { type: string; size: number }): string | null {
-  if (file.type !== 'video/mp4') {
+export function isAcceptedMp4File(file: { type: string; name?: string }): boolean {
+  const mime = (file.type || '').toLowerCase();
+  if (mime === 'video/mp4') return true;
+  const name = (file.name || '').toLowerCase();
+  return (mime === '' || mime === 'application/mp4') && name.endsWith('.mp4');
+}
+
+export function validateReelVideoFile(file: { type: string; size: number; name?: string }): string | null {
+  if (!isAcceptedMp4File(file)) {
     return 'Reels currently support MP4 videos (video/mp4) only.';
   }
   if (file.size < 1) {
