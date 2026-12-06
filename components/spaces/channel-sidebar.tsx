@@ -422,13 +422,14 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     <>
       <aside
         aria-label="Space channels sidebar"
+        data-testid="space-channel-sidebar"
         className={cn(
-          'w-60 shrink-0 border-r bg-card flex flex-col select-none',
+          'w-60 shrink-0 border-r border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex flex-col select-none',
           dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
         )}
       >
         {/* Space Header */}
-        <div className="h-14 border-b px-3 flex items-center justify-between shrink-0">
+        <div className="h-14 border-b border-border dark:border-zinc-800 px-3 flex items-center justify-between shrink-0 bg-zinc-100/90 dark:bg-zinc-950">
           {isLoading ? (
             <Skeleton className="h-5 w-36" />
           ) : detail ? (
@@ -604,7 +605,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         <VoiceChannelPanel />
 
         {/* Bottom User Bar */}
-        <div className="border-t p-2.5 flex items-center justify-between gap-2 bg-card/80">
+        <div className="border-t border-border dark:border-zinc-800 p-2.5 flex items-center justify-between gap-2 bg-zinc-100/95 dark:bg-zinc-950">
           <Link href="/profile" className="flex items-center gap-2 min-w-0 hover:opacity-85">
             <Avatar className="w-8 h-8 border">
               {profile?.avatarUrl && (

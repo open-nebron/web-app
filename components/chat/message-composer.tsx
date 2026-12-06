@@ -343,17 +343,22 @@ export function MessageComposer({
   return (
     <div
       className={cn(
-        'relative p-3 bg-background border-t',
+        'relative border-t transition-colors',
+        conversationKind === 'channel'
+          ? 'px-4 py-3 bg-zinc-50/90 dark:bg-zinc-950/60 border-border/80 dark:border-zinc-800'
+          : 'p-3 bg-background',
         dockEdge === 'bottom' && 'md:pb-7'
       )}
     >
-      <ComposerEncryptionWarning
-        conversationId={conversationId}
-        conversationKind={conversationKind}
-        peerName={peerName}
-        keySummary={keySummary}
-        isLoading={isCheckingKeys}
-      />
+      {conversationKind !== 'channel' && (
+        <ComposerEncryptionWarning
+          conversationId={conversationId}
+          conversationKind={conversationKind}
+          peerName={peerName}
+          keySummary={keySummary}
+          isLoading={isCheckingKeys}
+        />
+      )}
       {mentionQuery && mentionResults.length > 0 && (
         <div
           className="absolute bottom-full left-3 right-3 mb-1.5 z-30 bg-popover border rounded-xl shadow-lg overflow-hidden max-w-sm"
@@ -510,7 +515,14 @@ export function MessageComposer({
         </div>
       )}
 
-      <div className="flex items-end gap-2 bg-muted/50 rounded-2xl border px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all">
+      <div
+        className={cn(
+          'flex items-end gap-2 border px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all',
+          conversationKind === 'channel'
+            ? 'bg-zinc-200/75 dark:bg-zinc-800/90 border-zinc-300/80 dark:border-zinc-700/80 rounded-xl'
+            : 'bg-muted/50 rounded-2xl'
+        )}
+      >
         {/* Attachment / Location menu button */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

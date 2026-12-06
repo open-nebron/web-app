@@ -104,6 +104,17 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     await expect(alicePage.getByTestId('channel-item-general')).toBeVisible({ timeout: 10000 });
     await expect(alicePage.getByTestId('channel-item-General')).toBeVisible({ timeout: 10000 });
     await expect(alicePage.getByTestId('channel-header-name')).toHaveText('general');
+    await expect(alicePage.getByTestId('channel-header-topic')).toContainText(
+      'This is the start of the #general channel.'
+    );
+    await expect(alicePage.getByTestId('space-channel-sidebar')).toBeVisible();
+    await expect(alicePage.getByTestId('space-member-sidebar')).toBeVisible({ timeout: 10000 });
+    await expect(alicePage.getByTestId('channel-welcome-header')).toBeVisible();
+    await expect(alicePage.getByTestId('channel-welcome-header')).toContainText('Welcome to #general!');
+    await expect(alicePage.getByTestId('channel-search-btn')).toBeVisible();
+    await expect(alicePage.getByTestId('channel-pins-btn')).toBeVisible();
+    await expect(alicePage.getByTestId('channel-members-toggle-btn')).toBeVisible();
+    await expect(alicePage.getByTestId('composer-lock-icon')).toBeVisible();
   });
 
   test('2. Click channel -> chat works (messages persist)', async () => {
@@ -115,6 +126,14 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     await composer.press('Enter');
 
     await expect(alicePage.getByText(msgText)).toBeVisible({ timeout: 10000 });
+
+    const followUpText = `Follow-up consecutive ${Date.now()}`;
+    await composer.fill(followUpText);
+    await composer.press('Enter');
+    await expect(alicePage.getByText(followUpText)).toBeVisible({ timeout: 10000 });
+    await expect(
+      alicePage.locator('[data-testid="channel-message-row"][data-consecutive="true"]').first()
+    ).toBeVisible({ timeout: 10000 });
 
     // Confirm persistence across full page reload
     await alicePage.reload();
@@ -147,13 +166,15 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     // Bob visits invite URL directly
     await bobPage.goto(inviteUrl);
     await expect(bobPage).toHaveURL(
-      new RegExp(`/spaces/${spaceId}/channels/[0-9a-f]{24}$`),
+      new RegExp(`/spaces/${spaceId}/channels/[0-9a-f]{24}(\\?.*)?$`),
       { timeout: 15000 }
     );
 
     await expect(bobPage.getByTestId('channel-item-general')).toBeVisible({ timeout: 10000 });
     await expect(bobPage.getByTestId('channel-item-General')).toBeVisible({ timeout: 10000 });
     await expect(bobPage.getByText(/Hello from Spaces E2E/)).toBeVisible({ timeout: 10000 });
+    await expect(bobPage.getByTestId('space-member-sidebar')).toBeVisible({ timeout: 10000 });
+    await expect(bobPage.getByTestId('space-member-sidebar')).toContainText(bobUsername);
   });
 
   test('4. Owner creates role -> assigns to user -> user gains permissions', async () => {
@@ -266,7 +287,7 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     // Re-invite Bob so we can ban him and verify ban blocks re-join
     await bobPage.goto(inviteUrl);
     await expect(bobPage).toHaveURL(
-      new RegExp(`/spaces/${spaceId}/channels/[0-9a-f]{24}$`),
+      new RegExp(`/spaces/${spaceId}/channels/[0-9a-f]{24}(\\?.*)?$`),
       { timeout: 15000 }
     );
 

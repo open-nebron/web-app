@@ -9,10 +9,15 @@ import { NewMessageButton } from './new-message-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { throttle16ms } from '@/lib/performance';
 import { isSameDay } from 'date-fns';
+import { Hash } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface MessageListProps {
   messages: ChatMessage[];
   currentUserId: string | null;
+  layout?: 'bubble' | 'channel';
+  channelName?: string;
+  channelTopic?: string | null;
   isGroupChat?: boolean;
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
@@ -43,6 +48,9 @@ interface ClusteredGroup {
 export function MessageList({
   messages,
   currentUserId,
+  layout = 'bubble',
+  channelName,
+  channelTopic,
   isGroupChat = false,
   canDeleteAny = false,
   hideReadReceipts = false,
@@ -249,13 +257,41 @@ export function MessageList({
 
   useEffect(() => () => handleScroll.cancel(), [handleScroll]);
 
+  const isChannelLayout = layout === 'channel';
+
   return (
-    <div className="relative flex-1 overflow-hidden flex flex-col bg-background/50">
+    <div
+      className={cn(
+        'relative flex-1 overflow-hidden flex flex-col',
+        isChannelLayout ? 'bg-white dark:bg-zinc-900' : 'bg-background/50'
+      )}
+    >
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-2 py-4 space-y-2 select-text"
+        className={cn(
+          'flex-1 overflow-y-auto select-text',
+          isChannelLayout ? 'px-0 py-4 space-y-0' : 'px-2 py-4 space-y-2'
+        )}
       >
+        {/* Channel Welcome State */}
+        {isChannelLayout && channelName && !hasMore && (
+          <div
+            data-testid="channel-welcome-header"
+            className="px-4 pt-4 pb-4 mb-2 border-b border-border/80 dark:border-zinc-800"
+          >
+            <div className="w-16 h-16 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center mb-3">
+              <Hash className="w-9 h-9 text-zinc-700 dark:text-zinc-200" />
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              Welcome to #{channelName}!
+            </h2>
+            <p className="text-sm text-muted-foreground dark:text-zinc-400 mt-1">
+              {channelTopic?.trim() || `This is the start of the #${channelName} channel.`}
+            </p>
+          </div>
+        )}
+
         {/* Loading older indicator */}
         {isLoadingMore && (
           <div className="space-y-2 px-4 py-2">
@@ -288,6 +324,7 @@ export function MessageList({
               key={item.key}
               messages={item.group.messages}
               isSelf={item.group.isSelf}
+              layout={layout}
               isGroupChat={isGroupChat}
               canDeleteAny={canDeleteAny}
               hideReadReceipts={isGroupChat || hideReadReceipts}

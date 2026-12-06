@@ -2,11 +2,13 @@
 
 import React from 'react';
 import type { ChatMessage } from '@/lib/chat-types';
+import { cn } from '@/lib/utils';
 import { MessageRow } from './message-row';
 
 interface MessageGroupProps {
   messages: ChatMessage[];
   isSelf: boolean;
+  layout?: 'bubble' | 'channel';
   isGroupChat?: boolean;
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
@@ -25,6 +27,7 @@ interface MessageGroupProps {
 export function MessageGroup({
   messages,
   isSelf,
+  layout = 'bubble',
   isGroupChat = false,
   canDeleteAny = false,
   hideReadReceipts = false,
@@ -41,19 +44,35 @@ export function MessageGroup({
 }: MessageGroupProps) {
   if (messages.length === 0) return null;
 
+  const isChannel = layout === 'channel';
+  const isSystemGroup = messages[0]?.kind === 'system';
+
   return (
-    <div className="space-y-0.5 my-1.5">
+    <div
+      className={cn(
+        isChannel
+          ? isSystemGroup
+            ? 'my-0'
+            : 'mt-4 first:mt-0'
+          : 'space-y-0.5 my-1.5'
+      )}
+    >
       {messages.map((message, index) => {
-        // Show sender name on the very first message of the group
-        const showSenderName = isGroupChat && !isSelf && index === 0;
-        // Show avatar on the last message of the group
-        const showAvatar = index === messages.length - 1;
+        const isConsecutive = index > 0;
+        // In channel layout: avatar & sender header go on the first message of a group.
+        // In bubble layout: sender name on first message (peer group), avatar on last message.
+        const showSenderName = isChannel
+          ? index === 0
+          : isGroupChat && !isSelf && index === 0;
+        const showAvatar = isChannel ? index === 0 : index === messages.length - 1;
 
         return (
           <MessageRow
             key={message.id || message.clientId || index}
             message={message}
             isSelf={isSelf}
+            layout={layout}
+            isConsecutive={isConsecutive}
             showAvatar={showAvatar}
             showSenderName={showSenderName}
             canDeleteAny={canDeleteAny}

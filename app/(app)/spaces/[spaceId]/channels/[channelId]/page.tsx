@@ -14,6 +14,7 @@ import {
   MessageSquareText,
   Pin,
   PinOff,
+  Search,
   Settings,
   UserPlus,
   Users,
@@ -58,6 +59,7 @@ import {
   type PendingEncryptFailure,
 } from '@/components/chat/encryption-failure-dialog';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
+import { useSearchStore } from '@/lib/search-store';
 import {
   getDesktopWorkspaceHeightClass,
   useSpacesStore,
@@ -84,9 +86,11 @@ import { cn, normalizeStorageUrl } from '@/lib/utils';
 function CompactMemberEntry({
   member,
   spaceContext,
+  showPresenceDot = true,
 }: {
   member: SpaceMember;
   spaceContext: UserPopoverSpaceContext;
+  showPresenceDot?: boolean;
 }) {
   const { data: user } = useUser(member.userId);
   const presence = usePresence(member.userId);
@@ -100,24 +104,27 @@ function CompactMemberEntry({
     <UserPopover userId={member.userId} spaceContext={spaceContext}>
       <button
         type="button"
-        className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-accent/50 transition-colors text-left"
+        data-testid={`member-sidebar-item-${member.userId}`}
+        className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-200/70 dark:hover:bg-zinc-900 transition-colors text-left"
       >
         <div className="relative shrink-0">
-          <Avatar className="w-7 h-7 border">
+          <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
             {(member.avatarUrl || user?.avatarUrl) && (
               <AvatarImage
                 src={normalizeStorageUrl((member.avatarUrl || user?.avatarUrl) as string)}
                 alt={displayName}
               />
             )}
-            <AvatarFallback className="text-[10px]">{initial}</AvatarFallback>
+            <AvatarFallback className="text-[11px] font-semibold">{initial}</AvatarFallback>
           </Avatar>
-          <span
-            className={cn(
-              'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-card',
-              isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'
-            )}
-          />
+          {showPresenceDot && (
+            <span
+              className={cn(
+                'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-100 dark:border-zinc-950',
+                isOnline ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
+              )}
+            />
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1 min-w-0">
@@ -126,7 +133,10 @@ function CompactMemberEntry({
                 <circle cx="4" cy="4" r="4" fill={roleColor} />
               </svg>
             )}
-            <span className="text-xs font-medium truncate text-foreground">
+            <span
+              className="text-xs font-medium truncate text-foreground"
+              style={roleColor ? { color: roleColor } : undefined}
+            >
               {displayName}
             </span>
             <VerifiedBadge verified={Boolean(member.verified || user?.verified)} size="sm" />
@@ -160,9 +170,10 @@ export default function SpaceChannelPage() {
   const kickMemberMutation = useKickMember(spaceId);
   const updateMemberNicknameMutation = useUpdateMemberNickname(spaceId);
 
-  const [showMemberList, setShowMemberList] = useState(false);
+  const [showMemberList, setShowMemberList] = useState(true);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
   const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
+  const openSearch = useSearchStore((s) => s.openSearch);
   const [activeThread, setActiveThread] = useState<{
     thread: SpaceThread;
     parentMessage?: {
@@ -359,18 +370,29 @@ export default function SpaceChannelPage() {
     return map;
   }, [membersData?.members]);
 
+  const hasMemberPresence = useMemo(
+    () => (membersData?.members || []).some((m) => typeof m.online === 'boolean'),
+    [membersData?.members]
+  );
+
   const groupedMembers = useMemo(() => {
-    const admins: SpaceMember[] = [];
+    const members = membersData?.members || [];
+    if (!hasMemberPresence) {
+      return {
+        hasPresence: false,
+        all: members,
+        online: [] as SpaceMember[],
+        offline: [] as SpaceMember[],
+      };
+    }
     const online: SpaceMember[] = [];
     const offline: SpaceMember[] = [];
-    for (const m of membersData?.members || []) {
-      const isAdmin = m.isOwner || (m.topRole?.position ?? 0) >= 10;
-      if (isAdmin) admins.push(m);
-      else if (m.online) online.push(m);
+    for (const m of members) {
+      if (m.online) online.push(m);
       else offline.push(m);
     }
-    return { admins, online, offline };
-  }, [membersData?.members]);
+    return { hasPresence: true, all: members, online, offline };
+  }, [membersData?.members, hasMemberPresence]);
 
   const handlePinToggle = async (msg: ChatMessage) => {
     if (!conversationId || !msg.id) return;
@@ -509,84 +531,79 @@ export default function SpaceChannelPage() {
 
   return (
     <div
+      data-testid="space-channel-workspace"
       className={cn(
-        'flex h-[calc(100vh-3.5rem)] bg-background overflow-hidden',
+        'flex h-[calc(100vh-3.5rem)] bg-white dark:bg-zinc-900 overflow-hidden',
         getDesktopWorkspaceHeightClass(dockEdge, 'screen')
       )}
     >
       {/* Main Channel Thread */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-900">
         {/* Header */}
-        <header className="h-14 border-b px-4 flex items-center justify-between gap-3 shrink-0 bg-background/95">
-          <div className="flex items-center gap-2 min-w-0">
-            {channel.kind === 'announcement' ? (
-              <Megaphone className="w-5 h-5 text-amber-500 shrink-0" />
-            ) : channel.kind === 'forum' ? (
-              <MessageSquareText className="w-5 h-5 text-sky-500 shrink-0" />
-            ) : (
-              <Hash className="w-5 h-5 text-muted-foreground shrink-0" />
-            )}
-            <h1 className="font-bold text-base truncate" data-testid="channel-header-name">
-              {channel.name}
-            </h1>
-            {channel.kind === 'announcement' && (
-              <Badge variant="secondary" className="text-[10px] shrink-0">
-                Announcement
-              </Badge>
-            )}
-            {isTextChannel && (
-              <EncryptionLockIndicator
-                messages={messages}
-                peerKeySummary={peerKeySummary}
-              />
-            )}
-            {slowModeSeconds > 0 && (
-              <Badge
-                variant="outline"
-                className="text-[10px] gap-1 shrink-0"
-                data-testid="channel-slowmode-badge"
+        <header className="min-h-14 border-b border-border dark:border-zinc-800 px-4 py-2 flex items-center justify-between gap-3 shrink-0 bg-zinc-50/95 dark:bg-zinc-900/95 backdrop-blur-sm">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="pt-0.5 shrink-0">
+              {channel.kind === 'announcement' ? (
+                <Megaphone className="w-5 h-5 text-amber-500" />
+              ) : channel.kind === 'forum' ? (
+                <MessageSquareText className="w-5 h-5 text-sky-500" />
+              ) : (
+                <Hash className="w-5 h-5 text-muted-foreground dark:text-zinc-400" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="font-semibold text-sm sm:text-base truncate" data-testid="channel-header-name">
+                  {channel.name}
+                </h1>
+                {channel.kind === 'announcement' && (
+                  <Badge variant="secondary" className="text-[10px] shrink-0">
+                    Announcement
+                  </Badge>
+                )}
+                {isTextChannel && (
+                  <EncryptionLockIndicator
+                    messages={messages}
+                    peerKeySummary={peerKeySummary}
+                  />
+                )}
+                {slowModeSeconds > 0 && (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] gap-1 shrink-0"
+                    data-testid="channel-slowmode-badge"
+                  >
+                    <Clock className="w-3 h-3" />
+                    {slowModeSeconds >= 3600
+                      ? `${Math.floor(slowModeSeconds / 3600)}h`
+                      : slowModeSeconds >= 60
+                      ? `${Math.floor(slowModeSeconds / 60)}m`
+                      : `${slowModeSeconds}s`}
+                  </Badge>
+                )}
+              </div>
+              <p
+                className="text-xs text-muted-foreground dark:text-zinc-400 truncate max-w-xl"
+                data-testid="channel-header-topic"
               >
-                <Clock className="w-3 h-3" />
-                {slowModeSeconds >= 3600
-                  ? `${Math.floor(slowModeSeconds / 3600)}h`
-                  : slowModeSeconds >= 60
-                  ? `${Math.floor(slowModeSeconds / 60)}m`
-                  : `${slowModeSeconds}s`}
-              </Badge>
-            )}
-            {channel.topic && (
-              <span className="hidden sm:inline-block text-xs text-muted-foreground border-l pl-2 truncate max-w-md">
-                {channel.topic}
-              </span>
-            )}
+                {channel.topic?.trim() || `This is the start of the #${channel.name} channel.`}
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {permsCanCreateInvites && (
+          <div className="flex items-center gap-1 shrink-0">
+            {conversationId && (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8"
-                onClick={() => setInviteOpen(true)}
-                aria-label="Invite people"
-                title="Invite people"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                onClick={() => openSearch(conversationId)}
+                aria-label="Search channel messages"
+                title="Search channel messages"
+                data-testid="channel-search-btn"
               >
-                <UserPlus className="w-4 h-4" />
-              </Button>
-            )}
-
-            {(permsCanManageChannels || permsCanManageRoles) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setChannelSettingsOpen(true)}
-                aria-label="Channel settings"
-                title="Channel settings"
-              >
-                <Settings className="w-4 h-4" />
+                <Search className="w-4 h-4" />
               </Button>
             )}
 
@@ -595,7 +612,7 @@ export default function SpaceChannelPage() {
                 type="button"
                 variant={showThreadsDrawer ? 'secondary' : 'ghost'}
                 size="sm"
-                className="h-8 gap-1 px-2"
+                className="h-8 gap-1 px-2 text-muted-foreground hover:text-foreground"
                 onClick={() => {
                   setShowThreadsDrawer((v) => !v);
                   setShowPinnedDrawer(false);
@@ -619,7 +636,7 @@ export default function SpaceChannelPage() {
                 type="button"
                 variant={showPinnedDrawer ? 'secondary' : 'ghost'}
                 size="sm"
-                className="h-8 gap-1 px-2"
+                className="h-8 gap-1 px-2 text-muted-foreground hover:text-foreground"
                 onClick={() => {
                   setShowPinnedDrawer((v) => !v);
                   setShowThreadsDrawer(false);
@@ -640,7 +657,7 @@ export default function SpaceChannelPage() {
               type="button"
               variant={showMemberList ? 'secondary' : 'ghost'}
               size="icon"
-              className="h-8 w-8"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
               onClick={() => {
                 setShowMemberList((v) => !v);
                 setShowPinnedDrawer(false);
@@ -648,9 +665,39 @@ export default function SpaceChannelPage() {
               }}
               aria-label="Toggle members list"
               title="Toggle members list"
+              data-testid="channel-members-toggle-btn"
             >
               <Users className="w-4 h-4" />
             </Button>
+
+            {permsCanCreateInvites && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                onClick={() => setInviteOpen(true)}
+                aria-label="Invite people"
+                title="Invite people"
+              >
+                <UserPlus className="w-4 h-4" />
+              </Button>
+            )}
+
+            {(permsCanManageChannels || permsCanManageRoles) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                onClick={() => setChannelSettingsOpen(true)}
+                aria-label="Channel settings"
+                title="Channel settings"
+                data-testid="channel-settings-btn"
+              >
+                <Settings className="w-4 h-4" />
+              </Button>
+            )}
           </div>
         </header>
 
@@ -673,6 +720,9 @@ export default function SpaceChannelPage() {
               <MessageList
                 messages={messages}
                 currentUserId={profile?.userId || null}
+                layout="channel"
+                channelName={channel.name}
+                channelTopic={channel.topic}
                 isGroupChat={true}
                 hideReadReceipts={true}
                 canDeleteAny={permsCanManageMessages}
@@ -769,7 +819,7 @@ export default function SpaceChannelPage() {
       {showThreadsDrawer && !activeThread && (
         <aside
           data-testid="channel-threads-panel"
-          className="hidden sm:flex w-72 border-l bg-card flex-col p-3 overflow-y-auto shrink-0 space-y-2"
+          className="hidden sm:flex w-72 border-l border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex-col p-3 overflow-y-auto shrink-0 space-y-2"
         >
           <div className="flex items-center justify-between px-1 pb-2 border-b">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
@@ -823,7 +873,7 @@ export default function SpaceChannelPage() {
       {showPinnedDrawer && (
         <aside
           data-testid="pinned-messages-panel"
-          className="hidden sm:flex w-72 border-l bg-card flex-col p-3 overflow-y-auto shrink-0 space-y-2"
+          className="hidden sm:flex w-72 border-l border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex-col p-3 overflow-y-auto shrink-0 space-y-2"
         >
           <div className="flex items-center justify-between px-1 pb-2 border-b">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
@@ -882,12 +932,16 @@ export default function SpaceChannelPage() {
         </aside>
       )}
 
-      {/* Collapsible Right Member List Drawer */}
+      {/* Collapsible Right Member List Sidebar */}
       {showMemberList && (
-        <aside className="hidden lg:flex w-60 border-l bg-card flex-col p-3 overflow-y-auto shrink-0 space-y-3">
-          <div className="flex items-center justify-between px-1 pb-1 border-b">
+        <aside
+          aria-label="Space members sidebar"
+          data-testid="space-member-sidebar"
+          className="hidden md:flex w-64 border-l border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex-col p-3 overflow-y-auto shrink-0 space-y-4"
+        >
+          <div className="flex items-center justify-between px-1 pb-2 border-b border-border dark:border-zinc-800">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Members — {detail.space.memberCount}
+              Members — {detail.space.memberCount || groupedMembers.all.length}
             </p>
             <Link
               href={`/spaces/${spaceId}/settings?tab=members`}
@@ -897,15 +951,20 @@ export default function SpaceChannelPage() {
             </Link>
           </div>
 
-          {[
-            { label: `Admins — ${groupedMembers.admins.length}`, list: groupedMembers.admins },
-            { label: `Online — ${groupedMembers.online.length}`, list: groupedMembers.online },
-            { label: `Offline — ${groupedMembers.offline.length}`, list: groupedMembers.offline },
-          ]
+          {(groupedMembers.hasPresence
+            ? [
+                { label: `Online — ${groupedMembers.online.length}`, list: groupedMembers.online },
+                { label: `Offline — ${groupedMembers.offline.length}`, list: groupedMembers.offline },
+              ]
+            : [{ label: `Members — ${groupedMembers.all.length}`, list: groupedMembers.all }]
+          )
             .filter((g) => g.list.length > 0)
             .map((group) => (
               <div key={group.label} className="space-y-1">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-2">
+                <p
+                  data-testid="member-sidebar-group-heading"
+                  className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-zinc-400 px-2"
+                >
                   {group.label}
                 </p>
                 <div className="space-y-0.5">
@@ -913,6 +972,7 @@ export default function SpaceChannelPage() {
                     <CompactMemberEntry
                       key={m.userId}
                       member={m}
+                      showPresenceDot={groupedMembers.hasPresence}
                       spaceContext={{
                         spaceId,
                         nickname: m.nickname,
