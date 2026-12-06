@@ -19,10 +19,12 @@ import {
   UserPlus,
   Sticker,
   Lock,
+  Keyboard,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
 import { socialApi } from '@/lib/social-api';
+import { openKeyboardShortcutsDialog } from '@/components/layout/keyboard-shortcuts-dialog';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
@@ -171,6 +173,21 @@ export function SettingsSidebar() {
             </Link>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => openKeyboardShortcutsDialog()}
+          data-testid="settings-shortcuts-btn"
+          className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors select-none"
+        >
+          <div className="flex items-center gap-3 truncate">
+            <Keyboard className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="truncate">Keyboard shortcuts</span>
+          </div>
+          <kbd aria-hidden="true" className="px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
+            ⌘?
+          </kbd>
+        </button>
       </nav>
     </aside>
   );

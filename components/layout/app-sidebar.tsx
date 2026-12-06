@@ -21,7 +21,6 @@ import {
   BarChart3,
   AtSign,
   Layers,
-  QrCode,
   UserPlus,
   Radio,
 } from 'lucide-react';
@@ -46,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { openKeyboardShortcutsDialog } from '@/components/layout/keyboard-shortcuts-dialog';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 export function AppSidebar() {
@@ -162,24 +162,6 @@ export function AppSidebar() {
                 </div>
                 <kbd aria-hidden="true" className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
                   ⌘K
-                </kbd>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  window.dispatchEvent(
-                    new KeyboardEvent('keydown', { key: '?', metaKey: true, bubbles: true })
-                  );
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
-              >
-                <div className="flex items-center space-x-3">
-                  <Keyboard className="h-4 w-4" />
-                  <span>Shortcuts</span>
-                </div>
-                <kbd aria-hidden="true" className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
-                  ⌘?
                 </kbd>
               </button>
 
@@ -375,18 +357,6 @@ export function AppSidebar() {
               </Link>
 
               <Link
-                href="/scan"
-                className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  pathname.startsWith('/scan')
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
-                }`}
-              >
-                <QrCode className="h-4 w-4" />
-                <span>Scan QR</span>
-              </Link>
-
-              <Link
                 href="/analytics"
                 className={`flex items-center space-x-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/analytics')
@@ -514,6 +484,19 @@ export function AppSidebar() {
                   <Settings className="mr-2 h-4 w-4" />
                   <span>Settings</span>
                 </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => openKeyboardShortcutsDialog()}
+                className="cursor-pointer flex items-center justify-between"
+                data-testid="account-menu-shortcuts"
+              >
+                <span className="flex items-center">
+                  <Keyboard className="mr-2 h-4 w-4" />
+                  <span>Keyboard shortcuts</span>
+                </span>
+                <kbd aria-hidden="true" className="ml-2 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border rounded">
+                  ⌘?
+                </kbd>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem

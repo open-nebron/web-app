@@ -15,9 +15,11 @@ import {
   CalendarClock,
   Mic,
   Lock,
+  Keyboard,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
+import { openKeyboardShortcutsDialog } from '@/components/layout/keyboard-shortcuts-dialog';
 import { Badge } from '@/components/ui/badge';
 
 interface MobileNavItem {
@@ -149,6 +151,28 @@ export function SettingsNavMobile() {
             </Link>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => openKeyboardShortcutsDialog()}
+          data-testid="mobile-settings-shortcuts-btn"
+          className="w-full flex items-center justify-between p-4 rounded-xl border bg-card hover:bg-muted/50 active:bg-muted transition-colors shadow-2xs group text-left"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Keyboard className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-sm leading-tight text-foreground group-hover:text-primary transition-colors">
+                Keyboard shortcuts
+              </h3>
+              <p className="text-xs text-muted-foreground truncate mt-0.5">
+                Quick hotkeys for navigation, chat, and calls
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-muted-foreground/60 shrink-0 ml-2 group-hover:translate-x-0.5 transition-transform" />
+        </button>
       </div>
     </div>
   );

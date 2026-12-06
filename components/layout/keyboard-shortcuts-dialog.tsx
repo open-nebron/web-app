@@ -57,10 +57,20 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
   },
 ];
 
+export const OPEN_SHORTCUTS_EVENT = 'nebron:open-shortcuts';
+
+export function openKeyboardShortcutsDialog() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OPEN_SHORTCUTS_EVENT));
+  }
+}
+
 export function KeyboardShortcutsDialog() {
   const [isOpen, setIsOpen] = React.useState(false);
 
   React.useEffect(() => {
+    const handleOpenEvent = () => setIsOpen(true);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isTyping = Boolean(
@@ -81,8 +91,12 @@ export function KeyboardShortcutsDialog() {
       }
     };
 
+    window.addEventListener(OPEN_SHORTCUTS_EVENT, handleOpenEvent);
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener(OPEN_SHORTCUTS_EVENT, handleOpenEvent);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   return (
