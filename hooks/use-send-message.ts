@@ -12,19 +12,46 @@ import {
   encryptDmForAllDevices,
 } from '@/lib/crypto/dm-e2e';
 import { encryptGroupChatMessage } from '@/lib/crypto/group-e2e';
+import { getPeerKeyStatus } from '@/lib/crypto/peer-keys';
 import {
   flushOfflineOutbox,
   queueOfflineMessage,
   type FlushEncryptionPayload,
 } from '@/lib/crypto/offline-queue';
 import { toast } from '@/components/ui/use-toast';
-import type { ChatMessage, Conversation } from '@/lib/chat-types';
+import type { ChatMessage, Conversation, EncryptionStatus } from '@/lib/chat-types';
+
+type SendEncryptionPayload = Omit<FlushEncryptionPayload, 'encrypted'> & {
+  encrypted: boolean;
+  recipientEncryption?: Array<{ userId: string; encrypted: boolean }>;
+  encryptionFallback?: 'encrypt_error';
+};
+
+export interface SendMessageEncryptErrorInfo {
+  body: string;
+  replyToId?: string;
+  forwardOf?: { messageId: string; conversationId: string; senderId?: string };
+  error: unknown;
+}
+
+function reportEncryptionError(error: unknown, context: Record<string, unknown>): void {
+  console.error('[E2E] Message encryption failed:', error, context);
+  try {
+    const sentry = (globalThis as { Sentry?: { captureException?: (e: unknown, ctx?: unknown) => void } })
+      .Sentry;
+    sentry?.captureException?.(error, { extra: context });
+  } catch {
+    // Non-blocking Sentry bridge
+  }
+}
 
 export function useSendMessage(
   conversationId: string,
   options?: {
     onSlowMode?: (retryAfterSeconds: number) => void;
+    onEncryptFailure?: (info: SendMessageEncryptErrorInfo) => void;
     encrypted?: boolean;
+    skipE2E?: boolean;
     peerUserId?: string;
     conversationKind?: 'direct' | 'group' | 'channel';
     memberUserIds?: string[];
@@ -120,7 +147,8 @@ export function useSendMessage(
     async (
       body: string,
       replyToId?: string,
-      forwardOf?: { messageId: string; conversationId: string; senderId?: string }
+      forwardOf?: { messageId: string; conversationId: string; senderId?: string },
+      sendOpts?: { forcePlaintextFallback?: boolean }
     ) => {
       if (!isValidConversationId(conversationId) || (!body.trim() && !forwardOf) || !user) return;
 
@@ -138,14 +166,58 @@ export function useSendMessage(
         if (activeConv) break;
       }
 
-      const isEncryptedConv = Boolean(
-        options?.encrypted ||
-          activeConv?.encryptionLocked ||
-          activeConv?.encryption_locked
-      );
       const effectiveKind =
         options?.conversationKind || activeConv?.kind || 'direct';
       const targetPeerId = options?.peerUserId || activeConv?.peerUserId;
+      const forcePlaintextFallback = Boolean(sendOpts?.forcePlaintextFallback);
+
+      const shouldAttemptDefaultE2E =
+        !options?.skipE2E &&
+        !forcePlaintextFallback &&
+        (effectiveKind === 'direct' ||
+          effectiveKind === 'group' ||
+          effectiveKind === 'channel');
+
+      let resolvedMemberIds = options?.memberUserIds;
+      let keySummary = null as Awaited<ReturnType<typeof getPeerKeyStatus>> | null;
+
+      if (shouldAttemptDefaultE2E) {
+        try {
+          if (effectiveKind === 'group' || effectiveKind === 'channel') {
+            if (!resolvedMemberIds || resolvedMemberIds.length === 0) {
+              const membersRes = await chatApi.listMembers(conversationId, {
+                limit: 100,
+              });
+              resolvedMemberIds = membersRes.data.map((m) => m.userId);
+            }
+            const peerIds = resolvedMemberIds.filter((uid) => uid && uid !== user.userId);
+            if (peerIds.length > 0) {
+              keySummary = await getPeerKeyStatus(peerIds, { bypassUnkeyedCache: true });
+            }
+          } else if (targetPeerId && targetPeerId !== user.userId) {
+            keySummary = await getPeerKeyStatus([targetPeerId], {
+              bypassUnkeyedCache: true,
+            });
+          }
+        } catch {
+          keySummary = null;
+        }
+      }
+
+      const isEncryptedConv = Boolean(
+        !forcePlaintextFallback &&
+          (keySummary
+            ? keySummary.withKeys.length > 0
+            : options?.encrypted ||
+              activeConv?.encryptionLocked ||
+              activeConv?.encryption_locked)
+      );
+      const predictedStatus: EncryptionStatus =
+        !isEncryptedConv
+          ? 'plaintext'
+          : keySummary?.mode === 'partial'
+            ? 'partial'
+            : 'encrypted';
 
       const optimisticMessage: ChatMessage = {
         id: tempId,
@@ -158,6 +230,7 @@ export function useSendMessage(
         status: 'sending',
         clientId,
         encrypted: isEncryptedConv,
+        encryptionStatus: predictedStatus,
         replyToId: replyToId || null,
         forwardedFrom: forwardOf
           ? {
@@ -232,57 +305,108 @@ export function useSendMessage(
           return;
         }
 
-        let encryptionPayload: FlushEncryptionPayload | undefined;
+        let encryptionPayload: SendEncryptionPayload | undefined;
+        let resolvedEncryptionStatus: EncryptionStatus = predictedStatus;
 
-        if (isEncryptedConv) {
-          if (effectiveKind === 'group' || effectiveKind === 'channel') {
-            let memberIds = options?.memberUserIds;
-            if (!memberIds || memberIds.length === 0) {
-              const membersRes = await chatApi.listMembers(conversationId, {
-                limit: 100,
+        if (forcePlaintextFallback) {
+          encryptionPayload = {
+            encrypted: false,
+            encryptionFallback: 'encrypt_error',
+          };
+          resolvedEncryptionStatus = 'plaintext';
+        } else if (isEncryptedConv) {
+          try {
+            if (effectiveKind === 'group' || effectiveKind === 'channel') {
+              const allPeerIds = (resolvedMemberIds || []).filter(
+                (uid) => uid && uid !== user.userId
+              );
+              const keyedTargets = keySummary
+                ? keySummary.withKeys
+                : allPeerIds;
+              const unkeyedTargets = keySummary ? keySummary.withoutKeys : [];
+              if (keyedTargets.length > 0) {
+                const grpEnvelope = await encryptGroupChatMessage({
+                  client: cryptoClient,
+                  keysApi,
+                  chatApi,
+                  conversationId,
+                  currentUserId: user.userId,
+                  memberUserIds: keyedTargets,
+                  plaintext: trimmedBody,
+                });
+                const recipientEncryption = [
+                  ...keyedTargets.map((uid) => ({ userId: uid, encrypted: true })),
+                  ...unkeyedTargets.map((uid) => ({ userId: uid, encrypted: false })),
+                ];
+                resolvedEncryptionStatus =
+                  unkeyedTargets.length > 0 ? 'partial' : 'encrypted';
+                encryptionPayload = {
+                  encrypted: true,
+                  group_encrypted: true,
+                  envelope: grpEnvelope,
+                  ...(unkeyedTargets.length > 0 ? { recipientEncryption } : {}),
+                };
+              } else {
+                resolvedEncryptionStatus = 'plaintext';
+              }
+            } else {
+              if (!targetPeerId) {
+                throw new Error('Cannot encrypt message without peer user ID');
+              }
+              const envelopes = await encryptDmForAllDevices({
+                client: cryptoClient,
+                keysApi,
+                peerUserId: targetPeerId,
+                currentUserId: user.userId,
+                currentDeviceId: deviceId,
+                plaintext: trimmedBody,
               });
-              memberIds = membersRes.data.map((m) => m.userId);
+              resolvedEncryptionStatus = 'encrypted';
+              encryptionPayload = {
+                encrypted: true,
+                envelope: envelopes[0]?.envelope,
+                envelopes,
+              };
             }
-            const grpEnvelope = await encryptGroupChatMessage({
-              client: cryptoClient,
-              keysApi,
-              chatApi,
+          } catch (encryptErr) {
+            reportEncryptionError(encryptErr, {
               conversationId,
-              currentUserId: user.userId,
-              memberUserIds: memberIds,
-              plaintext: trimmedBody,
+              conversationKind: effectiveKind,
             });
-            encryptionPayload = {
-              encrypted: true,
-              group_encrypted: true,
-              envelope: grpEnvelope,
-            };
-          } else {
-            if (!targetPeerId) {
-              throw new Error('Cannot encrypt message without peer user ID');
+            queryClient.setQueryData<any>(messagesKey, (old: any) => {
+              if (!old?.pages) return old;
+              return {
+                ...old,
+                pages: old.pages.map((p: any) => ({
+                  ...p,
+                  data: (p.data || []).filter(
+                    (m: ChatMessage) => m.clientId !== clientId && m.id !== tempId
+                  ),
+                })),
+              };
+            });
+            if (options?.onEncryptFailure) {
+              options.onEncryptFailure({
+                body: trimmedBody,
+                replyToId,
+                forwardOf,
+                error: encryptErr,
+              });
+              return;
             }
-            const envelopes = await encryptDmForAllDevices({
-              client: cryptoClient,
-              keysApi,
-              peerUserId: targetPeerId,
-              currentUserId: user.userId,
-              currentDeviceId: deviceId,
-              plaintext: trimmedBody,
-            });
-            encryptionPayload = {
-              encrypted: true,
-              envelope: envelopes[0]?.envelope,
-              envelopes,
-            };
+            throw encryptErr;
           }
         }
+
+        const shouldSendPlaintextBody =
+          !encryptionPayload?.encrypted || resolvedEncryptionStatus === 'partial';
 
         let confirmedMessage: ChatMessage | null = null;
 
         if (wsStatus === 'connected') {
           const res = await wsSendMessage(
             conversationId,
-            encryptionPayload ? null : trimmedBody,
+            shouldSendPlaintextBody ? trimmedBody : null,
             clientId,
             replyToId,
             forwardOf,
@@ -292,7 +416,7 @@ export function useSendMessage(
         } else {
           const res = await chatApi.sendMessageHttp(
             conversationId,
-            encryptionPayload ? null : trimmedBody,
+            shouldSendPlaintextBody ? trimmedBody : null,
             clientId,
             replyToId,
             forwardOf,
@@ -301,8 +425,10 @@ export function useSendMessage(
           confirmedMessage = res?.message ?? null;
         }
 
+        void queryClient.invalidateQueries({ queryKey: ['peer-key-status'] });
+
         if (confirmedMessage?.id && trimmedBody) {
-          if (encryptionPayload) {
+          if (encryptionPayload?.encrypted) {
             await cacheSentEncryptedMessage({
               client: cryptoClient,
               messageId: confirmedMessage.id,
@@ -311,15 +437,6 @@ export function useSendMessage(
               plaintext: trimmedBody,
               sentAt: confirmedMessage.createdAt || nowIso,
             });
-            queryClient.setQueriesData<Conversation[]>(
-              { queryKey: ['conversations'] },
-              (old) =>
-                old?.map((c) =>
-                  c.id === conversationId
-                    ? { ...c, encryptionLocked: true, encryption_locked: true }
-                    : c
-                )
-            );
           } else if (cryptoClient) {
             await cryptoClient
               .storeLocalMessage({
@@ -347,7 +464,11 @@ export function useSendMessage(
                     ...m,
                     id: confirmedMessage?.id || m.id,
                     createdAt: confirmedMessage?.createdAt || m.createdAt,
-                    encrypted: encryptionPayload ? true : m.encrypted,
+                    encrypted: Boolean(encryptionPayload?.encrypted),
+                    encryptionStatus:
+                      confirmedMessage?.encryptionStatus ?? resolvedEncryptionStatus,
+                    recipientEncryption:
+                      confirmedMessage?.recipientEncryption ?? m.recipientEncryption,
                     status: 'sent' as const,
                   };
                 }
@@ -414,6 +535,8 @@ export function useSendMessage(
       cryptoClient,
       deviceId,
       options?.encrypted,
+      options?.skipE2E,
+      options?.onEncryptFailure,
       options?.peerUserId,
       options?.conversationKind,
       options?.memberUserIds,

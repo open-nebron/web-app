@@ -68,6 +68,8 @@ interface WsContextType {
           distributionId?: string;
         };
       }>;
+      recipientEncryption?: Array<{ userId: string; encrypted: boolean }>;
+      encryptionFallback?: 'encrypt_error';
     }
   ) => Promise<WsSendResult>;
   sendRead: (conversationId: string, messageId: string) => Promise<unknown>;

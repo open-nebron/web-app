@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useQueryClient } from '@tanstack/react-query';
-import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2, Lock } from 'lucide-react';
+import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
@@ -27,6 +27,11 @@ import { toast } from '@/components/ui/use-toast';
 import { triggerHaptic } from '@/lib/haptics';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { cn } from '@/lib/utils';
+import type { PeerKeySummary } from '@/lib/crypto/peer-keys';
+import {
+  ComposerEncryptionLock,
+  ComposerEncryptionWarning,
+} from './composer-encryption-status';
 
 interface MessageComposerProps {
   conversationId: string;
@@ -39,6 +44,10 @@ interface MessageComposerProps {
   cooldownSeconds?: number;
   customEmojis?: Array<{ id?: string; name: string; imageUrl: string }>;
   isEncrypted?: boolean;
+  conversationKind?: 'direct' | 'group' | 'channel';
+  peerName?: string | null;
+  keySummary?: PeerKeySummary | null;
+  isCheckingKeys?: boolean;
 }
 
 export function MessageComposer({
@@ -52,6 +61,10 @@ export function MessageComposer({
   cooldownSeconds = 0,
   customEmojis,
   isEncrypted = false,
+  conversationKind = 'direct',
+  peerName,
+  keySummary,
+  isCheckingKeys = false,
 }: MessageComposerProps) {
   const queryClient = useQueryClient();
   const prefersReducedMotion = useReducedMotion();
@@ -334,6 +347,13 @@ export function MessageComposer({
         dockEdge === 'bottom' && 'md:pb-7'
       )}
     >
+      <ComposerEncryptionWarning
+        conversationId={conversationId}
+        conversationKind={conversationKind}
+        peerName={peerName}
+        keySummary={keySummary}
+        isLoading={isCheckingKeys}
+      />
       {mentionQuery && mentionResults.length > 0 && (
         <div
           className="absolute bottom-full left-3 right-3 mb-1.5 z-30 bg-popover border rounded-xl shadow-lg overflow-hidden max-w-sm"
@@ -605,19 +625,19 @@ export function MessageComposer({
           </EmojiPicker>
         )}
 
-        {/* Send button */}
-        <span
-          className="inline-flex items-center justify-center h-8 w-6 shrink-0 mb-0.5"
-          title={isEncrypted ? 'End-to-end encrypted' : 'Not encrypted'}
-          data-testid="composer-lock-icon"
-          aria-label={isEncrypted ? 'End-to-end encrypted' : 'Not encrypted'}
-        >
-          <Lock
-            className={`w-3.5 h-3.5 ${
-              isEncrypted ? 'text-emerald-500' : 'text-muted-foreground/60'
-            }`}
-          />
-        </span>
+        <ComposerEncryptionLock
+          conversationKind={conversationKind}
+          keySummary={
+            keySummary ?? {
+              total: 1,
+              withKeys: isEncrypted ? ['peer'] : [],
+              withoutKeys: isEncrypted ? [] : ['peer'],
+              statusMap: { peer: isEncrypted },
+              mode: isEncrypted ? 'encrypted' : 'plaintext',
+            }
+          }
+          isLoading={isCheckingKeys}
+        />
 
         <motion.div
           animate={

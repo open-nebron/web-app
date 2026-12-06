@@ -533,9 +533,14 @@ export class WsClient {
           distributionId?: string;
         };
       }>;
+      recipientEncryption?: Array<{ userId: string; encrypted: boolean }>;
+      encryptionFallback?: 'encrypt_error';
     }
   ): Promise<any> {
     const cid = clientId || 'c-' + Math.random().toString(36).substring(2, 12);
+    const hasPlaintextRecipients = Boolean(
+      encryption?.recipientEncryption?.some((entry) => !entry.encrypted)
+    );
     return this.send('message.send', {
       conversationId,
       ...(encryption?.encrypted
@@ -544,8 +549,17 @@ export class WsClient {
             ...(encryption.group_encrypted ? { group_encrypted: true } : {}),
             ...(encryption.envelope ? { envelope: encryption.envelope } : {}),
             ...(encryption.envelopes?.length ? { envelopes: encryption.envelopes } : {}),
+            ...(encryption.recipientEncryption?.length
+              ? { recipientEncryption: encryption.recipientEncryption }
+              : {}),
+            ...(hasPlaintextRecipients ? { body: body ?? '' } : {}),
           }
-        : { body: body ?? '' }),
+        : {
+            body: body ?? '',
+            ...(encryption?.encryptionFallback
+              ? { encryptionFallback: encryption.encryptionFallback }
+              : {}),
+          }),
       clientId: cid,
       ...(replyToId ? { replyToId } : {}),
       ...(forwardOf ? { forwardOf } : {}),

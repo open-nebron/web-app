@@ -22,6 +22,15 @@ export const keysApi = {
     );
   },
 
+  async getUsersKeyStatus(
+    userIds: string[]
+  ): Promise<{ status: Record<string, boolean> }> {
+    return apiFetch<{ status: Record<string, boolean> }>('/api/core/keys/status', {
+      method: 'POST',
+      body: JSON.stringify({ userIds }),
+    });
+  },
+
   async markPreKeyConsumed(
     userId: string,
     deviceId: string,

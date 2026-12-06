@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '@/lib/chat-types';
 import { MessageStatusIcon } from './message-status';
+import { MessageLockBadge } from './message-lock-badge';
 import { UserPopover } from '@/components/users/user-popover';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -851,6 +852,11 @@ export function MessageRow({
                       isSelf ? 'text-primary-foreground/75' : 'text-muted-foreground'
                     )}
                   >
+                    <MessageLockBadge
+                      encrypted={message.encrypted}
+                      encryptionStatus={message.encryptionStatus}
+                      isSelf={isSelf}
+                    />
                     {isStarred && (
                       <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
                     )}

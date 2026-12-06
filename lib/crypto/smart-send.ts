@@ -12,6 +12,7 @@ import {
   type GroupCryptoClient,
 } from '@/lib/crypto/group-e2e';
 import { getCryptoClient } from '@/lib/crypto/rpc';
+import { getPeerKeyStatus } from '@/lib/crypto/peer-keys';
 
 export interface SmartSendParams {
   conversationId: string;
@@ -26,8 +27,7 @@ export interface SmartSendParams {
 
 /**
  * Sends a message over HTTP to a conversation (used by Share, Forward, and Story Reply dialogs),
- * automatically encrypting via Signal Multi-Device E2E or Group Sender Keys when the target
- * conversation has `encryptionLocked: true`.
+ * automatically encrypting via Signal Multi-Device E2E or Group Sender Keys whenever recipients have keys.
  */
 export async function sendSmartConversationMessage(
   params: SmartSendParams
@@ -58,11 +58,40 @@ export async function sendSmartConversationMessage(
     }
   }
 
-  const isEncrypted = Boolean(
-    targetConv?.encryptionLocked || targetConv?.encryption_locked
+  let groupMemberIds: string[] = [];
+  let peerUserId = peerUserIdHint || targetConv?.peerUserId;
+  if (targetConv?.kind === 'group') {
+    const membersRes = await chatApi.listMembers(conversationId, { limit: 100 });
+    groupMemberIds = membersRes.data
+      .map((m) => m.userId)
+      .filter((uid) => uid && uid !== currentUserId);
+  } else if (!peerUserId && currentUserId) {
+    try {
+      const membersRes = await chatApi.listMembers(conversationId, { limit: 20 });
+      peerUserId = membersRes.data.find((m) => m.userId !== currentUserId)?.userId;
+    } catch {
+      // Ignore if DM conversation members endpoint is unavailable
+    }
+  }
+
+  const targetIds =
+    targetConv?.kind === 'group'
+      ? groupMemberIds
+      : peerUserId
+        ? [peerUserId]
+        : [];
+  const keySummary =
+    targetIds.length > 0
+      ? await getPeerKeyStatus(targetIds, { keysApiClient: keysApi }).catch(() => null)
+      : null;
+
+  const shouldEncrypt = Boolean(
+    keySummary
+      ? keySummary.withKeys.length > 0
+      : targetConv?.encryptionLocked || targetConv?.encryption_locked
   );
 
-  if (!isEncrypted) {
+  if (!shouldEncrypt) {
     return chatApi.sendMessageHttp(
       conversationId,
       body,
@@ -77,20 +106,27 @@ export async function sendSmartConversationMessage(
   }
 
   if (targetConv?.kind === 'group') {
-    const membersRes = await chatApi.listMembers(conversationId, { limit: 100 });
-    const memberIds = membersRes.data.map((m) => m.userId);
+    const keyedIds = keySummary ? keySummary.withKeys : groupMemberIds;
+    const unkeyedIds = keySummary ? keySummary.withoutKeys : [];
     const grpEnv = await encryptGroupChatMessage({
       client: cryptoClient,
       keysApi,
       chatApi,
       conversationId,
       currentUserId,
-      memberUserIds: memberIds,
+      memberUserIds: keyedIds,
       plaintext: body,
     });
+    const isPartial = unkeyedIds.length > 0;
+    const recipientEncryption = isPartial
+      ? [
+          ...keyedIds.map((uid) => ({ userId: uid, encrypted: true })),
+          ...unkeyedIds.map((uid) => ({ userId: uid, encrypted: false })),
+        ]
+      : undefined;
     const res = await chatApi.sendMessageHttp(
       conversationId,
-      null,
+      isPartial ? body : null,
       undefined,
       undefined,
       forwardOf,
@@ -98,6 +134,7 @@ export async function sendSmartConversationMessage(
         encrypted: true,
         group_encrypted: true,
         envelope: grpEnv,
+        ...(recipientEncryption ? { recipientEncryption } : {}),
       }
     );
     if (res.message?.id) {
@@ -113,11 +150,6 @@ export async function sendSmartConversationMessage(
     return res;
   }
 
-  let peerUserId = peerUserIdHint || targetConv?.peerUserId;
-  if (!peerUserId) {
-    const membersRes = await chatApi.listMembers(conversationId, { limit: 20 });
-    peerUserId = membersRes.data.find((m) => m.userId !== currentUserId)?.userId;
-  }
   if (!peerUserId) {
     throw new Error('Cannot resolve recipient for encrypted conversation');
   }

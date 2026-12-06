@@ -319,7 +319,19 @@ export async function decryptGroupChatMessages(params: {
       continue;
     }
 
+    if (msg.encryptionStatus === 'partial' && currentUserId && msg.recipientEncryption?.length) {
+      const ownEntry = msg.recipientEncryption.find((r) => r.userId === currentUserId);
+      if (ownEntry && !ownEntry.encrypted && typeof msg.body === 'string') {
+        out.push({ ...msg, decryptionError: false });
+        continue;
+      }
+    }
+
     if (!client) {
+      if (msg.encryptionStatus === 'partial' && typeof msg.body === 'string' && msg.body.length > 0) {
+        out.push({ ...msg, decryptionError: false });
+        continue;
+      }
       out.push({
         ...msg,
         body: '[Unable to decrypt encrypted message]',
@@ -416,6 +428,10 @@ export async function decryptGroupChatMessages(params: {
         } catch {
           // Non-member or pre-join historical message (forward secrecy)
         }
+      }
+      if (msg.encryptionStatus === 'partial' && typeof msg.body === 'string' && msg.body.length > 0) {
+        out.push({ ...msg, decryptionError: false });
+        continue;
       }
       out.push({
         ...msg,

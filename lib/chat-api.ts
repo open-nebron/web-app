@@ -256,18 +256,35 @@ export const chatApi = {
           distributionId?: string;
         };
       }>;
+      recipientEncryption?: Array<{ userId: string; encrypted: boolean }>;
+      encryptionFallback?: 'encrypt_error';
     }
   ): Promise<{ message: ChatMessage }> {
+    const hasPlaintextRecipients = Boolean(
+      encryption?.recipientEncryption?.some((entry) => !entry.encrypted)
+    );
     const payload = encryption?.encrypted
       ? {
           encrypted: true,
           ...(encryption.group_encrypted ? { group_encrypted: true } : {}),
           ...(encryption.envelope ? { envelope: encryption.envelope } : {}),
           ...(encryption.envelopes?.length ? { envelopes: encryption.envelopes } : {}),
+          ...(encryption.recipientEncryption?.length
+            ? { recipientEncryption: encryption.recipientEncryption }
+            : {}),
+          ...(hasPlaintextRecipients ? { body: body ?? '' } : {}),
           replyToId,
           forwardOf,
         }
-      : { body: body ?? '', clientId, replyToId, forwardOf };
+      : {
+          body: body ?? '',
+          clientId,
+          replyToId,
+          forwardOf,
+          ...(encryption?.encryptionFallback
+            ? { encryptionFallback: encryption.encryptionFallback }
+            : {}),
+        };
 
     const raw = await apiFetch<{ message?: ChatMessage } | { data?: ChatMessage } | ChatMessage>(
       `/api/chat/conversations/${conversationId}/messages`,

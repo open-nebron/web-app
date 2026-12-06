@@ -1,11 +1,19 @@
 export type ConversationKind = 'direct' | 'group';
 
+export type EncryptionStatus = 'encrypted' | 'partial' | 'plaintext';
+
+export interface RecipientEncryptionEntry {
+  userId: string;
+  encrypted: boolean;
+}
+
 export interface MessageSummary {
   id: string;
   body: string;
   senderId: string;
   createdAt: string;
   encrypted?: boolean;
+  encryptionStatus?: EncryptionStatus;
 }
 
 export interface Conversation {
@@ -123,6 +131,8 @@ export interface ChatMessage {
   pinnedBy?: string | null;
   threadSummary?: ThreadSummary;
   encrypted?: boolean;
+  encryptionStatus?: EncryptionStatus;
+  recipientEncryption?: RecipientEncryptionEntry[] | null;
   envelope?: ChatMessageEnvelope | null;
   envelopes?: Array<{
     deviceId: string;

@@ -603,74 +603,21 @@ export default function SpaceSettingsPage() {
                   End-to-End Encryption
                 </CardTitle>
                 <CardDescription>
-                  Encrypt all text channels in this space using Signal Sender Keys. When enabled, search within encrypted channels is disabled.
+                  Text channels in this space are automatically end-to-end encrypted for members with published keys using Signal Sender Keys. Search within encrypted channels is disabled.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-foreground">
-                      Status:{' '}
-                      {detail.space.encryptionEnabled ? 'Encrypted' : 'Plaintext'}
+                      Status: Default-On
                     </span>
-                    <Badge
-                      variant={
-                        detail.space.encryptionEnabled ? 'default' : 'secondary'
-                      }
-                    >
-                      {detail.space.encryptionEnabled ? 'Enabled' : 'Disabled'}
-                    </Badge>
+                    <Badge variant="default">Active</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {detail.space.encryptionEnabled
-                      ? 'All text channels require Signal Sender Key encryption. Only the space owner can disable this setting.'
-                      : 'Admins with Manage Space permission or the space owner can enable space-wide encryption.'}
+                    Members without published keys receive a degraded fallback warning until they open the app, then channels upgrade silently.
                   </p>
                 </div>
-
-                {detail.space.encryptionEnabled ? (
-                  isOwner ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={setEncryptionMutation.isPending}
-                      onClick={() => setDisableEncryptionDialogOpen(true)}
-                      data-testid="space-disable-encryption-btn"
-                    >
-                      Disable Encryption
-                    </Button>
-                  ) : null
-                ) : permsCanManageSpace ? (
-                  <Button
-                    type="button"
-                    disabled={setEncryptionMutation.isPending}
-                    onClick={async () => {
-                      try {
-                        await setEncryptionMutation.mutateAsync(true);
-                        toast({
-                          title: 'Space encryption enabled',
-                          description:
-                            'All text channels are now end-to-end encrypted.',
-                        });
-                      } catch (err: unknown) {
-                        toast({
-                          variant: 'destructive',
-                          title: 'Failed to enable encryption',
-                          description:
-                            err instanceof Error ? err.message : 'Update failed',
-                        });
-                      }
-                    }}
-                    data-testid="space-enable-encryption-btn"
-                  >
-                    {setEncryptionMutation.isPending ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    ) : (
-                      <Lock className="w-4 h-4 mr-2" />
-                    )}
-                    Enable Encryption
-                  </Button>
-                ) : null}
               </CardContent>
             </Card>
 

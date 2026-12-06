@@ -30,7 +30,9 @@ import { StartGroupCallDialog } from '@/components/call/start-group-call-dialog'
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { CallButton } from '@/components/call/call-button';
 import { EncryptionDetailsDialog } from '@/components/chat/encryption-details-dialog';
-import type { Conversation } from '@/lib/chat-types';
+import { EncryptionLockIndicator } from '@/components/chat/encryption-lock-indicator';
+import type { ChatMessage, Conversation } from '@/lib/chat-types';
+import type { PeerKeySummary } from '@/lib/crypto/peer-keys';
 import {
   ArrowLeft,
   Phone,
@@ -63,6 +65,8 @@ import { toast } from '@/components/ui/use-toast';
 
 interface ConversationHeaderProps {
   conversation: Conversation;
+  messages?: ChatMessage[];
+  peerKeySummary?: PeerKeySummary | null;
   onOpenThreadSearch?: () => void;
   encryptionDetailsOpen?: boolean;
   onEncryptionDetailsOpenChange?: (open: boolean) => void;
@@ -70,6 +74,8 @@ interface ConversationHeaderProps {
 
 export function ConversationHeader({
   conversation,
+  messages = [],
+  peerKeySummary,
   onOpenThreadSearch,
   encryptionDetailsOpen,
   onEncryptionDetailsOpenChange,
@@ -92,15 +98,17 @@ export function ConversationHeader({
     onEncryptionDetailsOpenChange ?? setInternalSafetyDialogOpen;
   const { inspectPeerSafety } = useCrypto();
   const isDirect = conversation.kind === 'direct';
-  const isEncryptionLocked = Boolean(
-    conversation.encryptionLocked || conversation.encryption_locked
+  const peerHasKeys = Boolean(
+    peerKeySummary?.mode === 'encrypted' ||
+      conversation.encryptionLocked ||
+      conversation.encryption_locked
   );
   const isPinned = pinnedConversationIds.includes(conversation.id);
 
   const { data: peerVerificationData } = useQuery({
     queryKey: ['peer-verification', conversation.peerUserId],
     queryFn: () => inspectPeerSafety(conversation.peerUserId!),
-    enabled: Boolean(isDirect && isEncryptionLocked && conversation.peerUserId),
+    enabled: Boolean(isDirect && peerHasKeys && conversation.peerUserId),
     staleTime: 30 * 1000,
     retry: false,
   });
@@ -248,26 +256,16 @@ export function ConversationHeader({
                         'Offline'
                       )}
                     </p>
-                    {isEncryptionLocked && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowSafetyDialog(true);
-                        }}
-                        className="inline-flex items-center focus:outline-none"
-                      >
-                        <Badge
-                          variant="secondary"
-                          className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer"
-                          data-testid="header-e2e-badge"
-                        >
-                          <Lock className="w-2.5 h-2.5 mr-1" />
-                          End-to-end encrypted
-                        </Badge>
-                      </button>
-                    )}
-                    {isEncryptionLocked && peerVerification?.verified && (
+                    <EncryptionLockIndicator
+                      messages={messages}
+                      peerKeySummary={peerKeySummary}
+                      onOpenSafetyDetails={
+                        peerHasKeys && conversation.peerUserId
+                          ? () => setShowSafetyDialog(true)
+                          : undefined
+                      }
+                    />
+                    {peerHasKeys && peerVerification?.verified && (
                       <Badge
                         variant="outline"
                         className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
@@ -277,7 +275,7 @@ export function ConversationHeader({
                         Verified
                       </Badge>
                     )}
-                    {isEncryptionLocked && peerVerification?.identityChanged && (
+                    {peerHasKeys && peerVerification?.identityChanged && (
                       <Badge
                         variant="outline"
                         className="h-4 px-1.5 text-[10px] font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
@@ -314,16 +312,10 @@ export function ConversationHeader({
                       ? `${conversation.memberCount} members`
                       : 'Group'}
                   </p>
-                  {isEncryptionLocked && (
-                    <Badge
-                      variant="secondary"
-                      className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                      data-testid="header-e2e-badge"
-                    >
-                      <Lock className="w-2.5 h-2.5 mr-1" />
-                      End-to-end encrypted
-                    </Badge>
-                  )}
+                  <EncryptionLockIndicator
+                    messages={messages}
+                    peerKeySummary={peerKeySummary}
+                  />
                 </div>
               </div>
             </div>

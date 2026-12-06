@@ -51,6 +51,12 @@ import type { ChatMessage, SpaceThread } from '@/lib/chat-types';
 import { useProfile } from '@/hooks/use-profile';
 import { useMessages } from '@/hooks/use-messages';
 import { useSendMessage } from '@/hooks/use-send-message';
+import { usePeerKeyStatus } from '@/hooks/use-peer-keys';
+import { EncryptionLockIndicator } from '@/components/chat/encryption-lock-indicator';
+import {
+  EncryptionFailureDialog,
+  type PendingEncryptFailure,
+} from '@/components/chat/encryption-failure-dialog';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
 import {
   getDesktopWorkspaceHeightClass,
@@ -183,19 +189,24 @@ export default function SpaceChannelPage() {
 
   const conversationId = channel && channel.kind !== 'voice' ? channel.conversationId || '' : '';
   const slowModeSeconds = channel?.slowModeSeconds ?? 0;
-  const [wsChannelLocked, setWsChannelLocked] = useState<boolean | null>(null);
-  const isChannelEncrypted =
-    wsChannelLocked !== null
-      ? wsChannelLocked
-      : Boolean(detail?.space?.encryptionEnabled);
+  const isTextChannel = channel?.kind === 'text';
+  const [pendingEncryptFailure, setPendingEncryptFailure] =
+    useState<PendingEncryptFailure | null>(null);
   const spaceMemberIds = useMemo(
     () => (membersData?.members || []).map((m) => m.userId),
     [membersData?.members]
   );
-
-  useEffect(() => {
-    setWsChannelLocked(null);
-  }, [conversationId]);
+  const otherSpaceMemberIds = useMemo(
+    () => spaceMemberIds.filter((uid) => uid && uid !== profile?.userId),
+    [spaceMemberIds, profile?.userId]
+  );
+  const { data: peerKeySummary, isLoading: isCheckingKeys } = usePeerKeyStatus(
+    isTextChannel ? otherSpaceMemberIds : []
+  );
+  const isChannelEncrypted = Boolean(
+    isTextChannel &&
+      (peerKeySummary?.mode === 'encrypted' || peerKeySummary?.mode === 'partial')
+  );
 
   useEffect(() => {
     if (showWelcomeParam && detail?.space?.welcomeScreen?.enabled) {
@@ -222,8 +233,10 @@ export default function SpaceChannelPage() {
 
   const { sendMessage } = useSendMessage(conversationId, {
     encrypted: isChannelEncrypted,
+    skipE2E: !isTextChannel,
     conversationKind: 'channel',
     memberUserIds: spaceMemberIds,
+    onEncryptFailure: (failure) => setPendingEncryptFailure(failure),
     onSlowMode: (retryAfter) => {
       setCooldownSeconds(retryAfter);
       toast({
@@ -277,15 +290,11 @@ export default function SpaceChannelPage() {
       queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
     }
   });
-  useWsEvent(
-    'conversation.encryption_locked',
-    (payload: { conversationId?: string; encryptionLocked?: boolean }) => {
-      if (payload?.conversationId === conversationId) {
-        setWsChannelLocked(Boolean(payload.encryptionLocked ?? true));
-        queryClient.invalidateQueries({ queryKey: ['spaces', 'detail', spaceId] });
-      }
+  useWsEvent('conversation.encryption_locked', (payload: { conversationId?: string }) => {
+    if (payload?.conversationId === conversationId) {
+      queryClient.invalidateQueries({ queryKey: ['spaces', 'detail', spaceId] });
     }
-  );
+  });
 
   // Subscribe WS to this channel's conversation for live updates & typing
   useEffect(() => {
@@ -525,15 +534,11 @@ export default function SpaceChannelPage() {
                 Announcement
               </Badge>
             )}
-            {isChannelEncrypted && (
-              <Badge
-                variant="secondary"
-                className="text-[10px] gap-1 shrink-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                data-testid="channel-e2e-badge"
-              >
-                <Lock className="w-3 h-3" />
-                Encrypted
-              </Badge>
+            {isTextChannel && (
+              <EncryptionLockIndicator
+                messages={messages}
+                peerKeySummary={peerKeySummary}
+              />
             )}
             {slowModeSeconds > 0 && (
               <Badge
@@ -649,18 +654,6 @@ export default function SpaceChannelPage() {
           </div>
         </header>
 
-        {isChannelEncrypted && (
-          <div
-            data-testid="space-encrypted-banner"
-            className="bg-emerald-500/10 border-b border-emerald-500/20 px-4 py-2 flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 shrink-0"
-          >
-            <Lock className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              This space is now encrypted. Search within encrypted channels is disabled.
-            </span>
-          </div>
-        )}
-
         {channel.kind === 'forum' ? (
           <ForumChannelView
             conversationId={conversationId}
@@ -703,21 +696,40 @@ export default function SpaceChannelPage() {
 
             {/* Composer or Read-Only Notice */}
             {permsCanSend ? (
-              <MessageComposer
-                conversationId={conversationId}
-                spaceId={spaceId}
-                isEncrypted={isChannelEncrypted}
-                customEmojis={normalizedSpaceEmojis}
-                onSend={(text, replyToId) => {
-                  if (slowModeSeconds > 0 && cooldownSeconds === 0) {
-                    setCooldownSeconds(slowModeSeconds);
-                  }
-                  sendMessage(text, replyToId);
-                }}
-                cooldownSeconds={cooldownSeconds}
-                slowModeSeconds={slowModeSeconds}
-                placeholder={`Message #${channel.name}`}
-              />
+              <>
+                <MessageComposer
+                  conversationId={conversationId}
+                  spaceId={spaceId}
+                  isEncrypted={isChannelEncrypted}
+                  conversationKind="channel"
+                  keySummary={isTextChannel ? peerKeySummary : undefined}
+                  isCheckingKeys={isTextChannel ? isCheckingKeys : false}
+                  customEmojis={normalizedSpaceEmojis}
+                  onSend={(text, replyToId) => {
+                    if (slowModeSeconds > 0 && cooldownSeconds === 0) {
+                      setCooldownSeconds(slowModeSeconds);
+                    }
+                    sendMessage(text, replyToId);
+                  }}
+                  cooldownSeconds={cooldownSeconds}
+                  slowModeSeconds={slowModeSeconds}
+                  placeholder={`Message #${channel.name}`}
+                />
+                <EncryptionFailureDialog
+                  pendingFailure={pendingEncryptFailure}
+                  onCancel={() => setPendingEncryptFailure(null)}
+                  onRetry={async (pending) => {
+                    setPendingEncryptFailure(null);
+                    await sendMessage(pending.body, pending.replyToId, pending.forwardOf);
+                  }}
+                  onSendUnencrypted={async (pending) => {
+                    setPendingEncryptFailure(null);
+                    await sendMessage(pending.body, pending.replyToId, pending.forwardOf, {
+                      forcePlaintextFallback: true,
+                    });
+                  }}
+                />
+              </>
             ) : (
               <div
                 data-testid="channel-readonly-banner"
