@@ -135,7 +135,7 @@ export function MessageRichBody({
             {parsed.isBotPayload && (
               <span className="inline-flex items-center gap-1 rounded bg-indigo-600/90 text-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
                 <Bot className="w-3 h-3" />
-                {parsed.botName ? `${parsed.botName} • BOT` : 'BOT'}
+                {parsed.botName ? `${parsed.botName} [BOT]` : '[BOT]'}
               </span>
             )}
             {message.ephemeral && (

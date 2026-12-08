@@ -617,6 +617,9 @@ export default function SpaceSettingsPage() {
                   <p className="text-xs text-muted-foreground">
                     Members without published keys receive a degraded fallback warning until they open the app, then channels upgrade silently.
                   </p>
+                  <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                    E2E Encryption is enabled here. Bots cannot read content.
+                  </p>
                 </div>
               </CardContent>
             </Card>

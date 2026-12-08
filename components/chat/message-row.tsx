@@ -702,6 +702,14 @@ export function MessageRow({
                   <VerifiedBadge verified={senderVerified} size="sm" />
                 </span>
               </UserPopover>
+              {(message.isBot || message.kind === 'bot') && (
+                <span
+                  data-testid="bot-badge"
+                  className="inline-flex items-center rounded bg-indigo-600 text-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide select-none"
+                >
+                  [BOT]
+                </span>
+              )}
               <span className="text-[11px] text-zinc-500 select-none">{time}</span>
               <MessageLockBadge
                 encrypted={message.encrypted}
@@ -716,12 +724,22 @@ export function MessageRow({
 
           {/* Sender name for bubble group chats */}
           {!isChannel && !isSelf && showSenderName && (
-            <UserPopover userId={message.senderId}>
-              <span className="text-[11px] font-medium text-muted-foreground mb-1 ml-1 cursor-pointer hover:underline inline-flex items-center gap-1">
-                {senderName}
-                <VerifiedBadge verified={senderVerified} size="sm" />
-              </span>
-            </UserPopover>
+            <div className="inline-flex items-center gap-1.5 mb-1 ml-1">
+              <UserPopover userId={message.senderId}>
+                <span className="text-[11px] font-medium text-muted-foreground cursor-pointer hover:underline inline-flex items-center gap-1">
+                  {senderName}
+                  <VerifiedBadge verified={senderVerified} size="sm" />
+                </span>
+              </UserPopover>
+              {(message.isBot || message.kind === 'bot') && (
+                <span
+                  data-testid="bot-badge"
+                  className="inline-flex items-center rounded bg-indigo-600 text-white px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide select-none"
+                >
+                  [BOT]
+                </span>
+              )}
+            </div>
           )}
 
           {message.deleted ? (
