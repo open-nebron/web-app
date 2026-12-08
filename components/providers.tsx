@@ -17,6 +17,7 @@ import { toast } from '@/components/ui/use-toast';
 import { BanBanner } from '@/components/auth/ban-banner';
 import { NetworkStatusBanner } from '@/components/layout/network-status-banner';
 import { initAnalytics, identifyUser, resetUser } from '@/lib/analytics';
+import { initWebPushOnLogin } from '@/lib/notifications';
 
 let initAuthPromise: Promise<void> | null = null;
 
@@ -26,10 +27,23 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
   const clear = useAuthStore((s) => s.clear);
   const accessToken = useAuthStore((s) => s.accessToken);
   const status = useAuthStore((s) => s.status);
+  const user = useAuthStore((s) => s.user);
+  const pushSubscribedUserRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     initAnalytics();
   }, []);
+
+  React.useEffect(() => {
+    if (status === 'unauthenticated') {
+      pushSubscribedUserRef.current = null;
+      return;
+    }
+    if (status !== 'authenticated' || !user?.userId) return;
+    if (pushSubscribedUserRef.current === user.userId) return;
+    pushSubscribedUserRef.current = user.userId;
+    initWebPushOnLogin().catch(() => {});
+  }, [status, user?.userId]);
 
   React.useEffect(() => {
     if (status !== 'authenticated' || !accessToken) return;
