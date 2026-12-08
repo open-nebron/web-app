@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { StoryViewersSheet } from './story-viewers-sheet';
+import { ShareDialog } from '@/components/social/ShareDialog';
 import { useStories, useDeleteStory } from '@/hooks/useStories';
 import { chatApi } from '@/lib/chat-api';
 import { sendSmartConversationMessage } from '@/lib/crypto/smart-send';
@@ -65,6 +66,7 @@ export function StoryViewer({
   const [isMuted, setIsMuted] = React.useState(false);
   const [viewersOpen, setViewersOpen] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [shareOpen, setShareOpen] = React.useState(false);
   const [replyText, setReplyText] = React.useState('');
   const [replyFocused, setReplyFocused] = React.useState(false);
   const [sendingReply, setSendingReply] = React.useState(false);
@@ -214,7 +216,7 @@ export function StoryViewer({
   }, [open, activeStory, activeGroup, markStoryViewed]);
 
   const effectivelyPaused =
-    isPaused || isHolding || viewersOpen || deleteDialogOpen || replyFocused;
+    isPaused || isHolding || viewersOpen || deleteDialogOpen || replyFocused || shareOpen;
 
   React.useEffect(() => {
     viewTracking.setPaused(effectivelyPaused);
@@ -380,24 +382,8 @@ export function StoryViewer({
     }
   };
 
-  const handleShareStory = async () => {
-    const shareUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}/${activeGroup.username}`
-        : `/${activeGroup.username}`;
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({
-          title: `${activeGroup.name || activeGroup.username}'s story on Nebron`,
-          url: shareUrl,
-        });
-      } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(shareUrl);
-        toast({ title: 'Link copied' });
-      }
-    } catch {
-      // User cancelled share dialog
-    }
+  const handleShareStory = () => {
+    setShareOpen(true);
   };
 
   const handleDeleteConfirm = async () => {
@@ -724,6 +710,16 @@ export function StoryViewer({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ShareDialog
+        contentType="story"
+        contentId={activeGroup.userId}
+        username={activeGroup.username}
+        title={`${activeGroup.name || activeGroup.username}'s story`}
+        previewText={activeStory.caption || undefined}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+      />
     </div>
   );
 }

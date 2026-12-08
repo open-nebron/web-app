@@ -148,6 +148,7 @@ export function useCreateReel() {
         };
       });
       queryClient.invalidateQueries({ queryKey: ['user-reels', created.authorId] });
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
       toast({
         title: 'Reel published',
         description: 'Your reel is now live.',
@@ -327,6 +328,7 @@ export function useDeleteReel() {
         };
       });
       queryClient.invalidateQueries({ queryKey: ['user-reels'] });
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
       queryClient.removeQueries({ queryKey: ['reel', reelId] });
       toast({
         title: 'Reel deleted',

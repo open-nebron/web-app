@@ -17,11 +17,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { ShareDialog } from '@/components/social/ShareDialog';
 import { spacesApi } from '@/lib/spaces-api';
 import { useSpaceInvites } from '@/hooks/useSpaces';
 import { toast } from '@/components/ui/use-toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Copy, Check, Trash2, Clock, Users } from 'lucide-react';
+import { Link2, Copy, Check, Share2, Trash2, Clock, Users } from 'lucide-react';
 
 interface SpaceInviteDialogProps {
   spaceId: string;
@@ -43,6 +44,7 @@ export function SpaceInviteDialog({
   const [maxUses, setMaxUses] = useState<string>('unlimited');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [latestCreatedCode, setLatestCreatedCode] = useState<string | null>(null);
+  const [shareCode, setShareCode] = useState<string | null>(null);
 
   const { data: invites = [], isLoading } = useSpaceInvites(spaceId, open && canViewAllInvites);
 
@@ -180,20 +182,32 @@ export function SpaceInviteDialog({
                 <code className="truncate font-mono" data-testid="generated-invite-url">
                   {buildInviteUrl(latestCreatedCode)}
                 </code>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="h-6 w-6 shrink-0"
-                  aria-label="Copy invite link"
-                  onClick={() => handleCopy(latestCreatedCode)}
-                >
-                  {copiedCode === latestCreatedCode ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                </Button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6"
+                    aria-label="Share invite in Nebron"
+                    onClick={() => setShareCode(latestCreatedCode)}
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-primary" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6"
+                    aria-label="Copy invite link"
+                    onClick={() => handleCopy(latestCreatedCode)}
+                  >
+                    {copiedCode === latestCreatedCode ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </Button>
+                </div>
               </div>
             )}
           </div>
@@ -226,6 +240,16 @@ export function SpaceInviteDialog({
                           type="button"
                           variant="ghost"
                           size="icon"
+                          className="h-7 w-7 text-primary"
+                          onClick={() => setShareCode(inv.code)}
+                          aria-label={`Share invite ${inv.code}`}
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
                           className="h-7 w-7"
                           onClick={() => handleCopy(inv.code)}
                           aria-label={`Copy invite ${inv.code}`}
@@ -254,6 +278,17 @@ export function SpaceInviteDialog({
           )}
         </div>
       </DialogContent>
+
+      <ShareDialog
+        contentType="space_invite"
+        contentId={shareCode || ''}
+        title={spaceName || 'Server'}
+        customUrl={shareCode ? buildInviteUrl(shareCode) : undefined}
+        open={Boolean(shareCode)}
+        onOpenChange={(val) => {
+          if (!val) setShareCode(null);
+        }}
+      />
     </Dialog>
   );
 }

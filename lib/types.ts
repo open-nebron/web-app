@@ -149,7 +149,16 @@ export interface Post {
   scoreBreakdown?: RecommendationScoreBreakdown;
 }
 
-export type ShareContentType = 'post' | 'reel' | 'comment' | 'live';
+export type ShareContentType =
+  | 'post'
+  | 'reel'
+  | 'comment'
+  | 'live'
+  | 'space_invite'
+  | 'group_invite'
+  | 'profile'
+  | 'story'
+  | 'message';
 
 export interface ShareContentResponse {
   url: string;

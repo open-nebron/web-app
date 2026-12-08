@@ -17,10 +17,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { ShareDialog } from '@/components/social/ShareDialog';
 import { chatApi } from '@/lib/chat-api';
 import { toast } from '@/components/ui/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Copy, Check, Trash2, Clock, Users } from 'lucide-react';
+import { Link2, Copy, Check, Share2, Trash2, Clock, Users } from 'lucide-react';
 
 interface InviteDialogProps {
   conversationId: string;
@@ -39,6 +40,7 @@ export function InviteDialog({
   const [durationHours, setDurationHours] = useState<string>('168');
   const [maxUses, setMaxUses] = useState<string>('unlimited');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [shareInvite, setShareInvite] = useState<{ code: string; url: string } | null>(null);
 
   const { data: invites = [], isLoading: isLoadingInvites } = useQuery({
     queryKey: ['group-invites', conversationId],
@@ -200,6 +202,15 @@ export function InviteDialog({
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="h-7 px-2 text-xs text-primary"
+                        onClick={() => setShareInvite({ code: inv.code, url: inv.url })}
+                        aria-label={`Share group invite ${inv.code}`}
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         className="h-7 px-2 text-xs gap-1"
                         onClick={() => handleCopy(inv.code, inv.url)}
                       >
@@ -226,6 +237,17 @@ export function InviteDialog({
           </div>
         </div>
       </DialogContent>
+
+      <ShareDialog
+        contentType="group_invite"
+        contentId={shareInvite?.code || ''}
+        title={conversationName || 'Group Chat'}
+        customUrl={shareInvite?.url}
+        open={Boolean(shareInvite)}
+        onOpenChange={(val) => {
+          if (!val) setShareInvite(null);
+        }}
+      />
     </Dialog>
   );
 }

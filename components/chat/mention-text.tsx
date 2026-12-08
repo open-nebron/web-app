@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { UserPopover } from '@/components/users/user-popover';
-import { Check, Copy } from 'lucide-react';
+import { Check, ChevronRight, Copy, FileText, Film, Layers, Radio, User } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import {
   parseChatBlocks,
   parseInlineChatSegments,
   replaceEmojiShortcodes,
 } from '@/lib/chat-markdown';
+import { parseNebronShareLink, type NebronShareLinkTarget } from '@/lib/share-utils';
 import { cn } from '@/lib/utils';
 
 const MENTION_REGEX = /(?<![a-z0-9_])@([a-z0-9_]{3,20})(?![a-z0-9_-])/gi;
@@ -226,6 +227,23 @@ export function MentionText({
   }, [hasKnownMentions, tokens]);
 
   const blocks = useMemo(() => parseChatBlocks(body), [body]);
+  const detectedNebronLinks = useMemo(() => {
+    if (!body) return [] as NebronShareLinkTarget[];
+    const seen = new Set<string>();
+    const out: NebronShareLinkTarget[] = [];
+    for (const blk of blocks) {
+      if (blk.type === 'codeblock') continue;
+      for (const seg of parseInlineChatSegments(blk.text)) {
+        if (seg.type !== 'url') continue;
+        const parsed = parseNebronShareLink(seg.url);
+        if (parsed && !seen.has(parsed.route) && out.length < 2) {
+          seen.add(parsed.route);
+          out.push(parsed);
+        }
+      }
+    }
+    return out;
+  }, [body, blocks]);
 
   if (!body) return null;
 
@@ -264,7 +282,23 @@ export function MentionText({
               {renderTextWithCustomEmojisAndHighlight(seg.text, customEmojis, searchQuery, `${k}-s`)}
             </del>
           );
-        case 'url':
+        case 'url': {
+          const nebronLink = parseNebronShareLink(seg.url);
+          if (nebronLink) {
+            return (
+              <Link
+                key={k}
+                href={nebronLink.route}
+                onClick={(e) => e.stopPropagation()}
+                className={cn(
+                  'underline underline-offset-2 break-all hover:opacity-80',
+                  isSelf ? 'text-primary-foreground font-medium' : 'text-primary font-medium'
+                )}
+              >
+                {highlightSearchText(seg.display, searchQuery, `${k}-u`)}
+              </Link>
+            );
+          }
           return (
             <a
               key={k}
@@ -280,6 +314,7 @@ export function MentionText({
               {highlightSearchText(seg.display, searchQuery, `${k}-u`)}
             </a>
           );
+        }
         case 'mention': {
           const lower = seg.username.toLowerCase();
           const info = hasKnownMentions ? mentionCache.get(lower) : undefined;
@@ -357,6 +392,53 @@ export function MentionText({
           <div key={`p-${bIdx}`} className="whitespace-pre-wrap break-words">
             {renderInline(block.text, `p-${bIdx}`)}
           </div>
+        );
+      })}
+
+      {detectedNebronLinks.map((link) => {
+        const CardIcon =
+          link.kind === 'reel'
+            ? Film
+            : link.kind === 'space_invite'
+              ? Layers
+              : link.kind === 'profile'
+                ? User
+                : link.kind === 'live'
+                  ? Radio
+                  : FileText;
+        return (
+          <Link
+            key={link.route}
+            href={link.route}
+            onClick={(e) => e.stopPropagation()}
+            className={cn(
+              'mt-1.5 flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
+              isSelf
+                ? 'border-primary-foreground/25 bg-primary-foreground/10 hover:bg-primary-foreground/15 text-primary-foreground'
+                : 'border-border bg-background/80 hover:bg-accent/60 text-foreground'
+            )}
+          >
+            <span
+              className={cn(
+                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                isSelf ? 'bg-primary-foreground/15' : 'bg-primary/10 text-primary'
+              )}
+            >
+              <CardIcon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold truncate">{link.label}</span>
+              <span
+                className={cn(
+                  'block text-[11px] font-medium truncate',
+                  isSelf ? 'text-primary-foreground/80' : 'text-primary'
+                )}
+              >
+                {link.cta}
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 opacity-60 shrink-0" />
+          </Link>
         );
       })}
     </div>

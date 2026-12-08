@@ -3,7 +3,13 @@ import { QueryClient } from '@tanstack/react-query';
 import { socialApi } from './social-api';
 import { reelsApi } from './reels-api';
 import * as apiModule from './api';
-import { buildSocialShareUrls, getFallbackShareUrl } from './share-utils';
+import {
+  buildShareChatMessage,
+  buildSocialShareUrls,
+  getFallbackShareUrl,
+  normalizeShareUrl,
+  parseNebronShareLink,
+} from './share-utils';
 import { applyContentSharedWsEvent, applySavedWsEvent } from './comment-cache';
 import type { Comment, Post, ReelItem } from './types';
 
@@ -123,6 +129,48 @@ describe('V4-3 Saves & Share Frontend Suite', () => {
     expect(social.whatsapp).toContain(encodeURIComponent(postUrl));
     expect(social.telegram).toContain('https://t.me/share/url?url=');
     expect(social.twitter).toContain('https://twitter.com/intent/tweet?url=');
+  });
+
+  it('normalizes local origins, formats chat/server/profile/story URLs, and parses Nebron links in chat', () => {
+    expect(
+      normalizeShareUrl(
+        'http://localhost:3000/reels/r42',
+        'https://tunnel.example/reels/r42',
+        'https://tunnel.example'
+      )
+    ).toBe('https://tunnel.example/reels/r42');
+
+    expect(
+      getFallbackShareUrl('space_invite', 'INV77', { origin: 'https://tunnel.example' })
+    ).toBe('https://tunnel.example/spaces/join/INV77');
+    expect(
+      getFallbackShareUrl('profile', 'u1', {
+        username: 'mahesh',
+        isPrivate: false,
+        origin: 'https://tunnel.example',
+      })
+    ).toBe('https://tunnel.example/mahesh');
+
+    const msg = buildShareChatMessage({
+      contentType: 'reel',
+      canonicalUrl: 'https://tunnel.example/reels/r42',
+      username: 'mahesh',
+      previewText: 'Dark 🌒',
+      note: 'Watch this',
+    });
+    expect(msg).toContain('Watch this');
+    expect(msg).toContain('Watch @mahesh\'s Reel: "Dark 🌒"');
+    expect(msg).toContain('https://tunnel.example/reels/r42');
+
+    expect(parseNebronShareLink('https://tunnel.example/reels/r42')).toMatchObject({
+      kind: 'reel',
+      route: '/reels/r42',
+    });
+    expect(parseNebronShareLink('https://tunnel.example/spaces/join/INV77')).toMatchObject({
+      kind: 'space_invite',
+      route: '/spaces/join/INV77',
+    });
+    expect(parseNebronShareLink('https://example.com/other')).toBeNull();
   });
 
   it('updates local caches via applySavedWsEvent across posts, reels, comments, and removes unsaved entries from saved lists', () => {

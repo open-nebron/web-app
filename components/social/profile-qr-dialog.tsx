@@ -13,6 +13,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { VerifiedBadge } from '@/components/social/verified-badge';
+import { ShareDialog } from '@/components/social/ShareDialog';
 import { toast } from '@/components/ui/use-toast';
 import { getProfileShareUrl, getUserQrImageUrl } from '@/lib/qr-utils';
 import { normalizeStorageUrl } from '@/lib/utils';
@@ -45,6 +46,7 @@ export function ProfileQrDialog({
   onTriggerClick,
 }: ProfileQrDialogProps) {
   const [open, setOpen] = React.useState(false);
+  const [shareOpen, setShareOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const [downloading, setDownloading] = React.useState(false);
 
@@ -205,6 +207,18 @@ export function ProfileQrDialog({
             </Button>
           </div>
 
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => setShareOpen(true)}
+            className="w-full gap-1.5"
+            data-testid="share-profile-inapp-btn"
+          >
+            <Share2 className="h-4 w-4" />
+            Share in Nebron / External
+          </Button>
+
           {canNativeShare && (
             <Button
               type="button"
@@ -220,6 +234,17 @@ export function ProfileQrDialog({
           )}
         </div>
       </DialogContent>
+
+      <ShareDialog
+        contentType="profile"
+        contentId={profile.userId}
+        username={profile.username}
+        title={displayName}
+        isPrivate={profile.isPrivate}
+        customUrl={shareUrl}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+      />
     </Dialog>
   );
 }
