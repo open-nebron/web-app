@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useProfile } from '@/hooks/use-profile';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { NotificationBell } from '@/components/layout/notification-bell';
 import { normalizeStorageUrl } from '@/lib/utils';
 
 interface AppHeaderProps {
@@ -31,8 +32,9 @@ export function AppHeader({ title, actions, leading }: AppHeaderProps) {
         </h1>
       </div>
 
-      <div className="flex items-center space-x-2 sm:space-x-4 shrink-0">
+      <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
         {actions && <div className="flex items-center space-x-2">{actions}</div>}
+        <NotificationBell />
 
         <Link
           href="/profile"

@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Layers, Menu, X } from 'lucide-react';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav';
+import { NotificationBell } from '@/components/layout/notification-bell';
 import { SpaceRail } from '@/components/spaces/space-rail';
 import { ChannelSidebar } from '@/components/spaces/channel-sidebar';
 import {
@@ -127,14 +128,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {spaceId ? 'Space Navigation' : 'Nebron'}
           </span>
         </div>
-        {!spaceId && (
-          <Button asChild variant="outline" size="sm" className="h-9 min-h-[44px] px-3 text-xs gap-1.5 shrink-0">
-            <Link href="/spaces" prefetch>
-              <Layers className="w-3.5 h-3.5" />
-              <span>Spaces</span>
-            </Link>
-          </Button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          <NotificationBell />
+          {!spaceId && (
+            <Button asChild variant="outline" size="sm" className="h-9 min-h-[44px] px-3 text-xs gap-1.5 shrink-0">
+              <Link href="/spaces" prefetch>
+                <Layers className="w-3.5 h-3.5" />
+                <span>Spaces</span>
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
       <main
         id="main-content"

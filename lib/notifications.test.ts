@@ -4,6 +4,7 @@ import {
   registerServiceWorker,
   subscribeToPush,
   initWebPushOnLogin,
+  resolveWebNotificationUrl,
   notificationsApi,
 } from './notifications';
 
@@ -98,5 +99,32 @@ describe('Web Push notifications client (NOTIF-2)', () => {
     });
     const sub = await subscribeToPush();
     expect(sub).toBeNull();
+  });
+
+  it('resolves notification navigation URLs for panel clicks on Web', () => {
+    expect(
+      resolveWebNotificationUrl({
+        type: 'chat.message.created',
+        data: { url: '/chat/c-1', conversationId: 'c-1' },
+      })
+    ).toBe('/chat/c-1');
+    expect(
+      resolveWebNotificationUrl({
+        type: 'voice.call.ringing',
+        data: { url: '/incoming-call/call-9', callId: 'call-9' },
+      })
+    ).toBe('/calls');
+    expect(
+      resolveWebNotificationUrl({
+        type: 'core.post.liked',
+        data: { postId: 'p-42' },
+      })
+    ).toBe('/posts/p-42');
+    expect(
+      resolveWebNotificationUrl({
+        type: 'core.live.started',
+        data: { streamId: 'live-7' },
+      })
+    ).toBe('/live/live-7');
   });
 });

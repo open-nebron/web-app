@@ -16,6 +16,7 @@ import { StoryBar } from '@/components/stories/story-bar';
 import { GoLiveBanner } from '@/components/live/go-live-banner';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
+import { NotificationBell } from '@/components/layout/notification-bell';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -337,6 +338,9 @@ export default function HomePage() {
                 </button>
               );
             })}
+          </div>
+          <div className="hidden md:flex items-center shrink-0">
+            <NotificationBell />
           </div>
         </div>
       </header>

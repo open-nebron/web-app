@@ -173,3 +173,35 @@ export async function initWebPushOnLogin(): Promise<PushSubscription | null> {
     return null;
   }
 }
+
+export function resolveWebNotificationUrl(item: Pick<NotificationItem, 'type' | 'data'>): string {
+  const data = item.data ?? {};
+  const rawUrl = typeof data.url === 'string' && data.url.trim() ? data.url.trim() : '';
+
+  if (rawUrl) {
+    if (rawUrl.startsWith('/incoming-call/')) {
+      return '/calls';
+    }
+    return rawUrl;
+  }
+
+  if (typeof data.conversationId === 'string' && data.conversationId) {
+    return `/chat/${encodeURIComponent(data.conversationId)}`;
+  }
+  if (typeof data.reelId === 'string' && data.reelId) {
+    return `/reels/${encodeURIComponent(data.reelId)}`;
+  }
+  if (typeof data.postId === 'string' && data.postId) {
+    return `/posts/${encodeURIComponent(data.postId)}`;
+  }
+  if (typeof data.streamId === 'string' && data.streamId) {
+    return `/live/${encodeURIComponent(data.streamId)}`;
+  }
+  if (typeof data.followerId === 'string' && data.followerId) {
+    return `/users/${encodeURIComponent(data.followerId)}`;
+  }
+  if (item.type === 'voice.call.ringing') {
+    return '/calls';
+  }
+  return '/';
+}
