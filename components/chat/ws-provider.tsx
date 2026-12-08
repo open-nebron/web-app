@@ -9,6 +9,7 @@ import { useChatStore } from '@/lib/chat-store';
 import { useLiveStore } from '@/lib/live-store';
 import { ToastAction } from '@/components/ui/toast';
 import { toast } from '@/components/ui/use-toast';
+import { BotModalOverlay } from './BotModalOverlay';
 import type { WSTypingPayload, WSPresencePayload, ChatMessage, ReactionSummary } from '@/lib/chat-types';
 import {
   applyCommentDeletedEvent,
@@ -871,7 +872,12 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     sendLiveHeart: (streamId, count) => client.sendLiveHeart(streamId, count),
   };
 
-  return <WsContext.Provider value={value}>{children}</WsContext.Provider>;
+  return (
+    <WsContext.Provider value={value}>
+      {children}
+      <BotModalOverlay />
+    </WsContext.Provider>
+  );
 }
 
 export function useWsClient(): WsContextType {

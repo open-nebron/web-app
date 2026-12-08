@@ -3,8 +3,13 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { motion, useReducedMotion } from 'framer-motion';
-import { useQueryClient } from '@tanstack/react-query';
-import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2 } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2, Terminal } from 'lucide-react';
+import {
+  listChannelCommands,
+  sendBotInteraction,
+  type BotCommandItem,
+} from '@/lib/bot-interactions-api';
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
@@ -84,9 +89,38 @@ export function MessageComposer({
   const [mentionResults, setMentionResults] = useState<PublicUser[]>([]);
   const [mentionIndex, setMentionIndex] = useState(0);
 
-  const { reportTyping, stopTypingImmediately } = useStartTyping(conversationId);
-
   const isEditing = Boolean(editingMessage && editingMessage.conversationId === conversationId);
+
+  const [selectedSlashCmd, setSelectedSlashCmd] = useState<BotCommandItem | null>(null);
+  const [slashOptionValues, setSlashOptionValues] = useState<Record<string, string>>({});
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [sendingCommand, setSendingCommand] = useState(false);
+
+  const slashPrefix = useMemo(() => {
+    if (isEditing || selectedSlashCmd || !text.startsWith('/')) return null;
+    const raw = text.slice(1);
+    if (/\s/.test(raw)) return null;
+    return raw.toLowerCase();
+  }, [text, isEditing, selectedSlashCmd]);
+
+  const commandsQuery = useQuery({
+    queryKey: ['channel-commands', conversationId],
+    queryFn: () => listChannelCommands(conversationId),
+    enabled: Boolean(conversationId && !isEncrypted),
+    staleTime: 30_000,
+  });
+
+  const matchingSlashCommands = useMemo(() => {
+    if (slashPrefix === null) return [];
+    const list = commandsQuery.data ?? [];
+    return list.filter(
+      (c) =>
+        c.name.toLowerCase().includes(slashPrefix) ||
+        c.description.toLowerCase().includes(slashPrefix)
+    );
+  }, [slashPrefix, commandsQuery.data]);
+
+  const { reportTyping, stopTypingImmediately } = useStartTyping(conversationId);
 
   // Sync persisted draft or editing message when conversationId or editingMessage changes
   useEffect(() => {
@@ -108,10 +142,11 @@ export function MessageComposer({
   const detectedUrl = useMemo(() => extractFirstUrl(text), [text]);
   const showUrlPreview = Boolean(detectedUrl && detectedUrl !== dismissedPreviewUrl);
   const canSendNow =
-    Boolean(text.trim() || (pendingSticker && !isEditing)) &&
+    Boolean(selectedSlashCmd || text.trim() || (pendingSticker && !isEditing)) &&
     !disabled &&
     !(cooldownSeconds > 0 && !isEditing) &&
-    !sendingSticker;
+    !sendingSticker &&
+    !sendingCommand;
 
   // Focus textarea when replyingTo changes
   useEffect(() => {
@@ -248,6 +283,63 @@ export function MessageComposer({
   const handleSend = async () => {
     if (disabled || (cooldownSeconds > 0 && !isEditing)) return;
     triggerHaptic('light');
+    if (selectedSlashCmd && !isEditing) {
+      for (const opt of selectedSlashCmd.options || []) {
+        if (opt.required && !(slashOptionValues[opt.name] || '').trim()) {
+          toast({
+            variant: 'destructive',
+            title: 'Missing command option',
+            description: `Option "${opt.name}" is required`,
+          });
+          return;
+        }
+      }
+      const coercedOptions: Record<string, unknown> = {};
+      for (const opt of selectedSlashCmd.options || []) {
+        const rawVal = (slashOptionValues[opt.name] ?? '').trim();
+        if (!rawVal) continue;
+        if (opt.type === 'integer') {
+          const parsedInt = Number.parseInt(rawVal, 10);
+          if (Number.isNaN(parsedInt)) {
+            toast({
+              variant: 'destructive',
+              title: 'Invalid integer',
+              description: `Option "${opt.name}" expects an integer`,
+            });
+            return;
+          }
+          coercedOptions[opt.name] = parsedInt;
+        } else if (opt.type === 'boolean') {
+          coercedOptions[opt.name] = rawVal === 'true';
+        } else {
+          coercedOptions[opt.name] = rawVal;
+        }
+      }
+      setSendingCommand(true);
+      try {
+        await sendBotInteraction({
+          type: 'command',
+          botId: selectedSlashCmd.botId,
+          conversationId,
+          commandName: selectedSlashCmd.name,
+          options: coercedOptions,
+        });
+        setSelectedSlashCmd(null);
+        setSlashOptionValues({});
+        setText('');
+        clearDraft(conversationId);
+        stopTypingImmediately();
+      } catch (err: any) {
+        toast({
+          variant: 'destructive',
+          title: 'Slash command failed',
+          description: err?.message || 'Could not dispatch slash command',
+        });
+      } finally {
+        setSendingCommand(false);
+      }
+      return;
+    }
     if (pendingSticker && !text.trim() && !isEditing) {
       await handleSendSticker();
       return;
@@ -288,7 +380,40 @@ export function MessageComposer({
     }, 0);
   };
 
+  const selectSlashCommand = (cmd: BotCommandItem) => {
+    setSelectedSlashCmd(cmd);
+    setSlashOptionValues({});
+    setText(`/${cmd.name} `);
+    setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 0);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashPrefix !== null && matchingSlashCommands.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSlashIndex((prev) => (prev + 1) % matchingSlashCommands.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSlashIndex((prev) => (prev - 1 + matchingSlashCommands.length) % matchingSlashCommands.length);
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        const chosen = matchingSlashCommands[slashIndex] || matchingSlashCommands[0];
+        if (chosen) selectSlashCommand(chosen);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setText('');
+        return;
+      }
+    }
+
     if (mentionQuery && mentionResults.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -358,6 +483,108 @@ export function MessageComposer({
           keySummary={keySummary}
           isLoading={isCheckingKeys}
         />
+      )}
+      {slashPrefix !== null && matchingSlashCommands.length > 0 && (
+        <div
+          className="absolute bottom-full left-3 right-3 mb-1.5 z-30 bg-popover border rounded-xl shadow-lg overflow-hidden max-w-md"
+          role="listbox"
+          aria-label="Slash command suggestions"
+        >
+          {matchingSlashCommands.map((cmd, idx) => (
+            <button
+              key={cmd.id}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                selectSlashCommand(cmd);
+              }}
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 text-left text-sm transition-colors ${
+                idx === slashIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 font-medium">
+                  <Terminal className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  <span>/{cmd.name}</span>
+                  {(cmd.options || []).map((o) => (
+                    <span
+                      key={o.name}
+                      className="text-[10px] rounded bg-muted px-1 py-0.5 text-muted-foreground"
+                    >
+                      {o.name}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground truncate">{cmd.description}</p>
+              </div>
+              <span className="text-[11px] font-medium text-indigo-500 shrink-0">{cmd.botName}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {selectedSlashCmd && !isEditing && (
+        <div className="mb-1.5 rounded-xl border bg-muted/40 px-3 py-2 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-foreground">
+              <Terminal className="w-3.5 h-3.5 text-indigo-500" />
+              <span>/{selectedSlashCmd.name}</span>
+              <span className="text-muted-foreground font-normal">by {selectedSlashCmd.botName}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSlashCmd(null);
+                setSlashOptionValues({});
+                setText('');
+              }}
+              className="text-muted-foreground hover:text-foreground"
+              aria-label="Cancel slash command"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {selectedSlashCmd.options && selectedSlashCmd.options.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {selectedSlashCmd.options.map((opt) => (
+                <div key={opt.name} className="flex flex-col gap-0.5 min-w-[140px] flex-1">
+                  <label className="text-[10px] font-medium text-muted-foreground">
+                    {opt.name} ({opt.type === 'integer' ? 'int' : opt.type})
+                    {opt.required ? ' *' : ''}
+                  </label>
+                  {opt.type === 'boolean' ? (
+                    <select
+                      value={slashOptionValues[opt.name] ?? ''}
+                      onChange={(e) =>
+                        setSlashOptionValues((prev) => ({ ...prev, [opt.name]: e.target.value }))
+                      }
+                      className="h-7 rounded-md border border-border bg-background px-2 text-xs"
+                    >
+                      <option value="">Select...</option>
+                      <option value="true">true</option>
+                      <option value="false">false</option>
+                    </select>
+                  ) : (
+                    <input
+                      type={opt.type === 'integer' ? 'number' : 'text'}
+                      value={slashOptionValues[opt.name] ?? ''}
+                      onChange={(e) =>
+                        setSlashOptionValues((prev) => ({ ...prev, [opt.name]: e.target.value }))
+                      }
+                      placeholder={
+                        opt.type === 'user'
+                          ? '@username or userId'
+                          : opt.type === 'channel'
+                            ? '#channel or channelId'
+                            : opt.description
+                      }
+                      className="h-7 rounded-md border border-border bg-background px-2 text-xs"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
       {mentionQuery && mentionResults.length > 0 && (
         <div

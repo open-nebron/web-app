@@ -140,6 +140,13 @@ export interface ChatMessage {
     envelope: ChatMessageEnvelope;
   }> | null;
   decryptionError?: boolean;
+  isBot?: boolean;
+  botName?: string | null;
+  botAvatarUrl?: string | null;
+  ephemeral?: boolean;
+  embeds?: Array<Record<string, unknown>>;
+  components?: Array<Record<string, unknown>>;
+  interactionId?: string | null;
 }
 
 export interface MentionItem {

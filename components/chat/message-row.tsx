@@ -37,6 +37,7 @@ import { ForwardDialog } from './forward-dialog';
 import { CallInviteCard } from './call-invite-card';
 import { LiveStreamChatCard } from '@/components/live/live-stream-chat-card';
 import { MentionText } from './mention-text';
+import { MessageRichBody } from './MessageRichBody';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { useAuthStore } from '@/lib/auth-store';
 
@@ -904,23 +905,14 @@ export function MessageRow({
                     </div>
                   )}
 
-                  {message.body ? (
-                    <>
-                      <MentionText
-                        body={message.body}
-                        mentions={message.mentions}
-                        isSelf={useBubbleSelfStyle}
-                        nicknameMap={nicknameMap}
-                        customEmojis={customEmojis}
-                        searchQuery={searchQuery}
-                      />
-                      {(() => {
-                        const match = message.body.match(/\/live\/([a-f0-9]{24})/i);
-                        return match?.[1] ? (
-                          <LiveStreamChatCard streamId={match[1]} isSelf={useBubbleSelfStyle} />
-                        ) : null;
-                      })()}
-                    </>
+                  {message.body || message.embeds?.length || message.components?.length || message.ephemeral ? (
+                    <MessageRichBody
+                      message={message}
+                      isSelf={useBubbleSelfStyle}
+                      nicknameMap={nicknameMap}
+                      customEmojis={customEmojis}
+                      searchQuery={searchQuery}
+                    />
                   ) : message.forwardedFrom ? (
                     <span className="italic text-xs opacity-70">(Forwarded message)</span>
                   ) : null}
