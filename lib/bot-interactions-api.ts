@@ -72,7 +72,21 @@ export interface BotCommandItem {
   botAvatarUrl: string | null;
   name: string;
   description: string;
+  type?: 'slash' | 'message_context' | 'user_context';
   options: BotCommandOptionItem[];
+}
+
+export interface BotPresenceEntry {
+  status: 'online' | 'idle' | 'dnd' | 'offline';
+  activity: string | null;
+  updatedAt: string | null;
+}
+
+export interface InstalledSpaceBot {
+  botId: string;
+  name: string;
+  avatarUrl: string | null;
+  permissions?: string;
 }
 
 export interface BotModalFieldPrompt {
@@ -204,12 +218,42 @@ export async function listChannelCommands(conversationId: string): Promise<BotCo
   }
 }
 
+export async function listSpaceBots(spaceId: string): Promise<InstalledSpaceBot[]> {
+  try {
+    const res = await apiFetch<{ bots?: InstalledSpaceBot[] }>(
+      `/api/spaces/spaces/${encodeURIComponent(spaceId)}/bots`
+    );
+    return res?.bots ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getBotPresences(
+  botIds: string[]
+): Promise<Record<string, BotPresenceEntry>> {
+  const clean = botIds.filter(Boolean);
+  if (clean.length === 0) return {};
+  try {
+    const res = await apiFetch<{ presences?: Record<string, BotPresenceEntry> }>(
+      `/api/bots/bots/presence?botIds=${encodeURIComponent(clean.join(','))}`
+    );
+    return res?.presences ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export async function sendBotInteraction(payload: {
   type:
     | 'clickable'
     | 'dropdown'
     | 'trigger'
     | 'form_submit'
+    | 'context_message'
+    | 'context_user'
+    | 'message_context'
+    | 'user_context'
     | 'button'
     | 'select'
     | 'command'
@@ -217,6 +261,8 @@ export async function sendBotInteraction(payload: {
   botId: string;
   conversationId: string;
   messageId?: string;
+  targetMessageId?: string;
+  targetUserId?: string;
   id?: string;
   customId?: string;
   values?: string[];

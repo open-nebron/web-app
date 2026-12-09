@@ -115,8 +115,9 @@ export function MessageComposer({
     const list = commandsQuery.data ?? [];
     return list.filter(
       (c) =>
-        c.name.toLowerCase().includes(slashPrefix) ||
-        c.description.toLowerCase().includes(slashPrefix)
+        (c.type ?? 'slash') === 'slash' &&
+        (c.name.toLowerCase().includes(slashPrefix) ||
+          c.description.toLowerCase().includes(slashPrefix))
     );
   }, [slashPrefix, commandsQuery.data]);
 

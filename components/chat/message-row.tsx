@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ChatMessage } from '@/lib/chat-types';
 import { MessageStatusIcon } from './message-status';
 import { MessageLockBadge } from './message-lock-badge';
@@ -23,7 +23,8 @@ import { toast } from '@/components/ui/use-toast';
 import { useUser } from '@/hooks/use-user';
 import { useProfile } from '@/hooks/use-profile';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
-import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus, Languages, Sticker, UserPlus, LogOut, UserMinus, Shield, Hash, Info } from 'lucide-react';
+import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus, Languages, Sticker, UserPlus, LogOut, UserMinus, Shield, Hash, Info, Bot, ChevronRight } from 'lucide-react';
+import { listChannelCommands, sendBotInteraction, type BotCommandItem } from '@/lib/bot-interactions-api';
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi, type MessageTranslationResult } from '@/lib/chat-api';
 import { useAutoTranslatePreference } from '@/lib/translation-prefs';
@@ -206,6 +207,7 @@ export function MessageRow({
   const [stickerReactOpen, setStickerReactOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [appsSubmenuOpen, setAppsSubmenuOpen] = useState(false);
   const [translation, setTranslation] = useState<MessageTranslationResult | null>(null);
   const [translationHidden, setTranslationHidden] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
@@ -222,6 +224,41 @@ export function MessageRow({
     Boolean(message.id) &&
     Boolean(message.body?.trim()) &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id || '');
+
+  const channelCommandsQuery = useQuery({
+    queryKey: ['channel-commands', message.conversationId],
+    queryFn: () => listChannelCommands(message.conversationId),
+    enabled: Boolean(message.conversationId && contextMenuOpen),
+    staleTime: 30_000,
+  });
+
+  const contextMenuApps: BotCommandItem[] = (channelCommandsQuery.data ?? []).filter(
+    (cmd) => cmd.type === 'message_context' || cmd.type === 'user_context'
+  );
+
+  const handleTriggerContextApp = async (cmd: BotCommandItem) => {
+    setContextMenuOpen(false);
+    setAppsSubmenuOpen(false);
+    try {
+      await sendBotInteraction({
+        type: cmd.type === 'user_context' ? 'context_user' : 'context_message',
+        botId: cmd.botId,
+        conversationId: message.conversationId,
+        messageId: message.id,
+        targetMessageId: message.id,
+        targetUserId: message.senderId,
+        triggerName: cmd.name,
+        commandName: cmd.name,
+      });
+      toast({ title: `Triggered ${cmd.name}`, description: `Sent to ${cmd.botName}` });
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'App action failed',
+        description: err?.message || 'Could not trigger bot action',
+      });
+    }
+  };
 
   useEffect(() => {
     if (!autoTranslateEnabled || isSelf || !canTranslate || !message.id) return;
@@ -1080,6 +1117,45 @@ export function MessageRow({
                     <Star className={cn('w-3.5 h-3.5', isStarred && 'fill-amber-400 text-amber-400')} />
                     <span>{isStarred ? 'Unstar' : 'Star'}</span>
                   </button>
+                  {contextMenuApps.length > 0 && (
+                    <div className="pt-1 mt-1 border-t border-border/60">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => setAppsSubmenuOpen((prev) => !prev)}
+                        className="w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Bot className="w-3.5 h-3.5 text-indigo-500" />
+                          <span>Apps</span>
+                        </span>
+                        <ChevronRight
+                          className={cn(
+                            'w-3.5 h-3.5 text-muted-foreground transition-transform',
+                            appsSubmenuOpen && 'rotate-90'
+                          )}
+                        />
+                      </button>
+                      {appsSubmenuOpen && (
+                        <div className="pl-4 pr-1 py-1 space-y-0.5">
+                          {contextMenuApps.map((cmd) => (
+                            <button
+                              key={`${cmd.botId}:${cmd.name}`}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => void handleTriggerContextApp(cmd)}
+                              className="w-full flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground text-left"
+                            >
+                              <span className="truncate font-medium">{cmd.name}</span>
+                              <span className="text-[10px] text-muted-foreground shrink-0">
+                                {cmd.botName}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {isSelf && message.kind !== 'call_invite' && !isSticker && !isLocation && (
                     <button
                       type="button"

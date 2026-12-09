@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
+  Bot,
   Clock,
   Crown,
   Hash,
@@ -82,18 +83,31 @@ import { ThreadSidebar } from '@/components/spaces/thread-sidebar';
 import { ForumChannelView } from '@/components/spaces/forum-channel-view';
 import { WelcomeModal } from '@/components/spaces/welcome-modal';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
+import {
+  getBotPresences,
+  listChannelCommands,
+  listSpaceBots,
+  sendBotInteraction,
+  type BotCommandItem,
+  type BotPresenceEntry,
+} from '@/lib/bot-interactions-api';
 
 function CompactMemberEntry({
   member,
   spaceContext,
   showPresenceDot = true,
+  userContextCommands = [],
+  conversationId,
 }: {
   member: SpaceMember;
   spaceContext: UserPopoverSpaceContext;
   showPresenceDot?: boolean;
+  userContextCommands?: BotCommandItem[];
+  conversationId?: string;
 }) {
   const { data: user } = useUser(member.userId);
   const presence = usePresence(member.userId);
+  const [appsOpen, setAppsOpen] = useState(false);
   const baseName = member.name || user?.name || member.username || user?.username || member.userId.slice(0, 8);
   const displayName = member.nickname || baseName;
   const initial = (displayName[0] || 'U').toUpperCase();
@@ -101,53 +115,107 @@ function CompactMemberEntry({
   const roleColor = member.topRole?.color || null;
 
   return (
-    <UserPopover userId={member.userId} spaceContext={spaceContext}>
-      <button
-        type="button"
-        data-testid={`member-sidebar-item-${member.userId}`}
-        className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-200/70 dark:hover:bg-zinc-900 transition-colors text-left"
-      >
-        <div className="relative shrink-0">
-          <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
-            {(member.avatarUrl || user?.avatarUrl) && (
-              <AvatarImage
-                src={normalizeStorageUrl((member.avatarUrl || user?.avatarUrl) as string)}
-                alt={displayName}
+    <div
+      className="relative"
+      onContextMenu={(e) => {
+        if (userContextCommands.length > 0 && conversationId) {
+          e.preventDefault();
+          setAppsOpen((v) => !v);
+        }
+      }}
+    >
+      <UserPopover userId={member.userId} spaceContext={spaceContext}>
+        <button
+          type="button"
+          data-testid={`member-sidebar-item-${member.userId}`}
+          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-200/70 dark:hover:bg-zinc-900 transition-colors text-left"
+        >
+          <div className="relative shrink-0">
+            <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
+              {(member.avatarUrl || user?.avatarUrl) && (
+                <AvatarImage
+                  src={normalizeStorageUrl((member.avatarUrl || user?.avatarUrl) as string)}
+                  alt={displayName}
+                />
+              )}
+              <AvatarFallback className="text-[11px] font-semibold">{initial}</AvatarFallback>
+            </Avatar>
+            {showPresenceDot && (
+              <span
+                className={cn(
+                  'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-100 dark:border-zinc-950',
+                  isOnline ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
+                )}
               />
             )}
-            <AvatarFallback className="text-[11px] font-semibold">{initial}</AvatarFallback>
-          </Avatar>
-          {showPresenceDot && (
-            <span
-              className={cn(
-                'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-100 dark:border-zinc-950',
-                isOnline ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600'
-              )}
-            />
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1 min-w-0">
-            {roleColor && (
-              <svg className="w-2 h-2 shrink-0" viewBox="0 0 8 8" aria-hidden="true">
-                <circle cx="4" cy="4" r="4" fill={roleColor} />
-              </svg>
-            )}
-            <span
-              className="text-xs font-medium truncate text-foreground"
-              style={roleColor ? { color: roleColor } : undefined}
-            >
-              {displayName}
-            </span>
-            <VerifiedBadge verified={Boolean(member.verified || user?.verified)} size="sm" />
-            {member.isOwner && <Crown className="w-3 h-3 text-amber-500 shrink-0" />}
           </div>
-          {member.topRole?.name && (
-            <p className="text-[10px] text-muted-foreground truncate">{member.topRole.name}</p>
-          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1 min-w-0">
+              {roleColor && (
+                <svg className="w-2 h-2 shrink-0" viewBox="0 0 8 8" aria-hidden="true">
+                  <circle cx="4" cy="4" r="4" fill={roleColor} />
+                </svg>
+              )}
+              <span
+                className="text-xs font-medium truncate text-foreground"
+                style={roleColor ? { color: roleColor } : undefined}
+              >
+                {displayName}
+              </span>
+              <VerifiedBadge verified={Boolean(member.verified || user?.verified)} size="sm" />
+              {member.isOwner && <Crown className="w-3 h-3 text-amber-500 shrink-0" />}
+            </div>
+            {member.topRole?.name && (
+              <p className="text-[10px] text-muted-foreground truncate">{member.topRole.name}</p>
+            )}
+          </div>
+        </button>
+      </UserPopover>
+      {appsOpen && userContextCommands.length > 0 && conversationId && (
+        <div className="mt-1 ml-2 rounded-lg border border-border bg-popover p-1.5 shadow-md space-y-0.5 z-20">
+          <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Bot className="w-3 h-3 text-indigo-500" />
+              Apps
+            </span>
+            <button type="button" onClick={() => setAppsOpen(false)} className="hover:text-foreground">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+          {userContextCommands.map((cmd) => (
+            <button
+              key={`${cmd.botId}:${cmd.name}`}
+              type="button"
+              onClick={() => {
+                setAppsOpen(false);
+                void sendBotInteraction({
+                  type: 'context_user',
+                  botId: cmd.botId,
+                  conversationId,
+                  targetUserId: member.userId,
+                  triggerName: cmd.name,
+                  commandName: cmd.name,
+                })
+                  .then(() =>
+                    toast({ title: `Triggered ${cmd.name}`, description: `Sent to ${cmd.botName}` })
+                  )
+                  .catch((err: any) =>
+                    toast({
+                      variant: 'destructive',
+                      title: 'App action failed',
+                      description: err?.message || 'Failed to invoke app',
+                    })
+                  );
+              }}
+              className="w-full flex items-center justify-between gap-2 rounded px-2 py-1 text-xs hover:bg-accent text-left"
+            >
+              <span className="truncate font-medium">{cmd.name}</span>
+              <span className="text-[10px] text-muted-foreground shrink-0">{cmd.botName}</span>
+            </button>
+          ))}
         </div>
-      </button>
-    </UserPopover>
+      )}
+    </div>
   );
 }
 
@@ -162,6 +230,34 @@ export default function SpaceChannelPage() {
   const { data: detail, isLoading: isLoadingSpace } = useSpaceDetail(spaceId);
   const { data: chPermData } = useChannelPermissions(spaceId, channelId, profile?.userId);
   const { data: membersData } = useSpaceMembers(spaceId);
+  const spaceBotsQuery = useQuery({
+    queryKey: ['space-bots', spaceId],
+    queryFn: () => listSpaceBots(spaceId),
+    enabled: Boolean(spaceId),
+    staleTime: 30_000,
+  });
+  const installedBots = useMemo(() => spaceBotsQuery.data ?? [], [spaceBotsQuery.data]);
+  const installedBotIds = useMemo(
+    () => installedBots.map((b) => b.botId).filter(Boolean),
+    [installedBots]
+  );
+  const botPresencesQuery = useQuery<Record<string, BotPresenceEntry>>({
+    queryKey: ['bot-presences', installedBotIds.join(',')],
+    queryFn: () => getBotPresences(installedBotIds),
+    enabled: installedBotIds.length > 0,
+    refetchInterval: 15_000,
+  });
+  const activeConvIdForApps = detail?.channels?.find((c) => c.id === channelId)?.conversationId;
+  const userContextQuery = useQuery({
+    queryKey: ['channel-commands', activeConvIdForApps],
+    queryFn: () => listChannelCommands(activeConvIdForApps!),
+    enabled: Boolean(activeConvIdForApps),
+    staleTime: 30_000,
+  });
+  const userContextCommands = useMemo(
+    () => (userContextQuery.data ?? []).filter((c) => c.type === 'user_context'),
+    [userContextQuery.data]
+  );
 
   const queryClient = useQueryClient();
   const { subscribeChannel, status: wsStatus } = useWsClient();
@@ -973,6 +1069,8 @@ export default function SpaceChannelPage() {
                       key={m.userId}
                       member={m}
                       showPresenceDot={groupedMembers.hasPresence}
+                      userContextCommands={userContextCommands}
+                      conversationId={conversationId ?? undefined}
                       spaceContext={{
                         spaceId,
                         nickname: m.nickname,
@@ -995,6 +1093,71 @@ export default function SpaceChannelPage() {
                 </div>
               </div>
             ))}
+
+          {installedBots.length > 0 && (
+            <div className="space-y-1 pt-2 border-t border-border dark:border-zinc-800">
+              <p
+                data-testid="member-sidebar-group-heading"
+                className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-zinc-400 px-2"
+              >
+                Bots — {installedBots.length}
+              </p>
+              <div className="space-y-0.5">
+                {installedBots.map((bot) => {
+                  const pres = botPresencesQuery.data?.[bot.botId];
+                  const status = pres?.status ?? 'offline';
+                  const dotColor =
+                    status === 'online'
+                      ? 'bg-emerald-500'
+                      : status === 'idle'
+                        ? 'bg-amber-400'
+                        : status === 'dnd'
+                          ? 'bg-rose-500'
+                          : 'bg-zinc-400 dark:bg-zinc-600';
+                  return (
+                    <div
+                      key={bot.botId}
+                      data-testid={`bot-sidebar-item-${bot.botId}`}
+                      className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-200/70 dark:hover:bg-zinc-900 transition-colors"
+                    >
+                      <div className="relative shrink-0">
+                        <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
+                          {bot.avatarUrl && (
+                            <AvatarImage src={normalizeStorageUrl(bot.avatarUrl)} alt={bot.name} />
+                          )}
+                          <AvatarFallback className="text-[11px] font-semibold bg-indigo-600 text-white">
+                            {(bot.name?.[0] || 'B').toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span
+                          className={cn(
+                            'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-100 dark:border-zinc-950',
+                            dotColor
+                          )}
+                          title={status}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-medium truncate text-foreground">
+                            {bot.name}
+                          </span>
+                          <span className="inline-flex items-center rounded bg-indigo-600 text-white px-1 py-0.5 text-[9px] font-bold uppercase shrink-0">
+                            [BOT]
+                          </span>
+                        </div>
+                        {pres?.activity && (
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            {pres.activity}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </aside>
       )}
 
