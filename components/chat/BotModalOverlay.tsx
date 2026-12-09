@@ -16,13 +16,20 @@ export function BotModalOverlay() {
   useWsEvent('bot.modal.open', (raw: unknown) => {
     const payload =
       (raw as { payload?: BotModalPrompt })?.payload ?? (raw as BotModalPrompt);
-    if (!payload?.interactionId || !payload?.fields) return;
+    const rawFields = payload?.form?.fields ?? payload?.fields;
+    if (!payload?.interactionId || !Array.isArray(rawFields)) return;
     const initial: Record<string, string> = {};
-    for (const f of payload.fields) {
-      initial[f.customId] = f.value ?? '';
+    for (const f of rawFields) {
+      const fid = f.id ?? f.customId ?? '';
+      if (fid) initial[fid] = f.value ?? '';
     }
     setValues(initial);
-    setModalPrompt(payload);
+    setModalPrompt({
+      ...payload,
+      title: payload.form?.title ?? payload.title,
+      id: payload.id ?? payload.form?.id ?? payload.customId,
+      fields: rawFields,
+    });
   });
 
   useEffect(() => {
@@ -41,7 +48,8 @@ export function BotModalOverlay() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     for (const f of modalPrompt.fields) {
-      if (f.required && !(values[f.customId] || '').trim()) {
+      const fid = f.id ?? f.customId ?? '';
+      if (f.required && !(values[fid] || '').trim()) {
         toast({
           variant: 'destructive',
           title: 'Missing field',
@@ -53,11 +61,13 @@ export function BotModalOverlay() {
 
     setSubmitting(true);
     try {
+      const formId = modalPrompt.id ?? modalPrompt.customId ?? `form_${modalPrompt.interactionId}`;
       await sendBotInteraction({
-        type: 'modal_submit',
+        type: 'form_submit',
         botId: modalPrompt.botId,
         conversationId: modalPrompt.conversationId,
-        customId: modalPrompt.customId,
+        id: formId,
+        customId: formId,
         fields: values,
         parentInteractionId: modalPrompt.interactionId,
       });
@@ -102,8 +112,10 @@ export function BotModalOverlay() {
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {modalPrompt.fields.map((field) => (
-            <div key={field.customId} className="space-y-1.5">
+          {modalPrompt.fields.map((field) => {
+            const fid = field.id ?? field.customId ?? field.label;
+            return (
+            <div key={fid} className="space-y-1.5">
               <label className="text-xs font-medium text-foreground">
                 {field.label}
                 {field.required && <span className="text-red-500 ml-0.5">*</span>}
@@ -111,9 +123,9 @@ export function BotModalOverlay() {
               {field.style === 'paragraph' ? (
                 <textarea
                   rows={4}
-                  value={values[field.customId] ?? ''}
+                  value={values[fid] ?? ''}
                   onChange={(e) =>
-                    setValues((prev) => ({ ...prev, [field.customId]: e.target.value }))
+                    setValues((prev) => ({ ...prev, [fid]: e.target.value }))
                   }
                   placeholder={field.placeholder || ''}
                   minLength={field.minLength}
@@ -122,9 +134,9 @@ export function BotModalOverlay() {
                 />
               ) : (
                 <Input
-                  value={values[field.customId] ?? ''}
+                  value={values[fid] ?? ''}
                   onChange={(e) =>
-                    setValues((prev) => ({ ...prev, [field.customId]: e.target.value }))
+                    setValues((prev) => ({ ...prev, [fid]: e.target.value }))
                   }
                   placeholder={field.placeholder || ''}
                   minLength={field.minLength}
@@ -132,7 +144,8 @@ export function BotModalOverlay() {
                 />
               )}
             </div>
-          ))}
+            );
+          })}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button

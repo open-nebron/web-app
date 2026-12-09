@@ -8,11 +8,11 @@ import {
   normalizeEmbedColor,
   parseBotMessagePayload,
   sendBotInteraction,
-  type BotActionRow,
-  type BotButtonComponent,
+  type BotCard,
+  type BotClickableComponent,
   type BotComponentItem,
-  type BotEmbed,
-  type BotSelectComponent,
+  type BotDropdownComponent,
+  type BotPanel,
 } from '@/lib/bot-interactions-api';
 import { toast } from '@/components/ui/use-toast';
 import { MentionText } from './mention-text';
@@ -27,7 +27,7 @@ interface MessageRichBodyProps {
   searchQuery?: string;
 }
 
-function resolveButtonStyle(style?: BotButtonComponent['style']): string {
+function resolveButtonStyle(style?: BotClickableComponent['style']): string {
   const norm = typeof style === 'string' ? style.toLowerCase() : style;
   if (norm === 'danger' || norm === 4) {
     return 'bg-red-600 hover:bg-red-700 text-white border-red-700';
@@ -42,13 +42,18 @@ function resolveButtonStyle(style?: BotButtonComponent['style']): string {
   return 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700';
 }
 
-function isLinkButton(btn: BotButtonComponent): boolean {
+function isLinkButton(btn: BotClickableComponent): boolean {
   const norm = typeof btn.style === 'string' ? btn.style.toLowerCase() : btn.style;
   return (norm === 'link' || norm === 5) && Boolean(btn.url);
 }
 
-function isSelectComponent(comp: BotComponentItem): comp is BotSelectComponent {
-  return comp.type === 3 || comp.type === 'select' || Array.isArray((comp as BotSelectComponent).options);
+function isSelectComponent(comp: BotComponentItem): comp is BotDropdownComponent {
+  return (
+    comp.type === 'dropdown' ||
+    comp.type === 3 ||
+    comp.type === 'select' ||
+    Array.isArray((comp as BotDropdownComponent).options)
+  );
 }
 
 export function MessageRichBody({
@@ -78,16 +83,17 @@ export function MessageRichBody({
     );
   };
 
-  const triggerButton = async (btn: BotButtonComponent) => {
-    const customId = btn.customId ?? btn.custom_id ?? '';
+  const triggerButton = async (btn: BotClickableComponent) => {
+    const customId = btn.id ?? btn.customId ?? btn.custom_id ?? '';
     if (!customId || !message.senderId) return;
     setBusyCustomId(customId);
     try {
       await sendBotInteraction({
-        type: 'button',
+        type: 'clickable',
         botId: message.senderId,
         conversationId: message.conversationId,
         messageId: message.id,
+        id: customId,
         customId,
       });
     } catch (err: any) {
@@ -101,16 +107,17 @@ export function MessageRichBody({
     }
   };
 
-  const triggerSelect = async (sel: BotSelectComponent, value: string) => {
-    const customId = sel.customId ?? sel.custom_id ?? '';
+  const triggerSelect = async (sel: BotDropdownComponent, value: string) => {
+    const customId = sel.id ?? sel.customId ?? sel.custom_id ?? '';
     if (!customId || !value || !message.senderId) return;
     setBusyCustomId(customId);
     try {
       await sendBotInteraction({
-        type: 'select',
+        type: 'dropdown',
         botId: message.senderId,
         conversationId: message.conversationId,
         messageId: message.id,
+        id: customId,
         customId,
         values: [value],
       });
@@ -176,7 +183,7 @@ export function MessageRichBody({
         </>
       ) : null}
 
-      {parsed.embeds.map((embed: BotEmbed, idx: number) => {
+      {parsed.cards.map((embed: BotCard, idx: number) => {
         const borderColor = normalizeEmbedColor(embed.color);
         const imageUrl = typeof embed.image === 'string' ? embed.image : embed.image?.url;
         const footerText = typeof embed.footer === 'string' ? embed.footer : embed.footer?.text;
@@ -235,11 +242,11 @@ export function MessageRichBody({
         );
       })}
 
-      {parsed.components.map((row: BotActionRow, rowIdx: number) => (
+      {parsed.panels.map((row: BotPanel, rowIdx: number) => (
         <div key={rowIdx} className="flex flex-wrap items-center gap-2 pt-0.5">
           {(row.components || []).map((comp, cIdx) => {
             if (isSelectComponent(comp)) {
-              const cId = comp.customId ?? comp.custom_id ?? `sel_${rowIdx}_${cIdx}`;
+              const cId = comp.id ?? comp.customId ?? comp.custom_id ?? `sel_${rowIdx}_${cIdx}`;
               return (
                 <select
                   key={cId}
@@ -266,8 +273,8 @@ export function MessageRichBody({
               );
             }
 
-            const btn = comp as BotButtonComponent;
-            const cId = btn.customId ?? btn.custom_id ?? `btn_${rowIdx}_${cIdx}`;
+            const btn = comp as BotClickableComponent;
+            const cId = btn.id ?? btn.customId ?? btn.custom_id ?? `btn_${rowIdx}_${cIdx}`;
             if (isLinkButton(btn)) {
               return (
                 <a
