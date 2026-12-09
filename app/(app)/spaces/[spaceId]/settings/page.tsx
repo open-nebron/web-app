@@ -11,6 +11,7 @@ import {
   Copy,
   Hash,
   History,
+  ImagePlus,
   Link2,
   Loader2,
   Lock,
@@ -41,6 +42,7 @@ import {
   type SpaceChannelKind,
   type SpaceVisibility,
 } from '@/lib/spaces-api';
+import { normalizeStorageUrl } from '@/lib/utils';
 import {
   useCreateCategory,
   useCreateChannel,
@@ -109,6 +111,7 @@ export default function SpaceSettingsPage() {
   const [description, setDescription] = useState('');
   const [iconKey, setIconKey] = useState('');
   const [bannerKey, setBannerKey] = useState('');
+  const [uploadingAsset, setUploadingAsset] = useState<'icon' | 'banner' | null>(null);
   const [visibility, setVisibility] = useState<SpaceVisibility>('unlisted');
   const [category, setCategory] = useState<string>('none');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -181,6 +184,30 @@ export default function SpaceSettingsPage() {
       toast({ title: 'Invite revoked' });
     },
   });
+
+  const handleUploadSpaceAsset = async (kind: 'icon' | 'banner', file: File | undefined) => {
+    if (!file) return;
+    setUploadingAsset(kind);
+    try {
+      const objectKey = await spacesApi.uploadSpaceAsset(spaceId, kind, file);
+      if (kind === 'icon') {
+        setIconKey(objectKey);
+        await editSpaceMutation.mutateAsync({ iconKey: objectKey });
+      } else {
+        setBannerKey(objectKey);
+        await editSpaceMutation.mutateAsync({ bannerKey: objectKey });
+      }
+      toast({ title: kind === 'icon' ? 'Space icon uploaded' : 'Space banner uploaded' });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Upload failed',
+        description: err instanceof Error ? err.message : `Unable to upload ${kind}`,
+      });
+    } finally {
+      setUploadingAsset(null);
+    }
+  };
 
   const handleSaveOverview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -355,22 +382,92 @@ export default function SpaceSettingsPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="settings-space-icon">Icon URL / Key</Label>
-                      <Input
-                        id="settings-space-icon"
-                        value={iconKey}
-                        onChange={(e) => setIconKey(e.target.value)}
-                        disabled={!permsCanManageSpace}
-                      />
+                      <Label>Space Icon</Label>
+                      <div className="flex items-center gap-3">
+                        {iconKey ? (
+                          <img
+                            src={normalizeStorageUrl(iconKey)}
+                            alt="Space icon"
+                            className="h-12 w-12 rounded-xl object-cover border"
+                          />
+                        ) : null}
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium hover:bg-muted">
+                          {uploadingAsset === 'icon' ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <ImagePlus className="h-4 w-4" />
+                          )}
+                          <span>{uploadingAsset === 'icon' ? 'Uploading...' : 'Upload Icon'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            className="hidden"
+                            disabled={!permsCanManageSpace || uploadingAsset !== null}
+                            onChange={(e) => {
+                              void handleUploadSpaceAsset('icon', e.target.files?.[0]);
+                              e.currentTarget.value = '';
+                            }}
+                          />
+                        </label>
+                        {iconKey && permsCanManageSpace ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={uploadingAsset !== null}
+                            onClick={() => {
+                              setIconKey('');
+                              void editSpaceMutation.mutateAsync({ iconKey: null });
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="settings-space-banner">Banner URL / Key</Label>
-                      <Input
-                        id="settings-space-banner"
-                        value={bannerKey}
-                        onChange={(e) => setBannerKey(e.target.value)}
-                        disabled={!permsCanManageSpace}
-                      />
+                      <Label>Space Banner</Label>
+                      <div className="flex items-center gap-3">
+                        {bannerKey ? (
+                          <img
+                            src={normalizeStorageUrl(bannerKey)}
+                            alt="Space banner"
+                            className="h-12 w-20 rounded-xl object-cover border"
+                          />
+                        ) : null}
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium hover:bg-muted">
+                          {uploadingAsset === 'banner' ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <ImagePlus className="h-4 w-4" />
+                          )}
+                          <span>{uploadingAsset === 'banner' ? 'Uploading...' : 'Upload Banner'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            className="hidden"
+                            disabled={!permsCanManageSpace || uploadingAsset !== null}
+                            onChange={(e) => {
+                              void handleUploadSpaceAsset('banner', e.target.files?.[0]);
+                              e.currentTarget.value = '';
+                            }}
+                          />
+                        </label>
+                        {bannerKey && permsCanManageSpace ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={uploadingAsset !== null}
+                            onClick={() => {
+                              setBannerKey('');
+                              void editSpaceMutation.mutateAsync({ bannerKey: null });
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                   {permsCanManageSpace && (

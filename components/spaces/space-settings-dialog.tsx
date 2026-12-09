@@ -13,10 +13,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import type { Space } from '@/lib/spaces-api';
+import { spacesApi, type Space } from '@/lib/spaces-api';
+import { normalizeStorageUrl } from '@/lib/utils';
 import { useEditSpace } from '@/hooks/useSpaces';
 import { toast } from '@/components/ui/use-toast';
-import { Loader2 } from 'lucide-react';
+import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
 
 interface SpaceSettingsDialogProps {
   space: Space;
@@ -29,12 +30,32 @@ export function SpaceSettingsDialog({ space, open, onOpenChange }: SpaceSettings
   const [name, setName] = useState(space.name);
   const [description, setDescription] = useState(space.description || '');
   const [iconKey, setIconKey] = useState(space.iconKey || '');
+  const [uploadingIcon, setUploadingIcon] = useState(false);
 
   useEffect(() => {
     setName(space.name);
     setDescription(space.description || '');
     setIconKey(space.iconKey || '');
   }, [space]);
+
+  const handleUploadIcon = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingIcon(true);
+    try {
+      const objectKey = await spacesApi.uploadSpaceAsset(space.id, 'icon', file);
+      setIconKey(objectKey);
+      await editMutation.mutateAsync({ iconKey: objectKey });
+      toast({ title: 'Space icon updated' });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Upload failed',
+        description: err instanceof Error ? err.message : 'Unable to upload icon',
+      });
+    } finally {
+      setUploadingIcon(false);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,14 +99,44 @@ export function SpaceSettingsDialog({ space, open, onOpenChange }: SpaceSettings
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="quick-space-icon">Icon URL or Key (optional)</Label>
-            <Input
-              id="quick-space-icon"
-              value={iconKey}
-              onChange={(e) => setIconKey(e.target.value)}
-              placeholder="https://... or storage key"
-              maxLength={256}
-            />
+            <Label>Space Icon</Label>
+            <div className="flex items-center gap-3">
+              {iconKey ? (
+                <img
+                  src={normalizeStorageUrl(iconKey)}
+                  alt="Space icon"
+                  className="h-12 w-12 rounded-xl object-cover border"
+                />
+              ) : null}
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium hover:bg-muted">
+                {uploadingIcon ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                <span>{uploadingIcon ? 'Uploading...' : 'Upload from Gallery'}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  disabled={uploadingIcon}
+                  onChange={(e) => {
+                    void handleUploadIcon(e.target.files?.[0]);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+              {iconKey ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={uploadingIcon}
+                  onClick={() => {
+                    setIconKey('');
+                    void editMutation.mutateAsync({ iconKey: null });
+                  }}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           <div className="space-y-2">

@@ -21,6 +21,7 @@ import {
   resolvePermissions,
 } from '@nebron/permissions';
 import { apiFetch } from './api';
+import { normalizeStorageUrl } from './utils';
 
 export function canKickMembers(perms: bigint): boolean {
   return hasPermission(perms, PermissionBits.KICK_MEMBERS);
@@ -1192,6 +1193,57 @@ export const spacesApi = {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  },
+
+  async getSpaceAssetUploadUrl(
+    spaceId: string,
+    input: {
+      kind: 'icon' | 'banner';
+      contentType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+      contentLength?: number;
+    }
+  ): Promise<{
+    uploadUrl: string;
+    fields: Record<string, string>;
+    objectKey: string;
+    expiresAt: string;
+    maxBytes: number;
+  }> {
+    return apiFetch(`/api/spaces/spaces/${spaceId}/assets/upload-url`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async uploadSpaceAsset(
+    spaceId: string,
+    kind: 'icon' | 'banner',
+    file: File
+  ): Promise<string> {
+    const rawMime = (file.type || '').toLowerCase();
+    const contentType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' =
+      rawMime === 'image/png' ||
+      rawMime === 'image/jpeg' ||
+      rawMime === 'image/webp' ||
+      rawMime === 'image/gif'
+        ? rawMime
+        : 'image/png';
+    const slot = await this.getSpaceAssetUploadUrl(spaceId, {
+      kind,
+      contentType,
+      contentLength: file.size || 1024,
+    });
+    const form = new FormData();
+    Object.entries(slot.fields).forEach(([k, v]) => form.append(k, v));
+    form.append('file', file);
+    const up = await fetch(normalizeStorageUrl(slot.uploadUrl), {
+      method: 'POST',
+      body: form,
+    });
+    if (!up.ok && up.status !== 204) {
+      throw new Error(`Upload failed (${up.status})`);
+    }
+    return slot.objectKey;
   },
 
   async getEmojiUploadUrl(
