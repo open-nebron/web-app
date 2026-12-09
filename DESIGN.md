@@ -1,4 +1,4 @@
-# Design System — Nebron Web
+  # Design System — Nebron Web
 
 ## Overview
 Achromatic black, charcoal graphite, and neutral gray interface built around high contrast, quiet chrome, and zero decorative color or AI-template clutter across light and dark modes.

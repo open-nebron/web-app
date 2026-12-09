@@ -586,6 +586,7 @@ export default function ConversationPage() {
             messages={messages}
             currentUserId={currentUserId}
             isGroupChat={activeConversation.kind === 'group'}
+            isEncrypted={isConversationProtected}
             initialUnreadCount={activeConversation.unreadCount}
             searchQuery={threadSearchOpen ? threadSearchQuery : undefined}
             isLoadingMore={isFetchingNextPage}

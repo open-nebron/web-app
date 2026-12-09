@@ -30,6 +30,7 @@ interface MessageListProps {
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
   onOpenThread?: (message: ChatMessage) => void;
+  isEncrypted?: boolean;
   isLoadingMore?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
@@ -63,6 +64,7 @@ export function MessageList({
   onPinToggle,
   canOpenThread = false,
   onOpenThread,
+  isEncrypted = false,
   isLoadingMore = false,
   hasMore = false,
   onLoadMore,
@@ -335,6 +337,7 @@ export function MessageList({
               onPinToggle={onPinToggle}
               canOpenThread={canOpenThread}
               onOpenThread={onOpenThread}
+              isEncrypted={isEncrypted}
               searchQuery={searchQuery}
               onRetry={onRetry}
               onDelete={onDelete}

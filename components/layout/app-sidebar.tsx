@@ -19,6 +19,7 @@ import {
   AtSign,
   Layers,
   Radio,
+  Bot,
 } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
 import { useConversations } from '@/hooks/use-conversations';
@@ -252,6 +253,20 @@ export function AppSidebar() {
                     {mySpaces.length}
                   </Badge>
                 )}
+              </Link>
+
+              <Link
+                prefetch
+                href="/apps"
+                data-testid="sidebar-nav-apps"
+                className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
+                  pathname.startsWith('/apps')
+                    ? 'bg-zinc-200/80 dark:bg-zinc-800/80 text-foreground'
+                    : 'text-muted-foreground hover:bg-zinc-200/60 dark:hover:bg-zinc-900 hover:text-foreground'
+                }`}
+              >
+                <Bot className="h-4 w-4" />
+                <span>App Directory</span>
               </Link>
 
               <Link

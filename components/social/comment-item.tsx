@@ -357,6 +357,14 @@ export function CommentItem({
               >
                 {timeAgo}
               </time>
+              {!isDeletedPlaceholder && comment.viaBotId && (
+                <span
+                  className="text-[11px] font-medium text-indigo-500 dark:text-indigo-400 whitespace-nowrap"
+                  title={`Published via ${comment.viaBotName || 'Connected App'}`}
+                >
+                  [via {comment.viaBotName || 'App'}]
+                </span>
+              )}
               {!isDeletedPlaceholder && comment.editedAt && (
                 <span
                   data-testid={`comment-edited-badge-${comment.id}`}

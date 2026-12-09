@@ -114,6 +114,8 @@ export interface Comment {
   editedAt?: string | null;
   mentions?: string[];
   hashtags?: string[];
+  viaBotId?: string | null;
+  viaBotName?: string | null;
   deleted?: boolean;
   createdAt: string;
   author: CommentAuthor;
@@ -141,6 +143,8 @@ export interface Post {
   savedByViewer?: boolean;
   savedAt?: string;
   comments?: Comment[];
+  viaBotId?: string | null;
+  viaBotName?: string | null;
   createdAt: string;
   updatedAt?: string | null;
   author: PostAuthor;

@@ -58,6 +58,7 @@ interface MessageRowProps {
   onPinToggle?: (message: ChatMessage) => void;
   canOpenThread?: boolean;
   onOpenThread?: (message: ChatMessage) => void;
+  isEncrypted?: boolean;
   searchQuery?: string;
   onRetry?: (message: ChatMessage) => void;
   onDelete?: (messageId: string) => Promise<void> | void;
@@ -190,6 +191,7 @@ export function MessageRow({
   onPinToggle,
   canOpenThread = false,
   onOpenThread,
+  isEncrypted = false,
   searchQuery,
   onRetry,
   onDelete,
@@ -225,16 +227,27 @@ export function MessageRow({
     Boolean(message.body?.trim()) &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id || '');
 
+  const isConversationEncrypted = Boolean(
+    isEncrypted ||
+      message.encrypted ||
+      queryClient.getQueryData<{ encryptionLocked?: boolean }>([
+        'conversation',
+        message.conversationId,
+      ])?.encryptionLocked
+  );
+
   const channelCommandsQuery = useQuery({
     queryKey: ['channel-commands', message.conversationId],
     queryFn: () => listChannelCommands(message.conversationId),
-    enabled: Boolean(message.conversationId && contextMenuOpen),
+    enabled: Boolean(message.conversationId && contextMenuOpen && !isConversationEncrypted),
     staleTime: 30_000,
   });
 
-  const contextMenuApps: BotCommandItem[] = (channelCommandsQuery.data ?? []).filter(
-    (cmd) => cmd.type === 'message_context' || cmd.type === 'user_context'
-  );
+  const contextMenuApps: BotCommandItem[] = isConversationEncrypted
+    ? []
+    : (channelCommandsQuery.data ?? []).filter(
+        (cmd) => cmd.type === 'message_context' || cmd.type === 'user_context'
+      );
 
   const handleTriggerContextApp = async (cmd: BotCommandItem) => {
     setContextMenuOpen(false);
@@ -1117,7 +1130,7 @@ export function MessageRow({
                     <Star className={cn('w-3.5 h-3.5', isStarred && 'fill-amber-400 text-amber-400')} />
                     <span>{isStarred ? 'Unstar' : 'Star'}</span>
                   </button>
-                  {contextMenuApps.length > 0 && (
+                  {!isConversationEncrypted && contextMenuApps.length > 0 && (
                     <div className="pt-1 mt-1 border-t border-border/60">
                       <button
                         type="button"

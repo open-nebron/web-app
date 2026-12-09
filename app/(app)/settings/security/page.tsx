@@ -38,6 +38,11 @@ import { toast } from '@/components/ui/use-toast';
 import { useCrypto } from '@/hooks/use-crypto';
 import { keysApi } from '@/lib/keys-api';
 import type { SafetyNumberResult } from '@/lib/crypto/types';
+import {
+  listConnectedUserApps,
+  revokeConnectedUserApp,
+  type ConnectedUserApp,
+} from '@/lib/bot-interactions-api';
 
 export default function SecuritySettingsPage() {
   const {
@@ -78,6 +83,46 @@ export default function SecuritySettingsPage() {
   >([]);
   const [loadingDevices, setLoadingDevices] = React.useState(false);
   const [removingDeviceId, setRemovingDeviceId] = React.useState<string | null>(null);
+  const [activeTab, setActiveTab] = React.useState<'encryption' | 'apps'>('encryption');
+  const [connectedApps, setConnectedApps] = React.useState<ConnectedUserApp[]>([]);
+  const [loadingApps, setLoadingApps] = React.useState(false);
+  const [revokingBotId, setRevokingBotId] = React.useState<string | null>(null);
+
+  const loadConnectedApps = React.useCallback(async () => {
+    setLoadingApps(true);
+    try {
+      const apps = await listConnectedUserApps();
+      setConnectedApps(apps);
+    } finally {
+      setLoadingApps(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (activeTab === 'apps') {
+      void loadConnectedApps();
+    }
+  }, [activeTab, loadConnectedApps]);
+
+  const handleRevokeApp = async (botId: string, name: string) => {
+    setRevokingBotId(botId);
+    try {
+      await revokeConnectedUserApp(botId);
+      setConnectedApps((prev) => prev.filter((a) => a.botId !== botId));
+      toast({
+        title: 'Access revoked',
+        description: `${name} can no longer act on your behalf.`,
+      });
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to revoke access',
+        description: err instanceof Error ? err.message : 'Unable to revoke User App',
+      });
+    } finally {
+      setRevokingBotId(null);
+    }
+  };
 
   const loadDevices = React.useCallback(async () => {
     try {
@@ -216,9 +261,87 @@ export default function SecuritySettingsPage() {
 
   return (
     <SettingsSection
-      title="Encryption"
-      description="Manage end-to-end encryption keys, safety numbers, and local encrypted storage on this device."
+      title="Security & Connected Apps"
+      description="Manage end-to-end encryption keys, safety numbers, devices, and authorized User Apps."
     >
+      <div className="flex items-center gap-2 border-b border-border pb-3">
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === 'encryption' ? 'default' : 'ghost'}
+          onClick={() => setActiveTab('encryption')}
+        >
+          Encryption & Devices
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === 'apps' ? 'default' : 'ghost'}
+          onClick={() => setActiveTab('apps')}
+        >
+          Connected Apps
+        </Button>
+      </div>
+
+      {activeTab === 'apps' ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Connected User Apps</CardTitle>
+            <CardDescription>
+              Third-party apps authorized via OAuth2 to post on your feed or read notifications. User
+              Apps are strictly blocked from E2E encrypted chats.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {loadingApps ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading connected apps...
+              </div>
+            ) : connectedApps.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-4">
+                No connected User Apps have access to your account.
+              </p>
+            ) : (
+              connectedApps.map((app) => (
+                <div
+                  key={app.botId}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border p-3"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm truncate">{app.name}</span>
+                      {app.isVerified && <Badge variant="secondary">Verified</Badge>}
+                    </div>
+                    {app.description && (
+                      <p className="text-xs text-muted-foreground line-clamp-2">
+                        {app.description}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {app.scopes.map((sc) => (
+                        <Badge key={sc} variant="outline" className="text-[11px] font-mono">
+                          {sc}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    disabled={revokingBotId === app.botId}
+                    onClick={() => void handleRevokeApp(app.botId, app.name)}
+                  >
+                    {revokingBotId === app.botId ? 'Revoking...' : 'Revoke Access'}
+                  </Button>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <>
 
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-4">
@@ -557,6 +680,8 @@ export default function SecuritySettingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+        </>
+      )}
     </SettingsSection>
   );
 }

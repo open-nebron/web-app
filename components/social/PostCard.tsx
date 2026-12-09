@@ -356,6 +356,14 @@ export const PostCard = React.memo(function PostCard({
                 >
                   {timeAgo}
                 </time>
+                {post.viaBotId && (
+                  <span
+                    className="text-[11px] font-medium text-indigo-500 dark:text-indigo-400 whitespace-nowrap"
+                    title={`Published via ${post.viaBotName || 'Connected App'}`}
+                  >
+                    [via {post.viaBotName || 'App'}]
+                  </span>
+                )}
                 {isEdited && (
                   <span className="text-xs text-muted-foreground select-none">
                     · Edited

@@ -244,6 +244,117 @@ export async function getBotPresences(
   }
 }
 
+export interface ConnectedUserApp {
+  botId: string;
+  name: string;
+  description: string;
+  avatarUrl: string | null;
+  isVerified: boolean;
+  scopes: string[];
+  installedAt: string;
+}
+
+export async function listConnectedUserApps(): Promise<ConnectedUserApp[]> {
+  try {
+    const res = await apiFetch<{ apps?: ConnectedUserApp[] }>('/api/bots/user-app/installs');
+    return res?.apps ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function authorizeUserApp(
+  botId: string,
+  scopes?: string[]
+): Promise<{ access_token: string; scopes: string[] }> {
+  return apiFetch<{ access_token: string; scopes: string[] }>('/api/bots/user-app/authorize', {
+    method: 'POST',
+    body: JSON.stringify({ botId, ...(scopes ? { scopes } : {}) }),
+  });
+}
+
+export async function revokeConnectedUserApp(botId: string): Promise<{ revoked: boolean }> {
+  return apiFetch<{ revoked: boolean }>(
+    `/api/bots/user-app/installs/${encodeURIComponent(botId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export interface DirectoryAppItem {
+  id: string;
+  name: string;
+  description: string;
+  avatarUrl: string | null;
+  flags: number;
+  user_app_scopes: string[];
+  isVerified: boolean;
+  isPublic: boolean;
+  featured: boolean;
+  category: string;
+  installCount: number;
+  isBot: true;
+  createdAt: string;
+}
+
+export interface DirectoryListResponse {
+  apps: DirectoryAppItem[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+  categories: string[];
+}
+
+export async function listDirectoryApps(params?: {
+  q?: string;
+  category?: string;
+  featured?: boolean;
+  page?: number;
+  limit?: number;
+}): Promise<DirectoryListResponse> {
+  const sp = new URLSearchParams();
+  if (params?.q) sp.set('q', params.q);
+  if (params?.category && params.category !== 'All') sp.set('category', params.category);
+  if (params?.featured) sp.set('featured', 'true');
+  if (params?.page) sp.set('page', String(params.page));
+  if (params?.limit) sp.set('limit', String(params.limit));
+  const qs = sp.toString();
+  return apiFetch<DirectoryListResponse>(
+    `/api/bots/directory/apps${qs ? `?${qs}` : ''}`
+  );
+}
+
+export async function getDirectoryAppDetail(botId: string): Promise<{
+  app: DirectoryAppItem;
+  commands: Array<{
+    id: string;
+    name: string;
+    description: string;
+    type: 'slash' | 'message_context' | 'user_context';
+    options: BotCommandOptionItem[];
+  }>;
+}> {
+  return apiFetch(`/api/bots/directory/apps/${encodeURIComponent(botId)}`);
+}
+
+export async function installBotInSpace(
+  botId: string,
+  spaceId: string,
+  permissions: string = '22273'
+): Promise<{ spaceEncryptionEnabled?: boolean }> {
+  return apiFetch<{ spaceEncryptionEnabled?: boolean }>(
+    `/api/bots/bots/${encodeURIComponent(botId)}/install`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        targetId: spaceId,
+        targetType: 'space',
+        permissions,
+      }),
+    }
+  );
+}
+
 export async function sendBotInteraction(payload: {
   type:
     | 'clickable'

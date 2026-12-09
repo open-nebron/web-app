@@ -156,12 +156,12 @@ export function GoLiveBanner() {
                   >
                     Watch
                   </Button>
-                </Link>
-              );
-            })}
+                  </Link>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
-    </section>
-  );
-}
+        )}
+      </section>
+    );
+  }
