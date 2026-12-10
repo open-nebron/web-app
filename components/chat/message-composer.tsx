@@ -10,6 +10,11 @@ import {
   sendBotInteraction,
   type BotCommandItem,
 } from '@/lib/bot-interactions-api';
+import {
+  SlashCommandForm,
+  coerceSlashOptions,
+  areRequiredOptionsFilled,
+} from './slash-command-form';
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
@@ -143,7 +148,9 @@ export function MessageComposer({
   const detectedUrl = useMemo(() => extractFirstUrl(text), [text]);
   const showUrlPreview = Boolean(detectedUrl && detectedUrl !== dismissedPreviewUrl);
   const canSendNow =
-    Boolean(selectedSlashCmd || text.trim() || (pendingSticker && !isEditing)) &&
+    (selectedSlashCmd
+      ? areRequiredOptionsFilled(selectedSlashCmd, slashOptionValues)
+      : Boolean(text.trim() || (pendingSticker && !isEditing))) &&
     !disabled &&
     !(cooldownSeconds > 0 && !isEditing) &&
     !sendingSticker &&
@@ -285,45 +292,25 @@ export function MessageComposer({
     if (disabled || (cooldownSeconds > 0 && !isEditing)) return;
     triggerHaptic('light');
     if (selectedSlashCmd && !isEditing) {
-      for (const opt of selectedSlashCmd.options || []) {
-        if (opt.required && !(slashOptionValues[opt.name] || '').trim()) {
-          toast({
-            variant: 'destructive',
-            title: 'Missing command option',
-            description: `Option "${opt.name}" is required`,
-          });
-          return;
-        }
-      }
-      const coercedOptions: Record<string, unknown> = {};
-      for (const opt of selectedSlashCmd.options || []) {
-        const rawVal = (slashOptionValues[opt.name] ?? '').trim();
-        if (!rawVal) continue;
-        if (opt.type === 'integer') {
-          const parsedInt = Number.parseInt(rawVal, 10);
-          if (Number.isNaN(parsedInt)) {
-            toast({
-              variant: 'destructive',
-              title: 'Invalid integer',
-              description: `Option "${opt.name}" expects an integer`,
-            });
-            return;
-          }
-          coercedOptions[opt.name] = parsedInt;
-        } else if (opt.type === 'boolean') {
-          coercedOptions[opt.name] = rawVal === 'true';
-        } else {
-          coercedOptions[opt.name] = rawVal;
-        }
+      const coerced = coerceSlashOptions(selectedSlashCmd, slashOptionValues);
+      if (!coerced.ok) {
+        toast({
+          variant: 'destructive',
+          title: coerced.title,
+          description: coerced.description,
+        });
+        return;
       }
       setSendingCommand(true);
       try {
         await sendBotInteraction({
-          type: 'command',
+          type: 'COMMAND_EXECUTE',
           botId: selectedSlashCmd.botId,
           conversationId,
+          ...(spaceId ? { spaceId } : {}),
+          commandId: selectedSlashCmd.id,
           commandName: selectedSlashCmd.name,
-          options: coercedOptions,
+          options: coerced.options,
         });
         setSelectedSlashCmd(null);
         setSlashOptionValues({});
@@ -524,68 +511,22 @@ export function MessageComposer({
         </div>
       )}
       {selectedSlashCmd && !isEditing && (
-        <div className="mb-1.5 rounded-xl border bg-muted/40 px-3 py-2 space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-foreground">
-              <Terminal className="w-3.5 h-3.5 text-indigo-500" />
-              <span>/{selectedSlashCmd.name}</span>
-              <span className="text-muted-foreground font-normal">by {selectedSlashCmd.botName}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedSlashCmd(null);
-                setSlashOptionValues({});
-                setText('');
-              }}
-              className="text-muted-foreground hover:text-foreground"
-              aria-label="Cancel slash command"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {selectedSlashCmd.options && selectedSlashCmd.options.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {selectedSlashCmd.options.map((opt) => (
-                <div key={opt.name} className="flex flex-col gap-0.5 min-w-[140px] flex-1">
-                  <label className="text-[10px] font-medium text-muted-foreground">
-                    {opt.name} ({opt.type === 'integer' ? 'int' : opt.type})
-                    {opt.required ? ' *' : ''}
-                  </label>
-                  {opt.type === 'boolean' ? (
-                    <select
-                      value={slashOptionValues[opt.name] ?? ''}
-                      onChange={(e) =>
-                        setSlashOptionValues((prev) => ({ ...prev, [opt.name]: e.target.value }))
-                      }
-                      className="h-7 rounded-md border border-border bg-background px-2 text-xs"
-                    >
-                      <option value="">Select...</option>
-                      <option value="true">true</option>
-                      <option value="false">false</option>
-                    </select>
-                  ) : (
-                    <input
-                      type={opt.type === 'integer' ? 'number' : 'text'}
-                      value={slashOptionValues[opt.name] ?? ''}
-                      onChange={(e) =>
-                        setSlashOptionValues((prev) => ({ ...prev, [opt.name]: e.target.value }))
-                      }
-                      placeholder={
-                        opt.type === 'user'
-                          ? '@username or userId'
-                          : opt.type === 'channel'
-                            ? '#channel or channelId'
-                            : opt.description
-                      }
-                      className="h-7 rounded-md border border-border bg-background px-2 text-xs"
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <SlashCommandForm
+          command={selectedSlashCmd}
+          conversationId={conversationId}
+          spaceId={spaceId}
+          values={slashOptionValues}
+          onChangeValue={(name, val) =>
+            setSlashOptionValues((prev) => ({ ...prev, [name]: val }))
+          }
+          onCancel={() => {
+            setSelectedSlashCmd(null);
+            setSlashOptionValues({});
+            setText('');
+          }}
+          onSubmit={handleSend}
+          submitting={sendingCommand}
+        />
       )}
       {mentionQuery && mentionResults.length > 0 && (
         <div
