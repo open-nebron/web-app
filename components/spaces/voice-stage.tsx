@@ -3,10 +3,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RoomEvent, Track, type Participant, type TrackPublication } from 'livekit-client';
 import {
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   MoreVertical,
   PhoneOff,
+  Pin,
+  PinOff,
   ScreenShare,
   ShieldAlert,
   Users,
@@ -77,12 +81,18 @@ function StageParticipantCard({
   remoteState,
   canModerate,
   onModerate,
+  isPinned,
+  onTogglePin,
+  className,
 }: {
   participant: Participant;
   isSpeaking: boolean;
   remoteState?: SpaceVoiceParticipant;
   canModerate?: boolean;
   onModerate?: (userId: string, patch: { serverMuted?: boolean; serverDeafened?: boolean }) => void;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
+  className?: string;
 }) {
   const { data: user } = useUser(participant.identity);
   const displayName =
@@ -106,12 +116,29 @@ function StageParticipantCard({
     <div
       data-testid={`voice-participant-${participant.identity}`}
       className={cn(
-        'relative flex flex-col items-center justify-center rounded-2xl border bg-card aspect-video min-h-[160px] overflow-hidden transition-all',
+        'relative flex flex-col items-center justify-center rounded-2xl border bg-card aspect-video min-h-[160px] overflow-hidden transition-all group',
         isSpeaking
           ? 'border-emerald-500 ring-2 ring-emerald-500/70 shadow-lg'
-          : 'border-border/70'
+          : 'border-border/70',
+        className
       )}
     >
+      {onTogglePin && (
+        <Button
+          type="button"
+          size="icon"
+          variant="secondary"
+          onClick={onTogglePin}
+          className={cn(
+            'absolute top-2 left-2 z-20 h-7 w-7 rounded-full transition-opacity',
+            isPinned ? 'opacity-100 bg-primary text-primary-foreground' : 'opacity-0 group-hover:opacity-90'
+          )}
+          aria-label={isPinned ? 'Unpin from spotlight' : 'Spotlight participant'}
+          title={isPinned ? 'Unpin' : 'Spotlight'}
+        >
+          {isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+        </Button>
+      )}
       {canModerate && !participant.isLocal && onModerate && (
         <div className="absolute top-2 right-2 z-20">
           <DropdownMenu>
@@ -154,7 +181,11 @@ function StageParticipantCard({
       )}
 
       {hasScreen ? (
-        <AttachedMediaTrack publication={screenPub} muted={participant.isLocal} />
+        <AttachedMediaTrack
+          publication={screenPub}
+          muted={participant.isLocal}
+          className="object-contain bg-black"
+        />
       ) : hasVideo ? (
         <AttachedMediaTrack publication={camPub} muted={participant.isLocal} />
       ) : (
@@ -249,7 +280,30 @@ export function VoiceStage({
 
   const [isJoining, setIsJoining] = useState(false);
   const [showParticipantsDrawer, setShowParticipantsDrawer] = useState(false);
+  const [pinnedIdentity, setPinnedIdentity] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [, setTick] = useState(0);
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (stageContainerRef.current?.requestFullscreen) {
+        await stageContainerRef.current.requestFullscreen();
+      }
+    } catch {
+      // ignore fullscreen errors
+    }
+  };
 
   const isConnectedToThisChannel = activeVoice?.channelId === channel.id;
   const room = isConnectedToThisChannel ? getActiveSpaceVoiceRoom() : null;
@@ -333,6 +387,7 @@ export function VoiceStage({
 
   return (
     <div
+      ref={stageContainerRef}
       className={cn(
         'flex flex-col h-[calc(100vh-3.5rem)] bg-background',
         getDesktopWorkspaceHeightClass(dockEdge, 'screen')
@@ -399,20 +454,105 @@ export function VoiceStage({
                 {isJoining ? 'Joining Voice...' : 'Join Voice'}
               </Button>
             </div>
-          ) : liveParticipants.length > 0 ? (
-            <div className="w-full max-w-4xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {liveParticipants.map((p) => (
-                <StageParticipantCard
-                  key={p.identity}
-                  participant={p}
-                  isSpeaking={speakingIdentities.has(p.identity)}
-                  remoteState={remoteMap.get(p.identity)}
-                  canModerate={canModerateMembers}
-                  onModerate={handleModerate}
-                />
-              ))}
-            </div>
-          ) : (
+          ) : liveParticipants.length > 0 ? (() => {
+            const screenSharers = liveParticipants.filter((p) => {
+              const sp = p.getTrackPublication(Track.Source.ScreenShare);
+              return Boolean(sp?.track && !sp.isMuted);
+            });
+            const spotlightParticipant =
+              liveParticipants.find((p) => p.identity === pinnedIdentity) ??
+              (screenSharers.length > 0 ? screenSharers[0] : null);
+            const others = spotlightParticipant
+              ? liveParticipants.filter((p) => p.identity !== spotlightParticipant.identity)
+              : [];
+
+            if (spotlightParticipant) {
+              return (
+                <div className="w-full h-full flex flex-col gap-3 min-h-0">
+                  <div className="relative flex-1 min-h-[300px] w-full flex items-center justify-center">
+                    <StageParticipantCard
+                      key={spotlightParticipant.identity}
+                      participant={spotlightParticipant}
+                      isSpeaking={speakingIdentities.has(spotlightParticipant.identity)}
+                      remoteState={remoteMap.get(spotlightParticipant.identity)}
+                      canModerate={canModerateMembers}
+                      onModerate={handleModerate}
+                      isPinned={pinnedIdentity === spotlightParticipant.identity}
+                      onTogglePin={() =>
+                        setPinnedIdentity((prev) =>
+                          prev === spotlightParticipant.identity ? null : spotlightParticipant.identity
+                        )
+                      }
+                      className="w-full h-full aspect-auto min-h-[300px]"
+                    />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="secondary"
+                      onClick={toggleFullscreen}
+                      className="absolute top-3 right-12 z-20 h-8 w-8 rounded-full opacity-90 hover:opacity-100"
+                      aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                      title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                    >
+                      {isFullscreen ? (
+                        <Minimize2 className="w-4 h-4" />
+                      ) : (
+                        <Maximize2 className="w-4 h-4" />
+                      )}
+                    </Button>
+                  </div>
+                  {others.length > 0 && (
+                    <div className="flex items-center justify-center gap-3 overflow-x-auto pb-1 shrink-0">
+                      {others.map((p) => (
+                        <StageParticipantCard
+                          key={p.identity}
+                          participant={p}
+                          isSpeaking={speakingIdentities.has(p.identity)}
+                          remoteState={remoteMap.get(p.identity)}
+                          canModerate={canModerateMembers}
+                          onModerate={handleModerate}
+                          isPinned={pinnedIdentity === p.identity}
+                          onTogglePin={() =>
+                            setPinnedIdentity((prev) =>
+                              prev === p.identity ? null : p.identity
+                            )
+                          }
+                          className="w-52 min-h-[116px] shrink-0"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            const gridClass =
+              liveParticipants.length === 1
+                ? 'max-w-5xl grid-cols-1'
+                : liveParticipants.length <= 4
+                  ? 'max-w-6xl grid-cols-1 md:grid-cols-2'
+                  : 'max-w-7xl grid-cols-2 lg:grid-cols-3';
+
+            return (
+              <div className={cn('w-full grid gap-4', gridClass)}>
+                {liveParticipants.map((p) => (
+                  <StageParticipantCard
+                    key={p.identity}
+                    participant={p}
+                    isSpeaking={speakingIdentities.has(p.identity)}
+                    remoteState={remoteMap.get(p.identity)}
+                    canModerate={canModerateMembers}
+                    onModerate={handleModerate}
+                    isPinned={pinnedIdentity === p.identity}
+                    onTogglePin={() =>
+                      setPinnedIdentity((prev) => (prev === p.identity ? null : p.identity))
+                    }
+                    className="min-h-[220px]"
+                  />
+                ))}
+              </div>
+            );
+          })() : (
             <div className="text-sm text-muted-foreground">Connecting to LiveKit room...</div>
           )}
 
@@ -544,6 +684,18 @@ export function VoiceStage({
             aria-label={isScreenShareEnabled ? 'Stop screen share' : 'Share screen'}
           >
             <ScreenShare className="w-5 h-5" />
+          </Button>
+
+          <Button
+            type="button"
+            variant={isFullscreen ? 'default' : 'outline'}
+            size="icon"
+            onClick={toggleFullscreen}
+            className="w-11 h-11 rounded-full"
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          >
+            {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
           </Button>
 
           <Button
