@@ -276,9 +276,12 @@ export interface WSTypingUpdatePayload {
 
 export type WSTypingPayload = WSTypingUpdatePayload;
 
+export type PresenceStateValue = 'active' | 'away' | 'focus' | 'hidden' | 'offline';
+
 export interface WSPresenceUpdatePayload {
   userId: string;
   status?: 'online' | 'offline';
+  state?: PresenceStateValue;
   online?: boolean;
   lastSeenAt?: string;
 }

@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import {
   BarChart3,
+  Check,
   ChevronUp,
   Keyboard,
   LogOut,
@@ -15,6 +16,13 @@ import {
 import { useProfile } from '@/hooks/use-profile';
 import { useAuth } from '@/hooks/use-auth';
 import { canAccessCreatorStudio } from '@/lib/creator-studio';
+import { useChatStore } from '@/lib/chat-store';
+import { apiFetch } from '@/lib/api';
+import {
+  PresenceStatusIcon,
+  getPresenceBorderClass,
+  getPresenceLabel,
+} from '@/components/chat/presence-dot';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -31,6 +39,23 @@ import { normalizeStorageUrl } from '@/lib/utils';
 export function SidebarUserMenu() {
   const { data: profile, isLoading } = useProfile();
   const { logout, isLoggingOut } = useAuth();
+  const myPresenceState = useChatStore((s) => s.myPresenceState);
+  const setMyPresenceState = useChatStore((s) => s.setMyPresenceState);
+  const setMyPresenceOverride = useChatStore((s) => s.setMyPresenceOverride);
+
+  const handleSelectStatus = async (next: 'active' | 'away' | 'focus' | 'hidden') => {
+    const overrideValue = next === 'focus' || next === 'hidden' ? next : null;
+    setMyPresenceOverride(overrideValue);
+    setMyPresenceState(next);
+    try {
+      await apiFetch('/api/chat/presence/override', {
+        method: 'PUT',
+        body: JSON.stringify({ state: overrideValue }),
+      });
+    } catch {
+      // Best-effort sync; WS visibility/heartbeat also maintains device state
+    }
+  };
 
   const userInitial = profile?.name
     ? profile.name[0].toUpperCase()
@@ -58,21 +83,26 @@ export function SidebarUserMenu() {
             >
               <span className="sr-only">Account menu:</span>
               <div className="flex items-center space-x-2.5 min-w-0">
-                <Avatar className="h-8 w-8 border border-border/60 dark:border-zinc-800">
-                  {profile?.avatarUrl && (
-                    <AvatarImage
-                      src={normalizeStorageUrl(profile.avatarUrl)}
-                      alt={profile.name || profile.username}
-                    />
-                  )}
-                  <AvatarFallback className="text-xs font-semibold">{userInitial}</AvatarFallback>
-                </Avatar>
+                <div className="relative shrink-0">
+                  <Avatar className={`h-8 w-8 border border-border/60 dark:border-zinc-800 ${getPresenceBorderClass(myPresenceState)}`}>
+                    {profile?.avatarUrl && (
+                      <AvatarImage
+                        src={normalizeStorageUrl(profile.avatarUrl)}
+                        alt={profile.name || profile.username}
+                      />
+                    )}
+                    <AvatarFallback className="text-xs font-semibold">{userInitial}</AvatarFallback>
+                  </Avatar>
+                  <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-background p-0.5 ring-1 ring-background">
+                    <PresenceStatusIcon state={myPresenceState} size={10} />
+                  </span>
+                </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium truncate leading-tight">
                     {profile?.name || profile?.username || 'User'}
                   </p>
                   <p className="text-xs text-muted-foreground truncate">
-                    @{profile?.username || 'user'}
+                    {getPresenceLabel(myPresenceState)} · @{profile?.username || 'user'}
                   </p>
                 </div>
               </div>
@@ -80,6 +110,24 @@ export function SidebarUserMenu() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56" side="top">
+            <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+              Status
+            </DropdownMenuLabel>
+            {(['active', 'away', 'focus', 'hidden'] as const).map((statusKey) => (
+              <DropdownMenuItem
+                key={statusKey}
+                onClick={() => handleSelectStatus(statusKey)}
+                className="cursor-pointer flex items-center justify-between"
+                data-testid={`presence-option-${statusKey}`}
+              >
+                <span className="flex items-center gap-2">
+                  <PresenceStatusIcon state={statusKey} size={14} />
+                  <span>{getPresenceLabel(statusKey)}</span>
+                </span>
+                {myPresenceState === statusKey && <Check className="h-3.5 w-3.5 text-primary" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
             <DropdownMenuLabel>My Account</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>

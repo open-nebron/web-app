@@ -134,24 +134,27 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       const isOnline = payload.online !== undefined
         ? payload.online
         : payload.status === 'online';
+      const state = payload.state ?? (isOnline ? 'active' : 'offline');
       setPresence(payload.userId, {
         status: isOnline ? 'online' : 'offline',
+        state,
         lastSeenAt: payload.lastSeenAt,
       });
     });
 
     const unsubPresenceSnapshot = client.on('presence.snapshot', (data: unknown) => {
       const raw = data as {
-        payload?: { users?: Array<{ userId: string; online: boolean; lastSeenAt?: string }> };
-        users?: Array<{ userId: string; online: boolean; lastSeenAt?: string }>;
+        payload?: { users?: Array<{ userId: string; online: boolean; state?: import('@/lib/chat-types').PresenceStateValue; lastSeenAt?: string }> };
+        users?: Array<{ userId: string; online: boolean; state?: import('@/lib/chat-types').PresenceStateValue; lastSeenAt?: string }>;
       };
       const users = raw?.payload?.users ?? raw?.users;
       if (!Array.isArray(users) || users.length === 0) return;
-      const entries: Record<string, { status: 'online' | 'offline'; lastSeenAt?: string }> = {};
+      const entries: Record<string, { status: 'online' | 'offline'; state?: import('@/lib/chat-types').PresenceStateValue; lastSeenAt?: string }> = {};
       for (const u of users) {
         if (u?.userId) {
           entries[u.userId] = {
             status: u.online ? 'online' : 'offline',
+            state: u.state ?? (u.online ? 'active' : 'offline'),
             ...(u.lastSeenAt ? { lastSeenAt: u.lastSeenAt } : {}),
           };
         }
@@ -861,6 +864,81 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     }, 1000);
     return () => clearInterval(interval);
   }, [pruneExpiredTyping]);
+
+  // STAGE PRES-3: Visibility API sync + 2-minute presence heartbeat
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !userId || wsStatus !== 'connected') return;
+
+    const getDeviceId = (): string => {
+      try {
+        const existing = localStorage.getItem('nebron:device_id');
+        if (existing) return existing;
+        const generated =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? `web-${crypto.randomUUID()}`
+            : `web-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem('nebron:device_id', generated);
+        return generated;
+      } catch {
+        return 'web-default';
+      }
+    };
+
+    const deviceId = getDeviceId();
+
+    const syncVisibilityState = () => {
+      const localState: 'active' | 'away' =
+        typeof document !== 'undefined' && document.visibilityState === 'hidden'
+          ? 'away'
+          : 'active';
+      client.send('presence.update', { state: localState, deviceId }).catch(() => {});
+      const { myPresenceOverride, setMyPresenceState } = useChatStore.getState();
+      if (!myPresenceOverride) {
+        setMyPresenceState(localState);
+      }
+    };
+
+    // Hydrate current override/state from chat-service on connect
+    import('@/lib/api')
+      .then(({ apiFetch }) =>
+        apiFetch<{ state?: string; override?: string | null }>(`/api/chat/presence/${encodeURIComponent(userId)}`)
+      )
+      .then((res) => {
+        const store = useChatStore.getState();
+        const ov = res?.override;
+        if (ov === 'active' || ov === 'away' || ov === 'focus' || ov === 'hidden') {
+          store.setMyPresenceOverride(ov);
+          store.setMyPresenceState(ov);
+        } else {
+          store.setMyPresenceOverride(null);
+          if (res?.state === 'active' || res?.state === 'away' || res?.state === 'focus' || res?.state === 'hidden') {
+            store.setMyPresenceState(res.state);
+          }
+        }
+      })
+      .catch(() => {});
+
+    syncVisibilityState();
+
+    const onVisibilityChange = () => {
+      syncVisibilityState();
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    const heartbeatTimer = setInterval(() => {
+      client.send('presence.heartbeat', { deviceId }).catch(() => {});
+    }, 2 * 60 * 1000);
+
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      clearInterval(heartbeatTimer);
+    };
+  }, [authStatus, userId, wsStatus, client]);
 
   const value: WsContextType = {
     client,

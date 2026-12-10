@@ -7,6 +7,7 @@ export interface TypingUser {
 
 export interface PresenceInfo {
   status: 'online' | 'offline';
+  state?: 'active' | 'away' | 'focus' | 'hidden' | 'offline';
   lastSeenAt?: string;
 }
 
@@ -51,6 +52,7 @@ export interface ChatState {
   activeConversationId: string | null;
   wsStatus: 'connecting' | 'connected' | 'disconnected' | 'auth-failed';
   myPresenceState: 'active' | 'away' | 'focus' | 'hidden';
+  myPresenceOverride: 'active' | 'away' | 'focus' | 'hidden' | null;
   presenceByUser: Record<string, PresenceInfo>;
   editingMessageId: string | null;
   editingMessage: import('./chat-types').ChatMessage | null;
@@ -71,6 +73,7 @@ export interface ChatState {
   setActiveConversation: (id: string | null) => void;
   setWsStatus: (status: ChatState['wsStatus']) => void;
   setMyPresenceState: (state: ChatState['myPresenceState']) => void;
+  setMyPresenceOverride: (override: ChatState['myPresenceOverride']) => void;
   setPresence: (userId: string, presence: PresenceInfo) => void;
   batchSetPresence: (entries: Record<string, PresenceInfo>) => void;
   setEditingMessageId: (id: string | null) => void;
@@ -96,6 +99,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   activeConversationId: null,
   wsStatus: 'disconnected',
   myPresenceState: 'active',
+  myPresenceOverride: null,
   presenceByUser: {},
   editingMessageId: null,
   editingMessage: null,
@@ -232,6 +236,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   setWsStatus: (wsStatus) => set({ wsStatus }),
 
   setMyPresenceState: (myPresenceState) => set({ myPresenceState }),
+
+  setMyPresenceOverride: (myPresenceOverride) => set({ myPresenceOverride }),
 
   setPresence: (userId, presence) =>
     set((state) => ({

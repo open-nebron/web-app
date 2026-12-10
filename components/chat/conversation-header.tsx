@@ -239,7 +239,7 @@ export function ConversationHeader({
                     <AvatarFallback className="font-semibold text-sm">{initial}</AvatarFallback>
                   </Avatar>
                   <div className="absolute bottom-0 right-0">
-                    <PresenceDot status={presence.status} size="sm" />
+                    <PresenceDot status={presence.status} state={presence.state} size="sm" />
                   </div>
                 </div>
 

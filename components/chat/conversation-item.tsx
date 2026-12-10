@@ -207,7 +207,7 @@ export function ConversationItem({
 
             {isDirect && (
               <div className="absolute bottom-0 right-0">
-                <PresenceDot status={presence.status} size="md" />
+                <PresenceDot status={presence.status} state={presence.state} size="md" />
               </div>
             )}
           </div>
