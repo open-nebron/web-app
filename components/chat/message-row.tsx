@@ -310,9 +310,32 @@ export function MessageRow({
   const isStarred = Boolean(message.id && starredMessageIds.has(message.id));
   const mentionsMe = Boolean(currentUserId && message.mentions?.includes(currentUserId));
 
-  const { data: replySender } = useUser(!isSystem ? message.replyTo?.senderId : undefined);
+  const resolvedReplyTo = React.useMemo(() => {
+    if (message.replyTo) return message.replyTo;
+    if (!message.replyToId || !message.conversationId) return null;
+    const cached = queryClient.getQueryData<any>(['messages', message.conversationId]);
+    for (const page of cached?.pages || []) {
+      const found = (page?.data || []).find((m: ChatMessage) => m.id === message.replyToId);
+      if (found) {
+        return {
+          id: found.id,
+          senderId: found.senderId,
+          body: found.deleted ? '' : found.body || '',
+          deleted: Boolean(found.deleted),
+          createdAt: found.createdAt || '',
+        };
+      }
+    }
+    return null;
+  }, [message.replyTo, message.replyToId, message.conversationId, queryClient]);
+
+  const { data: replySender } = useUser(!isSystem ? resolvedReplyTo?.senderId : undefined);
   const { data: forwardSender } = useUser(!isSystem ? message.forwardedFrom?.senderId : undefined);
-  const replySenderName = replySender?.name || replySender?.username || 'User';
+  const replySenderName =
+    (resolvedReplyTo?.senderId && nicknameMap?.[resolvedReplyTo.senderId]) ||
+    replySender?.name ||
+    replySender?.username ||
+    'User';
   const forwardSenderName = forwardSender?.name || forwardSender?.username || message.forwardedFrom?.senderId?.substring(0, 8) || 'user';
 
   const isChannel = layout === 'channel';
@@ -823,16 +846,16 @@ export function MessageRow({
                 body={message.body}
                 spaceId={spaceId}
                 replyTo={
-                  message.replyTo
+                  resolvedReplyTo
                     ? {
-                        id: message.replyTo.id,
-                        body: message.replyTo.body,
+                        id: resolvedReplyTo.id,
+                        body: resolvedReplyTo.body,
                         senderName: replySenderName,
-                        deleted: message.replyTo.deleted,
+                        deleted: resolvedReplyTo.deleted,
                       }
                     : undefined
                 }
-                onJumpToReply={() => handleJumpToMessage(message.replyTo?.id)}
+                onJumpToReply={() => handleJumpToMessage(resolvedReplyTo?.id)}
                 onSendStickerBack={async (sticker: StickerItem) => {
                   if (!message.conversationId) return;
                   try {
@@ -953,9 +976,9 @@ export function MessageRow({
                   )}
 
                   {/* Reply-to quote block */}
-                  {message.replyTo && (
+                  {resolvedReplyTo && (
                     <div
-                      onClick={() => handleJumpToMessage(message.replyTo?.id)}
+                      onClick={() => handleJumpToMessage(resolvedReplyTo.id)}
                       className={cn(
                         'text-xs px-2.5 py-1 mb-1.5 rounded-lg border-l-2 cursor-pointer transition-colors select-none text-left',
                         useBubbleSelfStyle
@@ -968,7 +991,7 @@ export function MessageRow({
                         <span>{replySenderName}</span>
                       </div>
                       <div className="line-clamp-1 italic text-[11px]">
-                        {message.replyTo.deleted ? '(original message deleted)' : message.replyTo.body}
+                        {resolvedReplyTo.deleted ? '(original message deleted)' : resolvedReplyTo.body}
                       </div>
                     </div>
                   )}

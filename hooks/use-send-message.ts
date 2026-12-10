@@ -219,6 +219,26 @@ export function useSendMessage(
             ? 'partial'
             : 'encrypted';
 
+      const messagesKey = ['messages', conversationId];
+      let optimisticReplyTo: ChatMessage['replyTo'] = null;
+      if (replyToId) {
+        const cached = queryClient.getQueryData<any>(messagesKey);
+        const pages = cached?.pages || [];
+        for (const page of pages) {
+          const found = (page?.data || []).find((m: ChatMessage) => m.id === replyToId);
+          if (found) {
+            optimisticReplyTo = {
+              id: found.id,
+              senderId: found.senderId,
+              body: found.deleted ? '' : found.body || '',
+              deleted: Boolean(found.deleted),
+              createdAt: found.createdAt || nowIso,
+            };
+            break;
+          }
+        }
+      }
+
       const optimisticMessage: ChatMessage = {
         id: tempId,
         conversationId,
@@ -232,6 +252,7 @@ export function useSendMessage(
         encrypted: isEncryptedConv,
         encryptionStatus: predictedStatus,
         replyToId: replyToId || null,
+        replyTo: optimisticReplyTo,
         forwardedFrom: forwardOf
           ? {
               senderId: forwardOf.senderId || user.userId,
@@ -240,8 +261,6 @@ export function useSendMessage(
             }
           : null,
       };
-
-      const messagesKey = ['messages', conversationId];
 
       // 1. Optimistically append message to the messages query cache
       queryClient.setQueryData<any>(messagesKey, (old: any) => {
