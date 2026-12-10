@@ -846,6 +846,8 @@ export default function SpaceChannelPage() {
                 <MessageComposer
                   conversationId={conversationId}
                   spaceId={spaceId}
+                  userPermissions={effectivePerms.toString()}
+                  isSpaceOwner={isOwner}
                   isEncrypted={isChannelEncrypted}
                   conversationKind="channel"
                   keySummary={isTextChannel ? peerKeySummary : undefined}

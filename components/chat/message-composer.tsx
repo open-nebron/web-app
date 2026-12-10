@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2, Terminal } from 'lucide-react';
 import {
+  canExecuteBotCommand,
   listChannelCommands,
   sendBotInteraction,
   type BotCommandItem,
@@ -48,6 +49,8 @@ interface MessageComposerProps {
   onSend: (text: string, replyToId?: string) => void;
   onSendSticker?: (sticker: StickerItem, replyToId?: string) => Promise<void> | void;
   spaceId?: string | null;
+  userPermissions?: string | null;
+  isSpaceOwner?: boolean;
   disabled?: boolean;
   placeholder?: string;
   slowModeSeconds?: number;
@@ -65,6 +68,8 @@ export function MessageComposer({
   onSend,
   onSendSticker,
   spaceId,
+  userPermissions,
+  isSpaceOwner = false,
   disabled = false,
   placeholder,
   slowModeSeconds = 0,
@@ -121,10 +126,11 @@ export function MessageComposer({
     return list.filter(
       (c) =>
         (c.type ?? 'slash') === 'slash' &&
+        canExecuteBotCommand(c, userPermissions, isSpaceOwner) &&
         (c.name.toLowerCase().includes(slashPrefix) ||
           c.description.toLowerCase().includes(slashPrefix))
     );
-  }, [slashPrefix, commandsQuery.data]);
+  }, [slashPrefix, commandsQuery.data, userPermissions, isSpaceOwner]);
 
   const { reportTyping, stopTypingImmediately } = useStartTyping(conversationId);
 
