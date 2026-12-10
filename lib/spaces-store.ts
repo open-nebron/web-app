@@ -59,6 +59,7 @@ interface SpacesStoreState {
   voiceConnectionState: 'disconnected' | 'connecting' | 'connected';
   isMuted: boolean;
   isDeafened: boolean;
+  localSpeaking: boolean;
   serverMuted: boolean;
   serverDeafened: boolean;
   videoLimitReached: boolean;
@@ -87,6 +88,7 @@ interface SpacesStoreState {
   setVoicePrefs: (prefs: { pushToTalk?: boolean; pttKey?: string; afkAutoMove?: boolean }) => void;
   setCameraEnabled: (enabled: boolean) => void;
   setScreenShareEnabled: (enabled: boolean) => void;
+  setLocalSpeaking: (speaking: boolean) => void;
   setChannelParticipants: (channelId: string, participants: VoiceRoomParticipant[]) => void;
   clearActiveVoice: () => void;
   incrementUnread: (spaceId: string, channelId: string) => void;
@@ -104,6 +106,7 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
   voiceConnectionState: 'disconnected',
   isMuted: false,
   isDeafened: false,
+  localSpeaking: false,
   serverMuted: false,
   serverDeafened: false,
   videoLimitReached: false,
@@ -179,6 +182,8 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
 
   setScreenShareEnabled: (isScreenShareEnabled) => set({ isScreenShareEnabled }),
 
+  setLocalSpeaking: (localSpeaking) => set({ localSpeaking }),
+
   setChannelParticipants: (channelId, participants) =>
     set((state) => ({
       participantsByChannel: {
@@ -198,6 +203,7 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
         voiceConnectionState: 'disconnected',
         isMuted: false,
         isDeafened: false,
+        localSpeaking: false,
         serverMuted: false,
         serverDeafened: false,
         videoLimitReached: false,

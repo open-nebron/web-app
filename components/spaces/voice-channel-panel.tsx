@@ -156,6 +156,9 @@ function SpaceVoiceRoomBridge({
   const setMuted = useSpacesStore((s) => s.setMuted);
   const setCameraEnabled = useSpacesStore((s) => s.setCameraEnabled);
   const setScreenShareEnabled = useSpacesStore((s) => s.setScreenShareEnabled);
+  const setLocalSpeaking = useSpacesStore((s) => s.setLocalSpeaking);
+  const localSpeaking = useSpacesStore((s) => s.localSpeaking);
+  const isDeafened = useSpacesStore((s) => s.isDeafened);
   const pushToTalk = useSpacesStore((s) => s.pushToTalk);
   const pttKey = useSpacesStore((s) => s.pttKey);
   const serverMuted = useSpacesStore((s) => s.serverMuted);
@@ -219,22 +222,87 @@ function SpaceVoiceRoomBridge({
     setScreenShareEnabled(isScreenShareEnabled);
   }, [isScreenShareEnabled, setScreenShareEnabled]);
 
+  // Fast (<50ms) local microphone VAD via Web Audio AnalyserNode so green speaking ring reacts instantaneously
+  const localMicTrack = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
+    ?.mediaStreamTrack;
+  useEffect(() => {
+    if (!localMicTrack || !isMicrophoneEnabled || isDeafened || serverMuted) {
+      setLocalSpeaking(false);
+      return;
+    }
+    let audioCtx: AudioContext | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      audioCtx = new AudioCtx();
+      const source = audioCtx.createMediaStreamSource(new MediaStream([localMicTrack]));
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      let lastState = false;
+      let holdUntil = 0;
+
+      timer = setInterval(() => {
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        const now = Date.now();
+        if (rms > 0.015) {
+          holdUntil = now + 220;
+        }
+        const nextSpeaking = now < holdUntil;
+        if (nextSpeaking !== lastState) {
+          lastState = nextSpeaking;
+          setLocalSpeaking(nextSpeaking);
+        }
+      }, 50);
+    } catch {
+      // Ignore if AudioContext unavailable
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+      setLocalSpeaking(false);
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+      }
+    };
+  }, [localMicTrack, isMicrophoneEnabled, isDeafened, serverMuted, setLocalSpeaking]);
+
   useEffect(() => {
     const speakingIds = new Set(speaking.map((p) => p.identity));
     const mapped = participants.map((p) => {
       const micPub = p.getTrackPublication(Track.Source.Microphone);
       const camPub = p.getTrackPublication(Track.Source.Camera);
       const screenPub = p.getTrackPublication(Track.Source.ScreenShare);
+      const isLocal = p.identity === room.localParticipant.identity;
       return {
         identity: p.identity,
-        isSpeaking: speakingIds.has(p.identity),
-        isMuted: !micPub || micPub.isMuted,
-        isCameraEnabled: Boolean(camPub && !camPub.isMuted),
-        isScreenShareEnabled: Boolean(screenPub && !screenPub.isMuted),
+        isSpeaking: isLocal ? localSpeaking || speakingIds.has(p.identity) : speakingIds.has(p.identity),
+        isMuted: isLocal ? !isMicrophoneEnabled || serverMuted : !micPub || micPub.isMuted,
+        isDeafened: isLocal ? isDeafened : undefined,
+        isCameraEnabled: isLocal ? isCameraEnabled : Boolean(camPub && !camPub.isMuted),
+        isScreenShareEnabled: isLocal ? isScreenShareEnabled : Boolean(screenPub && !screenPub.isMuted),
       };
     });
     setChannelParticipants(channelId, mapped);
-  }, [channelId, participants, speaking, setChannelParticipants]);
+  }, [
+    channelId,
+    room.localParticipant.identity,
+    participants,
+    speaking,
+    localSpeaking,
+    isMicrophoneEnabled,
+    isDeafened,
+    isCameraEnabled,
+    isScreenShareEnabled,
+    serverMuted,
+    setChannelParticipants,
+  ]);
 
   return null;
 }

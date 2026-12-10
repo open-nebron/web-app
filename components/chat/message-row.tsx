@@ -980,17 +980,17 @@ export function MessageRow({
                     <div
                       onClick={() => handleJumpToMessage(resolvedReplyTo.id)}
                       className={cn(
-                        'text-xs px-2.5 py-1 mb-1.5 rounded-lg border-l-2 cursor-pointer transition-colors select-none text-left',
+                        'text-xs pl-2 mb-1 border-l-2 cursor-pointer transition-colors select-none text-left',
                         useBubbleSelfStyle
-                          ? 'bg-primary-foreground/15 border-primary-foreground/70 hover:bg-primary-foreground/25 text-primary-foreground'
-                          : 'bg-background/60 border-primary hover:bg-background/90 text-muted-foreground'
+                          ? 'border-primary-foreground/50 text-primary-foreground/85 hover:text-primary-foreground'
+                          : 'border-muted-foreground/40 text-muted-foreground hover:text-foreground'
                       )}
                     >
                       <div className="font-semibold text-[11px] flex items-center gap-1">
                         <Reply className="w-3 h-3 rotate-180" />
                         <span>{replySenderName}</span>
                       </div>
-                      <div className="line-clamp-1 italic text-[11px]">
+                      <div className="line-clamp-1 text-[11px] opacity-90">
                         {resolvedReplyTo.deleted ? '(original message deleted)' : resolvedReplyTo.body}
                       </div>
                     </div>

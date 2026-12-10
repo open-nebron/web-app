@@ -154,7 +154,7 @@ export function ChannelItem({
           avatarUrl: prev?.avatarUrl,
           isSpeaking: lp.isSpeaking,
           isMuted: lp.isMuted,
-          isDeafened: prev?.isDeafened,
+          isDeafened: lp.isDeafened ?? prev?.isDeafened,
           serverMuted: prev?.serverMuted,
           serverDeafened: prev?.serverDeafened,
         });

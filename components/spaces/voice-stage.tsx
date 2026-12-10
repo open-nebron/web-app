@@ -79,6 +79,8 @@ function StageParticipantCard({
   participant,
   isSpeaking,
   remoteState,
+  localMuted,
+  localDeafened,
   canModerate,
   onModerate,
   isPinned,
@@ -88,6 +90,8 @@ function StageParticipantCard({
   participant: Participant;
   isSpeaking: boolean;
   remoteState?: SpaceVoiceParticipant;
+  localMuted?: boolean;
+  localDeafened?: boolean;
   canModerate?: boolean;
   onModerate?: (userId: string, patch: { serverMuted?: boolean; serverDeafened?: boolean }) => void;
   isPinned?: boolean;
@@ -110,7 +114,12 @@ function StageParticipantCard({
 
   const hasVideo = Boolean(camPub?.track && !camPub.isMuted);
   const hasScreen = Boolean(screenPub?.track && !screenPub.isMuted);
-  const isMicMuted = Boolean(remoteState?.serverMuted) || !micPub || micPub.isMuted;
+  const isMicMuted =
+    Boolean(remoteState?.serverMuted) ||
+    (participant.isLocal && localMuted !== undefined ? localMuted : !micPub || micPub.isMuted);
+  const isUserDeafened =
+    Boolean(remoteState?.serverDeafened) ||
+    (participant.isLocal && localDeafened !== undefined ? localDeafened : Boolean(remoteState?.deafened));
 
   return (
     <div
@@ -208,8 +217,8 @@ function StageParticipantCard({
           {participant.isLocal ? ' (You)' : ''}
         </span>
         <div className="flex items-center gap-1 shrink-0">
-          {remoteState?.serverDeafened && (
-            <VolumeX className="w-3.5 h-3.5 text-destructive" aria-label="Server deafened" />
+          {isUserDeafened && (
+            <VolumeX className="w-3.5 h-3.5 text-destructive" aria-label="Deafened" />
           )}
           {isMicMuted ? (
             <MicOff className="w-3.5 h-3.5 text-destructive shrink-0" />
@@ -247,6 +256,7 @@ export function VoiceStage({
   const voiceConnectionState = useSpacesStore((s) => s.voiceConnectionState);
   const isMuted = useSpacesStore((s) => s.isMuted);
   const isDeafened = useSpacesStore((s) => s.isDeafened);
+  const localSpeaking = useSpacesStore((s) => s.localSpeaking);
   const serverMuted = useSpacesStore((s) => s.serverMuted);
   const serverDeafened = useSpacesStore((s) => s.serverDeafened);
   const videoLimitReached = useSpacesStore((s) => s.videoLimitReached);
@@ -473,8 +483,14 @@ export function VoiceStage({
                     <StageParticipantCard
                       key={spotlightParticipant.identity}
                       participant={spotlightParticipant}
-                      isSpeaking={speakingIdentities.has(spotlightParticipant.identity)}
+                      isSpeaking={
+                        spotlightParticipant.isLocal
+                          ? localSpeaking || speakingIdentities.has(spotlightParticipant.identity)
+                          : speakingIdentities.has(spotlightParticipant.identity)
+                      }
                       remoteState={remoteMap.get(spotlightParticipant.identity)}
+                      localMuted={spotlightParticipant.isLocal ? isMuted : undefined}
+                      localDeafened={spotlightParticipant.isLocal ? isDeafened : undefined}
                       canModerate={canModerateMembers}
                       onModerate={handleModerate}
                       isPinned={pinnedIdentity === spotlightParticipant.identity}
@@ -507,8 +523,14 @@ export function VoiceStage({
                         <StageParticipantCard
                           key={p.identity}
                           participant={p}
-                          isSpeaking={speakingIdentities.has(p.identity)}
+                          isSpeaking={
+                            p.isLocal
+                              ? localSpeaking || speakingIdentities.has(p.identity)
+                              : speakingIdentities.has(p.identity)
+                          }
                           remoteState={remoteMap.get(p.identity)}
+                          localMuted={p.isLocal ? isMuted : undefined}
+                          localDeafened={p.isLocal ? isDeafened : undefined}
                           canModerate={canModerateMembers}
                           onModerate={handleModerate}
                           isPinned={pinnedIdentity === p.identity}
@@ -539,8 +561,14 @@ export function VoiceStage({
                   <StageParticipantCard
                     key={p.identity}
                     participant={p}
-                    isSpeaking={speakingIdentities.has(p.identity)}
+                    isSpeaking={
+                      p.isLocal
+                        ? localSpeaking || speakingIdentities.has(p.identity)
+                        : speakingIdentities.has(p.identity)
+                    }
                     remoteState={remoteMap.get(p.identity)}
+                    localMuted={p.isLocal ? isMuted : undefined}
+                    localDeafened={p.isLocal ? isDeafened : undefined}
                     canModerate={canModerateMembers}
                     onModerate={handleModerate}
                     isPinned={pinnedIdentity === p.identity}
