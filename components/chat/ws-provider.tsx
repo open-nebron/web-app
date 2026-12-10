@@ -598,11 +598,14 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       };
       const payload = raw?.payload ?? raw;
       const currentUid = useAuthStore.getState().user?.userId;
+      const isFocusDnd = useChatStore.getState().myPresenceState === 'focus';
       if (payload?.mentionedUserId && currentUid && payload.mentionedUserId === currentUid) {
         const convName = payload.conversationName || 'a conversation';
-        toast({
-          title: `You were mentioned in ${convName}`,
-        });
+        if (!isFocusDnd) {
+          toast({
+            title: `You were mentioned in ${convName}`,
+          });
+        }
         useChatStore.getState().incrementUnreadMentions();
         queryClient.invalidateQueries({ queryKey: ['mentions'] });
       }
@@ -625,7 +628,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
         useSpacesStore.getState().incrementMention(payload.spaceId!, payload.channelId!);
       });
 
-      if (!payload.muted) {
+      if (!payload.muted && useChatStore.getState().myPresenceState !== 'focus') {
         toast({
           title: 'You were mentioned in a channel',
           description: payload.messagePreview || undefined,
@@ -653,10 +656,12 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       }
       const actor = payload?.requesterUsername || payload?.username || payload?.requesterName || 'Someone';
       useChatStore.getState().incrementPendingFollowRequests();
-      toast({
-        title: 'New follow request',
-        description: `${actor} requested to follow you`,
-      });
+      if (useChatStore.getState().myPresenceState !== 'focus') {
+        toast({
+          title: 'New follow request',
+          description: `${actor} requested to follow you`,
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ['incoming-follow-requests'] });
     };
 
