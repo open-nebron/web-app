@@ -87,7 +87,7 @@ export function ConversationItem({
   }
 
   // Format last message preview with markdown stripped
-  const rawBody = conversation.lastMessage ? conversation.lastMessage.body : '';
+  const rawBody = conversation.lastMessage?.body ?? '';
   let lastMsgSnippet = rawBody || 'No messages yet';
   if (rawBody.startsWith('{') && rawBody.includes('"stickerId"')) {
     lastMsgSnippet = '[Sticker]';
