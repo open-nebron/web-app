@@ -8,7 +8,9 @@ import {
   Megaphone,
   MessageSquareText,
   MicOff,
+  ScreenShare,
   Settings,
+  Video,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -31,6 +33,8 @@ function VoiceParticipantMiniRow({
   isSpeaking,
   isMuted,
   isDeafened,
+  isCameraEnabled,
+  isScreenShareEnabled,
   serverMuted,
   serverDeafened,
 }: {
@@ -41,6 +45,8 @@ function VoiceParticipantMiniRow({
   isSpeaking: boolean;
   isMuted: boolean;
   isDeafened?: boolean;
+  isCameraEnabled?: boolean;
+  isScreenShareEnabled?: boolean;
   serverMuted?: boolean;
   serverDeafened?: boolean;
 }) {
@@ -69,11 +75,17 @@ function VoiceParticipantMiniRow({
         <span className={cn('truncate flex-1', isSpeaking && 'text-foreground font-medium')}>
           {label}
         </span>
+        {isScreenShareEnabled && (
+          <ScreenShare className="w-3 h-3 text-emerald-500 shrink-0" aria-label="Sharing screen" />
+        )}
+        {isCameraEnabled && (
+          <Video className="w-3 h-3 text-sky-500 shrink-0" aria-label="Camera on" />
+        )}
         {(serverDeafened || isDeafened) && (
           <VolumeX className="w-3 h-3 text-destructive shrink-0" aria-label="Deafened" />
         )}
         {(serverMuted || isMuted) && (
-          <MicOff className="w-3 h-3 text-muted-foreground/80 shrink-0" aria-label="Muted" />
+          <MicOff className="w-3 h-3 text-destructive/80 shrink-0" aria-label="Muted" />
         )}
       </button>
     </UserPopover>
@@ -127,6 +139,8 @@ export function ChannelItem({
         isSpeaking: boolean;
         isMuted: boolean;
         isDeafened?: boolean;
+        isCameraEnabled?: boolean;
+        isScreenShareEnabled?: boolean;
         serverMuted?: boolean;
         serverDeafened?: boolean;
       }
@@ -155,6 +169,8 @@ export function ChannelItem({
           isSpeaking: lp.isSpeaking,
           isMuted: lp.isMuted,
           isDeafened: lp.isDeafened ?? prev?.isDeafened,
+          isCameraEnabled: lp.isCameraEnabled,
+          isScreenShareEnabled: lp.isScreenShareEnabled,
           serverMuted: prev?.serverMuted,
           serverDeafened: prev?.serverDeafened,
         });
@@ -302,6 +318,8 @@ export function ChannelItem({
               isSpeaking={p.isSpeaking}
               isMuted={p.isMuted}
               isDeafened={p.isDeafened}
+              isCameraEnabled={p.isCameraEnabled}
+              isScreenShareEnabled={p.isScreenShareEnabled}
               serverMuted={p.serverMuted}
               serverDeafened={p.serverDeafened}
             />

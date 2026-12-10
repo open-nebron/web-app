@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import '@livekit/components-styles';
 import {
@@ -11,7 +11,7 @@ import {
   useRoomContext,
   useSpeakingParticipants,
 } from '@livekit/components-react';
-import { Track, type Room } from 'livekit-client';
+import { RoomEvent, Track, type Room } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX, Video, VideoOff, Radio } from 'lucide-react';
 import { spacesApi } from '@/lib/spaces-api';
 import { resolveLivekitPublicUrl } from '@/lib/live-api';
@@ -158,7 +158,9 @@ function SpaceVoiceRoomBridge({
   const setScreenShareEnabled = useSpacesStore((s) => s.setScreenShareEnabled);
   const setLocalSpeaking = useSpacesStore((s) => s.setLocalSpeaking);
   const localSpeaking = useSpacesStore((s) => s.localSpeaking);
+  const storeMuted = useSpacesStore((s) => s.isMuted);
   const isDeafened = useSpacesStore((s) => s.isDeafened);
+  const [trackSyncTick, setTrackSyncTick] = useState(0);
   const pushToTalk = useSpacesStore((s) => s.pushToTalk);
   const pttKey = useSpacesStore((s) => s.pttKey);
   const serverMuted = useSpacesStore((s) => s.serverMuted);
@@ -274,6 +276,25 @@ function SpaceVoiceRoomBridge({
   }, [localMicTrack, isMicrophoneEnabled, isDeafened, serverMuted, setLocalSpeaking]);
 
   useEffect(() => {
+    if (!room) return;
+    const bump = () => setTrackSyncTick((t) => t + 1);
+    room.on(RoomEvent.TrackMuted, bump);
+    room.on(RoomEvent.TrackUnmuted, bump);
+    room.on(RoomEvent.TrackSubscribed, bump);
+    room.on(RoomEvent.TrackUnsubscribed, bump);
+    room.on(RoomEvent.LocalTrackPublished, bump);
+    room.on(RoomEvent.LocalTrackUnpublished, bump);
+    return () => {
+      room.off(RoomEvent.TrackMuted, bump);
+      room.off(RoomEvent.TrackUnmuted, bump);
+      room.off(RoomEvent.TrackSubscribed, bump);
+      room.off(RoomEvent.TrackUnsubscribed, bump);
+      room.off(RoomEvent.LocalTrackPublished, bump);
+      room.off(RoomEvent.LocalTrackUnpublished, bump);
+    };
+  }, [room]);
+
+  useEffect(() => {
     const speakingIds = new Set(speaking.map((p) => p.identity));
     const mapped = participants.map((p) => {
       const micPub = p.getTrackPublication(Track.Source.Microphone);
@@ -283,7 +304,7 @@ function SpaceVoiceRoomBridge({
       return {
         identity: p.identity,
         isSpeaking: isLocal ? localSpeaking || speakingIds.has(p.identity) : speakingIds.has(p.identity),
-        isMuted: isLocal ? !isMicrophoneEnabled || serverMuted : !micPub || micPub.isMuted,
+        isMuted: isLocal ? storeMuted || !isMicrophoneEnabled || serverMuted : !micPub || micPub.isMuted,
         isDeafened: isLocal ? isDeafened : undefined,
         isCameraEnabled: isLocal ? isCameraEnabled : Boolean(camPub && !camPub.isMuted),
         isScreenShareEnabled: isLocal ? isScreenShareEnabled : Boolean(screenPub && !screenPub.isMuted),
@@ -296,11 +317,13 @@ function SpaceVoiceRoomBridge({
     participants,
     speaking,
     localSpeaking,
+    storeMuted,
     isMicrophoneEnabled,
     isDeafened,
     isCameraEnabled,
     isScreenShareEnabled,
     serverMuted,
+    trackSyncTick,
     setChannelParticipants,
   ]);
 
