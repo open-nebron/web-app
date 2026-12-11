@@ -7,6 +7,25 @@ import type { ChatMessage } from '@/lib/chat-types';
 import { getCachedMediaObjectUrl, registerMessageMediaKey } from '@/lib/chat-media';
 import { MediaLightbox } from './MediaLightbox';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+
+function extractAttachmentFilename(fileKey: string): string {
+  const parts = fileKey.split('/');
+  return parts[parts.length - 1] || 'attachment';
+}
+
+function formatAttachmentSize(bytes?: number | null): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+import {
   normalizeEmbedColor,
   parseBotMessagePayload,
   sendBotInteraction,
@@ -63,6 +82,7 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   useEffect(() => {
     if (!message.fileKey) return;
@@ -188,14 +208,80 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
     return <audio src={objectUrl} controls className="max-w-full" />;
   }
 
+  const filename = extractAttachmentFilename(message.fileKey);
+  const sizeLabel = formatAttachmentSize(message.fileSize);
+  const isPdf =
+    mime === 'application/pdf' || filename.toLowerCase().endsWith('.pdf');
+
+  if (isPdf) {
+    return (
+      <>
+        <div className="w-64 rounded-lg border border-border/60 bg-background/80 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setPdfModalOpen(true)}
+            className="w-full text-left focus:outline-none group"
+            aria-label="Preview PDF"
+          >
+            <div className="h-32 w-full bg-white overflow-hidden relative border-b border-border/50">
+              <iframe
+                src={`${objectUrl}#page=1&toolbar=0&navpanes=0&scrollbar=0`}
+                title={filename}
+                className="w-full h-full pointer-events-none"
+              />
+            </div>
+            <div className="flex items-center gap-2 px-3 py-2 group-hover:bg-muted/60 transition-colors">
+              <FileText className="w-4 h-4 text-red-500 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium truncate text-foreground">
+                  {filename}
+                </div>
+                {sizeLabel ? (
+                  <div className="text-[11px] text-muted-foreground">
+                    PDF · {sizeLabel}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <Dialog open={pdfModalOpen} onOpenChange={setPdfModalOpen}>
+          <DialogContent className="max-w-4xl w-[92vw]">
+            <DialogHeader className="flex flex-row items-center justify-between pr-8">
+              <DialogTitle className="truncate text-sm">{filename}</DialogTitle>
+              <a
+                href={objectUrl}
+                download={filename}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download
+              </a>
+            </DialogHeader>
+            <iframe
+              src={objectUrl}
+              title={filename}
+              className="w-full h-[75vh] rounded-md border border-border bg-white"
+            />
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+
   return (
     <a
       href={objectUrl}
-      download={message.fileKey.split('/').pop() || 'attachment'}
-      className="inline-flex items-center gap-2 rounded-md border border-border/60 bg-background/70 px-3 py-2 text-xs font-medium hover:bg-muted transition-colors"
+      download={filename}
+      className="inline-flex items-center gap-2.5 rounded-lg border border-border/60 bg-background/80 px-3 py-2.5 text-xs font-medium hover:bg-muted transition-colors max-w-xs"
     >
-      <Download className="w-4 h-4" />
-      <span>Download attachment</span>
+      <FileText className="w-4 h-4 text-primary shrink-0" />
+      <span className="truncate">{filename}</span>
+      {sizeLabel ? (
+        <span className="text-muted-foreground shrink-0">({sizeLabel})</span>
+      ) : null}
+      <Download className="w-3.5 h-3.5 text-muted-foreground shrink-0 ml-1" />
     </a>
   );
 }
