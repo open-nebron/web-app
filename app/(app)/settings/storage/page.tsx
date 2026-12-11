@@ -10,26 +10,28 @@ import { apiFetch } from '@/lib/api';
 
 interface QuotaSubscription {
   storageSynced?: boolean;
-  usedBytes: number;
   limitBytes: number;
-  nebronChatBytes?: number;
-  driveFilesBytes?: number;
+  totalUsedBytes: number;
+  remainingBytes: number;
+  breakdown: {
+    driveBytes: number;
+    nebronBytes: number;
+    otherBytes: number;
+  };
   planName?: string;
 }
 
 function formatStorageBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0MB';
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
   const gb = 1024 * 1024 * 1024;
   const mb = 1024 * 1024;
   if (bytes >= gb) {
-    const val = bytes / gb;
-    return `${Number.isInteger(val) ? val : val.toFixed(1)}GB`;
+    return `${(bytes / gb).toFixed(1)} GB`;
   }
-  const valMb = bytes / mb;
-  if (valMb < 1) {
-    return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+  if (bytes < mb) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
-  return `${Math.round(valMb)}MB`;
+  return `${Math.round(bytes / mb)} MB`;
 }
 
 export default function StorageSettingsPage() {
@@ -39,14 +41,15 @@ export default function StorageSettingsPage() {
     staleTime: 30_000,
   });
 
-  const usedBytes = data?.usedBytes ?? 0;
   const limitBytes = Math.max(1, data?.limitBytes ?? 5 * 1024 * 1024 * 1024);
-  const nebronChatBytes = Math.min(usedBytes, data?.nebronChatBytes ?? 0);
-  const otherUsedBytes = Math.max(0, usedBytes - nebronChatBytes);
+  const driveBytes = Math.max(0, data?.breakdown?.driveBytes ?? 0);
+  const nebronBytes = Math.max(0, data?.breakdown?.nebronBytes ?? 0);
+  const totalUsedBytes = Math.max(0, data?.totalUsedBytes ?? (driveBytes + nebronBytes));
+  const remainingBytes = Math.max(0, data?.remainingBytes ?? (limitBytes - totalUsedBytes));
 
-  const chatPct = Math.min(100, (nebronChatBytes / limitBytes) * 100);
-  const otherPct = Math.min(100 - chatPct, (otherUsedBytes / limitBytes) * 100);
-  const totalPct = Math.min(100, (usedBytes / limitBytes) * 100);
+  const drivePct = Math.min(100, (driveBytes / limitBytes) * 100);
+  const nebronPct = Math.min(100 - drivePct, (nebronBytes / limitBytes) * 100);
+  const totalPct = Math.min(100, (totalUsedBytes / limitBytes) * 100);
 
   return (
     <SettingsSection
@@ -81,8 +84,9 @@ export default function StorageSettingsPage() {
               <span>Loading storage quota...</span>
             </div>
           ) : data?.storageSynced === false ? (
-            <div className="text-sm text-muted-foreground py-2" data-testid="storage-syncing">
-              Storage syncing... Please log out and log in again to initialize your cloud quota.
+            <div className="flex items-center gap-2 text-sm text-muted-foreground py-4" data-testid="storage-syncing">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Syncing storage...</span>
             </div>
           ) : isError ? (
             <div className="text-sm text-destructive py-2">
@@ -90,7 +94,7 @@ export default function StorageSettingsPage() {
             </div>
           ) : (
             <>
-              {/* Zenuxs Drive-style segmented progress bar */}
+              {/* Unified stacked progress bar: Gray = Drive Files, Blue = Nebron Chats */}
               <div
                 className="h-3 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"
                 role="progressbar"
@@ -98,36 +102,36 @@ export default function StorageSettingsPage() {
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
-                {chatPct > 0 && (
+                {drivePct > 0 && (
                   <div
-                    className="h-full bg-primary transition-all duration-300"
-                    style={{ width: `${chatPct}%` }}
+                    className="h-full bg-[#71717a] transition-all duration-300"
+                    style={{ width: `${drivePct}%` }}
                   />
                 )}
-                {otherPct > 0 && (
+                {nebronPct > 0 && (
                   <div
-                    className="h-full bg-sky-500 transition-all duration-300"
-                    style={{ width: `${otherPct}%` }}
+                    className="h-full bg-[#3b82f6] transition-all duration-300"
+                    style={{ width: `${nebronPct}%` }}
                   />
                 )}
               </div>
 
               <p className="text-sm font-medium text-foreground" data-testid="storage-quota-summary">
-                Used: {formatStorageBytes(usedBytes)} of {formatStorageBytes(limitBytes)}. (Nebron Chats: {formatStorageBytes(nebronChatBytes)})
+                Used: {formatStorageBytes(totalUsedBytes)} of {formatStorageBytes(limitBytes)}
               </p>
 
               <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-primary inline-block" />
-                  Nebron Chats ({formatStorageBytes(nebronChatBytes)})
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#71717a] inline-block" />
+                  Drive Files: {formatStorageBytes(driveBytes)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block" />
-                  Other Account Storage ({formatStorageBytes(otherUsedBytes)})
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#3b82f6] inline-block" />
+                  Nebron Chats: {formatStorageBytes(nebronBytes)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700 inline-block" />
-                  Free ({formatStorageBytes(Math.max(0, limitBytes - usedBytes))})
+                  Free: {formatStorageBytes(remainingBytes)}
                 </span>
               </div>
             </>
