@@ -383,6 +383,10 @@ export async function decryptDmMessages(params: {
       out.push(msg);
       continue;
     }
+    if (msg.fileKey && msg.envelope?.type === 'media-aes-gcm') {
+      out.push({ ...msg, body: '', decryptionError: false });
+      continue;
+    }
 
     if (!client) {
       out.push({

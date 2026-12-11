@@ -319,6 +319,11 @@ export async function decryptGroupChatMessages(params: {
       continue;
     }
 
+    if (msg.fileKey && msg.envelope?.type === 'media-aes-gcm') {
+      out.push({ ...msg, body: '', decryptionError: false });
+      continue;
+    }
+
     if (msg.encryptionStatus === 'partial' && currentUserId && msg.recipientEncryption?.length) {
       const ownEntry = msg.recipientEncryption.find((r) => r.userId === currentUserId);
       if (ownEntry && !ownEntry.encrypted && typeof msg.body === 'string') {
