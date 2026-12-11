@@ -34,6 +34,7 @@ export function RegisterForm() {
   const { register, isRegistering } = useAuth();
   const searchParams = useSearchParams();
   const inviteCode = searchParams?.get('invite')?.trim() || undefined;
+  const [zenuxsOAuthRequired, setZenuxsOAuthRequired] = React.useState(false);
 
   const form = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -48,17 +49,24 @@ export function RegisterForm() {
 
   const onSubmit = async (values: RegisterFormData) => {
     form.clearErrors('root');
+    setZenuxsOAuthRequired(false);
     try {
       await register({ ...values, inviteCode });
     } catch (err: unknown) {
       const error = err as {
         status?: number;
-        data?: { error?: { code?: string; message?: string } };
+        data?: { error?: string | { code?: string; message?: string }; action?: string };
       };
-      if (
+      const rawErrCode =
+        typeof error?.data?.error === 'string'
+          ? error.data.error
+          : error?.data?.error?.code;
+      if (rawErrCode === 'email_exists_on_zenuxs' || error?.data?.action === 'oauth_required') {
+        setZenuxsOAuthRequired(true);
+      } else if (
         error?.status === 409 ||
-        error?.data?.error?.code === 'EMAIL_ALREADY_EXISTS' ||
-        error?.data?.error?.code === 'CONFLICT'
+        rawErrCode === 'EMAIL_ALREADY_EXISTS' ||
+        rawErrCode === 'CONFLICT'
       ) {
         form.setError('email', {
           message: 'An account with this email already exists',
@@ -164,6 +172,27 @@ export function RegisterForm() {
             />
 
             <AuthErrorAlert message={form.formState.errors.root?.message} />
+
+            {zenuxsOAuthRequired && (
+              <div
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2.5 text-sm"
+                data-testid="zenuxs-oauth-banner"
+              >
+                <p className="text-foreground">
+                  This email is already connected to a Zenuxs account. Please click below to verify your identity.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    window.location.href = '/api/auth/zenuxs';
+                  }}
+                >
+                  Continue with Zenuxs
+                </Button>
+              </div>
+            )}
 
             <Button
               type="submit"
