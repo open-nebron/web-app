@@ -15,6 +15,7 @@ import {
   CalendarClock,
   Mic,
   Lock,
+  HardDrive,
   Keyboard,
   BarChart3,
 } from 'lucide-react';
@@ -69,6 +70,12 @@ export function SettingsNavMobile() {
       label: 'Encryption',
       description: 'Safety numbers, Signal keys, and local storage',
       icon: Lock,
+    },
+    {
+      href: '/settings/storage',
+      label: 'Storage & Quota',
+      description: 'Shared cloud storage and chat media usage',
+      icon: HardDrive,
     },
     {
       href: '/settings/notifications',

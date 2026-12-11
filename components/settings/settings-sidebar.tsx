@@ -19,6 +19,7 @@ import {
   UserPlus,
   Sticker,
   Lock,
+  HardDrive,
   Keyboard,
   BarChart3,
 } from 'lucide-react';
@@ -80,6 +81,11 @@ export function SettingsSidebar() {
       href: '/settings/security',
       label: 'Encryption',
       icon: Lock,
+    },
+    {
+      href: '/settings/storage',
+      label: 'Storage & Quota',
+      icon: HardDrive,
     },
     {
       href: '/settings/follow-requests',
