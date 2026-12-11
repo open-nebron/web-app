@@ -73,6 +73,18 @@ export async function decryptMediaBlob(
   return new Blob([decrypted], { type: mimeType || 'application/octet-stream' });
 }
 
+function resolveDirectR2Url(rawUrl: string): string {
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+    if (rawUrl.startsWith('http://localhost:9000/')) {
+      return `${window.location.origin}/${rawUrl.slice('http://localhost:9000/'.length)}`;
+    }
+    if (rawUrl.startsWith('http://127.0.0.1:9000/')) {
+      return `${window.location.origin}/${rawUrl.slice('http://127.0.0.1:9000/'.length)}`;
+    }
+  }
+  return rawUrl;
+}
+
 export async function uploadChatMedia(params: {
   file: File;
   conversationId: string;
@@ -111,7 +123,7 @@ export async function uploadChatMedia(params: {
   });
 
   try {
-    const putRes = await fetch(uploadUrl, {
+    const putRes = await fetch(resolveDirectR2Url(uploadUrl), {
       method: 'PUT',
       headers: {
         'Content-Type': mimeType,
@@ -177,7 +189,7 @@ export async function getCachedMediaObjectUrl(params: {
   const { downloadUrl } = await apiFetch<{ downloadUrl: string }>(
     `/api/chat/media/url?fileKey=${encodeURIComponent(fileKey)}`
   );
-  const res = await fetch(downloadUrl);
+  const res = await fetch(resolveDirectR2Url(downloadUrl));
   if (!res.ok) {
     throw new Error(`Media download failed (${res.status})`);
   }

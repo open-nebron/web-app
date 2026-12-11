@@ -996,7 +996,7 @@ export function MessageRow({
                     </div>
                   )}
 
-                  {message.body || message.embeds?.length || message.components?.length || message.ephemeral ? (
+                  {message.body || message.fileKey || message.embeds?.length || message.components?.length || message.ephemeral ? (
                     <MessageRichBody
                       message={message}
                       isSelf={useBubbleSelfStyle}
