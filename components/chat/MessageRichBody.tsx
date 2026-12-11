@@ -6,6 +6,7 @@ import { ExternalLink, EyeOff, Loader2, Bot, X, FileText, Download, Maximize2 } 
 import type { ChatMessage } from '@/lib/chat-types';
 import { getCachedMediaObjectUrl, registerMessageMediaKey } from '@/lib/chat-media';
 import { MediaLightbox } from './MediaLightbox';
+import { AudioPlayer } from './AudioPlayer';
 import {
   Dialog,
   DialogContent,
@@ -205,7 +206,7 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
     );
   }
   if (mime.startsWith('audio/')) {
-    return <audio src={objectUrl} controls className="max-w-full" />;
+    return <AudioPlayer src={objectUrl} filename={extractAttachmentFilename(message.fileKey)} />;
   }
 
   const filename = extractAttachmentFilename(message.fileKey);

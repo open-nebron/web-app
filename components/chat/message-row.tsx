@@ -23,7 +23,8 @@ import { toast } from '@/components/ui/use-toast';
 import { useUser } from '@/hooks/use-user';
 import { useProfile } from '@/hooks/use-profile';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
-import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus, Languages, Sticker, UserPlus, LogOut, UserMinus, Shield, Hash, Info, Bot, ChevronRight } from 'lucide-react';
+import { RotateCcw, Trash2, Pencil, Star, Copy, Loader2, SmilePlus, Reply, Forward, Flag, Pin, PinOff, MessageSquarePlus, Languages, Sticker, UserPlus, LogOut, UserMinus, Shield, Hash, Info, Bot, ChevronRight, Download } from 'lucide-react';
+import { getCachedMediaObjectUrl } from '@/lib/chat-media';
 import { listChannelCommands, sendBotInteraction, type BotCommandItem } from '@/lib/bot-interactions-api';
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi, type MessageTranslationResult } from '@/lib/chat-api';
@@ -1127,7 +1128,37 @@ export function MessageRow({
                     <Forward className="w-3.5 h-3.5" />
                     <span>Forward</span>
                   </button>
-                  {message.body && (
+                  {message.fileKey && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={async () => {
+                        setContextMenuOpen(false);
+                        try {
+                          const url = await getCachedMediaObjectUrl({
+                            fileKey: message.fileKey!,
+                            mimeType: message.mimeType,
+                            isEncrypted: message.isEncrypted,
+                            envelope: message.envelope,
+                          });
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = message.fileKey!.split('/').pop() || 'attachment';
+                          document.body.appendChild(a);
+                          a.click();
+                          document.body.removeChild(a);
+                          setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        } catch {
+                          // Ignore download errors
+                        }
+                      }}
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download</span>
+                    </button>
+                  )}
+                  {(message.body || message.fileKey) && (
                     <button
                       type="button"
                       role="menuitem"
