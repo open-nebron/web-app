@@ -9,9 +9,11 @@ import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api';
 
 interface QuotaSubscription {
+  storageSynced?: boolean;
   usedBytes: number;
   limitBytes: number;
   nebronChatBytes?: number;
+  driveFilesBytes?: number;
   planName?: string;
 }
 
@@ -77,6 +79,10 @@ export default function StorageSettingsPage() {
             <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Loading storage quota...</span>
+            </div>
+          ) : data?.storageSynced === false ? (
+            <div className="text-sm text-muted-foreground py-2" data-testid="storage-syncing">
+              Storage syncing... Please log out and log in again to initialize your cloud quota.
             </div>
           ) : isError ? (
             <div className="text-sm text-destructive py-2">
