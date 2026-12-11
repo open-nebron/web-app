@@ -43,6 +43,24 @@ import { MessageRichBody } from './MessageRichBody';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { useAuthStore } from '@/lib/auth-store';
 
+const REPLY_ACCENT_COLORS = [
+  '#3b82f6',
+  '#10b981',
+  '#f59e0b',
+  '#8b5cf6',
+  '#ec4899',
+  '#06b6d4',
+];
+
+function getSenderAccentColor(senderId?: string | null): string {
+  if (!senderId) return '#71717a';
+  let hash = 0;
+  for (let i = 0; i < senderId.length; i++) {
+    hash = (hash * 31 + senderId.charCodeAt(i)) | 0;
+  }
+  return REPLY_ACCENT_COLORS[Math.abs(hash) % REPLY_ACCENT_COLORS.length] || '#71717a';
+}
+
 interface MessageRowProps {
   message: ChatMessage;
   isSelf: boolean;
@@ -340,7 +358,8 @@ export function MessageRow({
   const forwardSenderName = forwardSender?.name || forwardSender?.username || message.forwardedFrom?.senderId?.substring(0, 8) || 'user';
 
   const isChannel = layout === 'channel';
-  const useBubbleSelfStyle = !isChannel && isSelf;
+  // Borderless layout: text always uses foreground contrast, never colored bubble contrast
+  const useBubbleSelfStyle = false;
   const time = message.createdAt ? format(new Date(message.createdAt), 'h:mm a') : '';
   const compactTime = message.createdAt ? format(new Date(message.createdAt), 'h:mm') : '';
   const senderProfile = isSelf ? myProfile : sender;
@@ -496,54 +515,47 @@ export function MessageRow({
         className={cn(
           isChannel
             ? cn(
-                'group relative flex gap-3.5 px-4 py-0.5 items-start max-w-full hover:bg-zinc-100/80 dark:hover:bg-zinc-800/45 transition-colors',
+                'group relative flex gap-3.5 px-4 py-0.5 items-start max-w-full hover:bg-muted/30 transition-colors',
                 isConsecutive && 'mt-[2px]'
               )
             : cn(
-                'group flex gap-2 px-4 py-0.5 items-end max-w-full rounded-lg transition-all duration-300',
-                isSelf ? 'justify-end' : 'justify-start'
+                'group relative flex gap-3 px-4 py-1 items-start max-w-full hover:bg-muted/30 transition-colors',
+                isSelf && 'flex-row-reverse',
+                isConsecutive && 'mt-[2px]'
               )
         )}
       >
-        {/* Incoming (bubble) or all senders (channel) avatar column */}
-        {(isChannel || !isSelf) && (
-          <div className={cn(isChannel ? 'w-10 shrink-0' : 'w-8 shrink-0')}>
-            {showAvatar ? (
-              <UserPopover userId={message.senderId}>
-                <Avatar
-                  className={cn(
-                    isChannel ? 'w-10 h-10 mt-0.5' : 'w-8 h-8',
-                    'cursor-pointer hover:opacity-85 transition-opacity'
-                  )}
-                >
-                  <AvatarImage
-                    src={senderAvatar ? normalizeStorageUrl(senderAvatar) : undefined}
-                  />
-                  <AvatarFallback className={cn(isChannel ? 'text-xs font-semibold' : 'text-[11px] font-semibold')}>
-                    {(senderName[0] || 'U').toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-              </UserPopover>
-            ) : isChannel ? (
-              <div className="w-10 pt-0.5 text-[10px] text-zinc-500 opacity-0 group-hover:opacity-100 text-right pr-1 select-none">
-                {compactTime}
-              </div>
-            ) : (
-              <div className="w-8" />
-            )}
-          </div>
-        )}
+        {/* Avatar column (40px, left for peers/channels, right for own DMs) */}
+        <div className="w-10 shrink-0">
+          {showAvatar ? (
+            <UserPopover userId={message.senderId}>
+              <Avatar className="w-10 h-10 mt-0.5 cursor-pointer hover:opacity-85 transition-opacity">
+                <AvatarImage
+                  src={senderAvatar ? normalizeStorageUrl(senderAvatar) : undefined}
+                />
+                <AvatarFallback className="text-xs font-semibold">
+                  {(senderName[0] || 'U').toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+            </UserPopover>
+          ) : (
+            <div
+              className={cn(
+                'w-10 pt-0.5 text-[10px] text-zinc-500 opacity-0 group-hover:opacity-100 select-none',
+                !isChannel && isSelf ? 'text-left pl-1' : 'text-right pr-1'
+              )}
+            >
+              {compactTime}
+            </div>
+          )}
+        </div>
 
         {/* Hover action bar (desktop hover; mobile uses long-press context menu) */}
         {!message.deleted && message.id && (
           <div
             className={cn(
-              isChannel
-                ? 'hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 absolute right-4 -top-3.5 z-20 rounded-md border border-border dark:border-zinc-700 bg-card dark:bg-zinc-800 shadow-sm px-1 py-0.5'
-                : cn(
-                    'hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 self-center shrink-0',
-                    isSelf ? 'order-first mr-1' : 'order-last ml-1'
-                  )
+              'hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 absolute -top-3.5 z-20 rounded-md border border-border dark:border-zinc-700 bg-card dark:bg-zinc-800 shadow-sm px-1 py-0.5',
+              !isChannel && isSelf ? 'left-4' : 'right-4'
             )}
           >
             {/* React with emoji */}
@@ -767,19 +779,31 @@ export function MessageRow({
                 )
           )}
         >
-          {/* Channel mode: header line aligned with top of 40px avatar */}
-          {isChannel && showSenderName && (
-            <div className="flex items-center gap-2 leading-5">
+          {/* Header line (Name + Bot badge + Timestamp + Lock + Edited) */}
+          {(isChannel ? showSenderName : showSenderName || showAvatar) && (
+            <div
+              className={cn(
+                'flex items-center gap-2 leading-5',
+                !isChannel && isSelf && 'flex-row-reverse'
+              )}
+            >
               <UserPopover userId={message.senderId}>
-                <span className="text-sm font-semibold text-foreground cursor-pointer hover:underline inline-flex items-center gap-1">
-                  {senderName}
+                <span
+                  className={cn(
+                    'text-sm font-semibold cursor-pointer hover:underline inline-flex items-center gap-1',
+                    message.isBot || message.kind === 'bot'
+                      ? 'text-blue-500'
+                      : 'text-foreground'
+                  )}
+                >
+                  {!isChannel && isSelf ? 'You' : senderName}
                   <VerifiedBadge verified={senderVerified} size="sm" />
                 </span>
               </UserPopover>
               {(message.isBot || message.kind === 'bot') && (
                 <span
                   data-testid="bot-badge"
-                  className="inline-flex items-center rounded bg-indigo-600 text-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide select-none"
+                  className="inline-flex items-center rounded bg-blue-600 text-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide select-none"
                 >
                   [BOT]
                 </span>
@@ -790,39 +814,17 @@ export function MessageRow({
                 encryptionStatus={message.encryptionStatus}
                 isSelf={false}
               />
+              {message.editedAt && (
+                <span className="text-[10px] text-zinc-500 select-none">(edited)</span>
+              )}
               {isStarred && (
                 <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
               )}
             </div>
           )}
 
-          {/* Sender name for bubble group chats */}
-          {!isChannel && !isSelf && showSenderName && (
-            <div className="inline-flex items-center gap-1.5 mb-1 ml-1">
-              <UserPopover userId={message.senderId}>
-                <span className="text-[11px] font-medium text-muted-foreground cursor-pointer hover:underline inline-flex items-center gap-1">
-                  {senderName}
-                  <VerifiedBadge verified={senderVerified} size="sm" />
-                </span>
-              </UserPopover>
-              {(message.isBot || message.kind === 'bot') && (
-                <span
-                  data-testid="bot-badge"
-                  className="inline-flex items-center rounded bg-indigo-600 text-white px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide select-none"
-                >
-                  [BOT]
-                </span>
-              )}
-            </div>
-          )}
-
           {message.deleted ? (
-            <div
-              className={cn(
-                'relative px-3.5 py-1.5 rounded-2xl text-xs italic text-muted-foreground bg-muted/40 border border-dashed border-border/70 select-none flex items-center gap-1.5',
-                isSelf ? 'rounded-br-xs' : 'rounded-bl-xs'
-              )}
-            >
+            <div className="relative py-0.5 text-xs italic text-muted-foreground select-none flex items-center gap-1.5">
               <span>Message deleted</span>
               <span className="text-[10px] not-italic text-muted-foreground/60">{time}</span>
             </div>
@@ -947,20 +949,10 @@ export function MessageRow({
                     }
                   }}
                   className={cn(
-                    isChannel
-                      ? cn(
-                          'relative text-sm break-words leading-5 text-foreground dark:text-zinc-200 transition-opacity w-full',
-                          mentionsMe && !isSelf && 'rounded-md bg-amber-500/10 border-l-2 border-amber-500 pl-2.5 py-0.5',
-                          message.status === 'sending' ? 'opacity-70' : 'opacity-100'
-                        )
-                      : cn(
-                          'relative px-3.5 py-2 rounded-2xl text-sm break-words leading-relaxed shadow-sm transition-all duration-200',
-                          isSelf
-                            ? 'bg-primary text-primary-foreground rounded-br-xs'
-                            : 'bg-muted text-foreground rounded-bl-xs',
-                          mentionsMe && !isSelf && 'ring-1 ring-primary/40 bg-primary/10',
-                          message.status === 'sending' ? 'opacity-70' : 'opacity-100'
-                        )
+                    'relative text-sm break-words leading-relaxed text-foreground transition-opacity w-full',
+                    !isChannel && isSelf && 'text-right',
+                    mentionsMe && !isSelf && 'rounded-r bg-amber-500/10 border-l-2 border-amber-500 pl-2.5 py-0.5',
+                    message.status === 'sending' ? 'opacity-70' : 'opacity-100'
                   )}
                 >
                   {/* Forwarded from indicator */}
@@ -980,12 +972,10 @@ export function MessageRow({
                   {resolvedReplyTo && (
                     <div
                       onClick={() => handleJumpToMessage(resolvedReplyTo.id)}
-                      className={cn(
-                        'text-xs pl-2 mb-1 border-l-2 cursor-pointer transition-colors select-none text-left',
-                        useBubbleSelfStyle
-                          ? 'border-primary-foreground/50 text-primary-foreground/85 hover:text-primary-foreground'
-                          : 'border-muted-foreground/40 text-muted-foreground hover:text-foreground'
-                      )}
+                      style={{
+                        borderLeftColor: getSenderAccentColor(resolvedReplyTo.senderId),
+                      }}
+                      className="text-xs pl-2 mb-1 border-l-2 cursor-pointer transition-colors select-none text-left text-muted-foreground hover:text-foreground"
                     >
                       <div className="font-semibold text-[11px] flex items-center gap-1">
                         <Reply className="w-3 h-3 rotate-180" />
@@ -1055,30 +1045,9 @@ export function MessageRow({
                     </div>
                   )}
 
-                    {isChannel ? (
-                      message.editedAt && (
-                        <span className="ml-1.5 text-[10px] text-zinc-500 select-none">(edited)</span>
-                      )
-                    ) : (
-                      <div
-                        className={cn(
-                          'flex items-center gap-1 justify-end mt-1 text-[10px] select-none',
-                          isSelf ? 'text-primary-foreground/75' : 'text-muted-foreground'
-                        )}
-                      >
-                        <MessageLockBadge
-                          encrypted={message.encrypted}
-                          encryptionStatus={message.encryptionStatus}
-                          isSelf={isSelf}
-                        />
-                        {isStarred && (
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-400 inline" aria-label="Starred" />
-                        )}
-                        {message.editedAt && (
-                          <span className="text-[10px] opacity-80">(edited)</span>
-                        )}
-                        <span>{time}</span>
-                        {!hideReadReceipts && isSelf && <MessageStatusIcon status={message.status} />}
+                    {!isChannel && !hideReadReceipts && isSelf && (
+                      <div className="flex items-center gap-1 justify-end mt-0.5 text-[10px] text-muted-foreground select-none">
+                        <MessageStatusIcon status={message.status} />
                       </div>
                     )}
                 </div>
