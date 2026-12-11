@@ -122,6 +122,21 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
     };
   }, [message.id, message.fileKey, message.mimeType, message.isEncrypted, message.envelope]);
 
+  const lightboxItem = React.useMemo(
+    () => ({
+      fileKey: message.fileKey ?? '',
+      mimeType: message.mimeType,
+      isEncrypted: message.isEncrypted,
+      envelope: message.envelope,
+      initialObjectUrl: objectUrl,
+      messageUrl:
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${window.location.pathname}?msg=${encodeURIComponent(message.id)}`
+          : undefined,
+    }),
+    [message.fileKey, message.mimeType, message.isEncrypted, message.envelope, message.id, objectUrl]
+  );
+
   if (!message.fileKey) return null;
 
   if (loading) {
@@ -143,16 +158,6 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
   }
 
   const mime = message.mimeType || '';
-  const lightboxItem = {
-    fileKey: message.fileKey,
-    mimeType: message.mimeType,
-    isEncrypted: message.isEncrypted,
-    envelope: message.envelope,
-    messageUrl:
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${window.location.pathname}?msg=${encodeURIComponent(message.id)}`
-        : undefined,
-  };
 
   if (mime.startsWith('image/')) {
     return (

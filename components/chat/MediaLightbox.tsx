@@ -25,6 +25,7 @@ export interface MediaLightboxItem {
   envelope?: ChatMessageEnvelope | null;
   messageUrl?: string;
   filename?: string;
+  initialObjectUrl?: string | null;
 }
 
 interface MediaLightboxProps {
@@ -92,10 +93,25 @@ export function MediaLightbox({
   }, [open, initialIndex, items.length]);
 
   const currentItem = items[index] ?? null;
+  const currentFileKey = currentItem?.fileKey ?? null;
+  const currentMimeType = currentItem?.mimeType ?? null;
+  const currentIsEncrypted = currentItem?.isEncrypted ?? false;
+  const currentCiphertext = currentItem?.envelope?.ciphertext ?? null;
+  const currentInitialUrl = currentItem?.initialObjectUrl ?? null;
 
   useEffect(() => {
-    if (!open || !currentItem) {
+    if (!open || !currentFileKey) {
       setObjectUrl(null);
+      setLoading(false);
+      return;
+    }
+
+    setScale(1);
+    setOffset({ x: 0, y: 0 });
+
+    if (currentInitialUrl) {
+      setObjectUrl(currentInitialUrl);
+      setLoading(false);
       return;
     }
 
@@ -103,14 +119,12 @@ export function MediaLightbox({
     let createdUrl: string | null = null;
     setLoading(true);
     setObjectUrl(null);
-    setScale(1);
-    setOffset({ x: 0, y: 0 });
 
     getCachedMediaObjectUrl({
-      fileKey: currentItem.fileKey,
-      mimeType: currentItem.mimeType,
-      isEncrypted: currentItem.isEncrypted,
-      envelope: currentItem.envelope,
+      fileKey: currentFileKey,
+      mimeType: currentMimeType,
+      isEncrypted: currentIsEncrypted,
+      envelope: currentItem?.envelope,
     })
       .then((url) => {
         if (!active) {
@@ -133,7 +147,14 @@ export function MediaLightbox({
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [open, currentItem]);
+  }, [
+    open,
+    currentFileKey,
+    currentMimeType,
+    currentIsEncrypted,
+    currentCiphertext,
+    currentInitialUrl,
+  ]);
 
   const goPrev = useCallback(() => {
     if (items.length <= 1) return;
