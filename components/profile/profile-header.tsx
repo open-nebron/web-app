@@ -7,6 +7,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Calendar, Globe, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
+import { useChatStore } from '@/lib/chat-store';
+import {
+  PresenceStatusIcon,
+  getPresenceLabel,
+  resolveEffectivePresenceState,
+} from '@/components/chat/presence-dot';
 import { Button } from '@/components/ui/button';
 import { OptimizedImage } from '@/components/ui/optimized-image';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -46,6 +52,18 @@ export function ProfileHeader({
   const [storyViewerOpen, setStoryViewerOpen] = React.useState(false);
   const [bioExpanded, setBioExpanded] = React.useState(false);
   const [followListKind, setFollowListKind] = React.useState<'followers' | 'following' | null>(null);
+  const myPresenceState = useChatStore((s) => s.myPresenceState);
+  const peerPresenceState = useChatStore(
+    (s) => s.presenceByUser[profile.userId]?.state
+  );
+  const effectivePresence = resolveEffectivePresenceState(
+    undefined,
+    isOwnProfile ? myPresenceState : (peerPresenceState ?? profile.presence ?? 'offline')
+  );
+  const presenceTooltip =
+    effectivePresence === 'focus'
+      ? 'Focus Mode'
+      : getPresenceLabel(effectivePresence);
   const [displayFollowerCount, setDisplayFollowerCount] = React.useState(profile.followerCount ?? 0);
 
   React.useEffect(() => {
@@ -267,6 +285,14 @@ export function ProfileHeader({
               category={profile.verificationCategory}
               size="lg"
             />
+            <span
+              title={presenceTooltip}
+              aria-label={presenceTooltip}
+              className="inline-flex items-center"
+              data-testid="profile-presence-icon"
+            >
+              <PresenceStatusIcon state={effectivePresence} size={16} />
+            </span>
           </div>
           <p className="text-sm font-medium text-muted-foreground">
             @{profile.username}

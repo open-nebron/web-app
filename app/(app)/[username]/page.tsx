@@ -28,6 +28,11 @@ import { FollowButton } from '@/components/social/FollowButton';
 import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
 import { PrivateAccountLock } from '@/components/social/private-account-lock';
 import { VerifiedBadge } from '@/components/social/verified-badge';
+import {
+  PresenceStatusIcon,
+  getPresenceLabel,
+  resolveEffectivePresenceState,
+} from '@/components/chat/presence-dot';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ApiError } from '@/lib/api';
 import {
@@ -330,6 +335,18 @@ export default function PublicProfilePage() {
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-2xl font-bold tracking-tight">{display}</h1>
               <VerifiedBadge verified={profile.verified} category={profile.verificationCategory} />
+              {(() => {
+                const effective = resolveEffectivePresenceState(
+                  undefined,
+                  profile.presence ?? 'offline'
+                );
+                const label = effective === 'focus' ? 'Focus Mode' : getPresenceLabel(effective);
+                return (
+                  <span title={label} aria-label={label} className="inline-flex items-center">
+                    <PresenceStatusIcon state={effective} size={15} />
+                  </span>
+                );
+              })()}
               <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-medium">
                 <Lock className="w-3 h-3" /> Private
               </span>

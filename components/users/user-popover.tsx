@@ -6,7 +6,12 @@ import { useRouter } from 'next/navigation';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { PresenceDot } from '@/components/chat/presence-dot';
+import {
+  PresenceDot,
+  PresenceStatusIcon,
+  getPresenceLabel,
+  resolveEffectivePresenceState,
+} from '@/components/chat/presence-dot';
 import { useUser } from '@/hooks/use-user';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { usePresence } from '@/hooks/use-presence';
@@ -106,6 +111,19 @@ export function UserPopover({ userId, children, spaceContext }: UserPopoverProps
               >
                 {spaceContext?.nickname || displayName}
                 <VerifiedBadge verified={user?.verified} category={user?.verificationCategory} size="sm" />
+                {(() => {
+                  const effective = resolveEffectivePresenceState(
+                    presence.status,
+                    presence.state ??
+                      (user as { presence?: 'active' | 'away' | 'focus' | 'hidden' | 'offline' } | undefined)?.presence
+                  );
+                  const label = effective === 'focus' ? 'Focus Mode' : getPresenceLabel(effective);
+                  return (
+                    <span title={label} aria-label={label} className="inline-flex items-center">
+                      <PresenceStatusIcon state={effective} size={13} />
+                    </span>
+                  );
+                })()}
               </Link>
               {spaceContext?.nickname && (
                 <p className="text-[11px] text-muted-foreground">{displayName}</p>
