@@ -10,6 +10,7 @@ import { useLiveStore } from '@/lib/live-store';
 import { ToastAction } from '@/components/ui/toast';
 import { toast } from '@/components/ui/use-toast';
 import { BotModalOverlay } from './BotModalOverlay';
+import { evictCachedMedia, getRegisteredMediaKey } from '@/lib/chat-media';
 import type { WSTypingPayload, WSPresencePayload, ChatMessage, ReactionSummary } from '@/lib/chat-types';
 import {
   applyCommentDeletedEvent,
@@ -175,6 +176,31 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       const payload = raw?.payload ?? raw;
       if (payload?.messageId) {
         unstarMessageId(payload.messageId);
+      }
+    });
+
+    const unsubMessageDeleted = client.on('message.deleted', (data: unknown) => {
+      const raw = data as { payload?: { conversationId?: string; messageId?: string }; conversationId?: string; messageId?: string };
+      const payload = raw?.payload ?? raw;
+      const msgId = payload?.messageId;
+      const convId = payload?.conversationId;
+      if (!msgId) return;
+
+      const registeredKey = getRegisteredMediaKey(msgId);
+      if (registeredKey) {
+        void evictCachedMedia(registeredKey);
+      } else if (convId) {
+        const cached = queryClient.getQueriesData<{ pages?: Array<{ data?: ChatMessage[] }> }>({
+          queryKey: ['messages', convId],
+        });
+        for (const [, dataObj] of cached) {
+          for (const page of dataObj?.pages ?? []) {
+            const match = (page.data ?? []).find((m) => m.id === msgId);
+            if (match?.fileKey) {
+              void evictCachedMedia(match.fileKey);
+            }
+          }
+        }
       }
     });
 
@@ -786,6 +812,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       unsubPresenceSnapshot();
       unsubStarred();
       unsubUnstarred();
+      unsubMessageDeleted();
       unsubReactionAdded();
       unsubReactionRemoved();
       unsubRoleChanged();

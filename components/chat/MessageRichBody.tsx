@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, EyeOff, Loader2, Bot, X } from 'lucide-react';
+import { ExternalLink, EyeOff, Loader2, Bot, X, FileText, Download } from 'lucide-react';
 import type { ChatMessage } from '@/lib/chat-types';
+import { getCachedMediaObjectUrl, registerMessageMediaKey } from '@/lib/chat-media';
 import {
   normalizeEmbedColor,
   parseBotMessagePayload,
@@ -53,6 +54,104 @@ function isSelectComponent(comp: BotComponentItem): comp is BotDropdownComponent
     comp.type === 3 ||
     comp.type === 'select' ||
     Array.isArray((comp as BotDropdownComponent).options)
+  );
+}
+
+function CachedMediaAttachment({ message }: { message: ChatMessage }) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!message.fileKey) return;
+    registerMessageMediaKey(message.id, message.fileKey);
+    let active = true;
+    let createdUrl: string | null = null;
+    setLoading(true);
+    setError(false);
+
+    getCachedMediaObjectUrl({
+      fileKey: message.fileKey,
+      mimeType: message.mimeType,
+      isEncrypted: message.isEncrypted,
+      envelope: message.envelope,
+    })
+      .then((url) => {
+        if (!active) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        createdUrl = url;
+        setObjectUrl(url);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [message.id, message.fileKey, message.mimeType, message.isEncrypted, message.envelope]);
+
+  if (!message.fileKey) return null;
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+        <Loader2 className="w-4 h-4 animate-spin" />
+        <span>Loading media...</span>
+      </div>
+    );
+  }
+
+  if (error || !objectUrl) {
+    return (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
+        <FileText className="w-4 h-4" />
+        <span>Media unavailable</span>
+      </div>
+    );
+  }
+
+  const mime = message.mimeType || '';
+  if (mime.startsWith('image/')) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={objectUrl}
+        alt="Chat attachment"
+        className="rounded-lg max-h-72 max-w-full object-cover border border-border/50"
+      />
+    );
+  }
+  if (mime.startsWith('video/')) {
+    return (
+      <video
+        src={objectUrl}
+        controls
+        className="rounded-lg max-h-72 max-w-full border border-border/50"
+      />
+    );
+  }
+  if (mime.startsWith('audio/')) {
+    return <audio src={objectUrl} controls className="max-w-full" />;
+  }
+
+  return (
+    <a
+      href={objectUrl}
+      download={message.fileKey.split('/').pop() || 'attachment'}
+      className="inline-flex items-center gap-2 rounded-md border border-border/60 bg-background/70 px-3 py-2 text-xs font-medium hover:bg-muted transition-colors"
+    >
+      <Download className="w-4 h-4" />
+      <span>Download attachment</span>
+    </a>
   );
 }
 
@@ -165,6 +264,8 @@ export function MessageRichBody({
           )}
         </div>
       )}
+
+      {message.fileKey && !message.deleted && <CachedMediaAttachment message={message} />}
 
       {bodyText ? (
         <>

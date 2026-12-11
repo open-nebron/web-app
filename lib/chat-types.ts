@@ -149,6 +149,10 @@ export interface ChatMessage {
   embeds?: Array<Record<string, unknown>>;
   components?: Array<Record<string, unknown>>;
   interactionId?: string | null;
+  fileKey?: string | null;
+  fileSize?: number | null;
+  mimeType?: string | null;
+  isEncrypted?: boolean;
 }
 
 export interface MentionItem {

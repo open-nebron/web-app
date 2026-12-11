@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2, Terminal } from 'lucide-react';
+import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2, Terminal, Upload, Loader2 } from 'lucide-react';
+import { uploadChatMedia } from '@/lib/chat-media';
 import {
   canExecuteBotCommand,
   listChannelCommands,
@@ -105,6 +106,37 @@ export function MessageComposer({
   const [slashOptionValues, setSlashOptionValues] = useState<Record<string, string>>({});
   const [slashIndex, setSlashIndex] = useState(0);
   const [sendingCommand, setSendingCommand] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !conversationId) return;
+    setUploadingMedia(true);
+    try {
+      await uploadChatMedia({
+        file,
+        conversationId,
+        isEncrypted,
+        replyToId: replyingTo?.conversationId === conversationId ? replyingTo.id : undefined,
+      });
+      if (replyingTo) {
+        clearReplyingTo();
+      }
+      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      triggerHaptic('light');
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: err?.status === 413 ? 'Storage quota exceeded' : 'Upload failed',
+        description: err?.message || 'Could not upload file',
+      });
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
 
   const slashPrefix = useMemo(() => {
     if (isEditing || selectedSlashCmd || !text.startsWith('/')) return null;
@@ -698,21 +730,40 @@ export function MessageComposer({
             : 'bg-muted/50 rounded-2xl'
         )}
       >
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="hidden"
+          onChange={handleFileSelected}
+          data-testid="composer-file-input"
+        />
+
         {/* Attachment / Location menu button */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              disabled={disabled || isEditing}
+              disabled={disabled || isEditing || uploadingMedia}
               className="text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed p-1.5 rounded-full mb-0.5 shrink-0 transition-colors"
               aria-label="Share attachment or location"
-              title="Share location"
+              title="Share attachment or location"
               data-testid="composer-attach-btn"
             >
-              <Paperclip className="w-5 h-5" />
+              {uploadingMedia ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Paperclip className="w-5 h-5" />
+              )}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="w-52">
+            <DropdownMenuItem
+              onClick={() => fileInputRef.current?.click()}
+              data-testid="composer-upload-media-item"
+            >
+              <Upload className="w-4 h-4 mr-2 text-primary" />
+              Upload file / media
+            </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
                 setLocationShareMode('static');
