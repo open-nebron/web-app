@@ -20,6 +20,7 @@ import {
   type SenderKeyDistributionItem,
 } from '@/lib/crypto/group-e2e';
 import { keysApi } from '@/lib/keys-api';
+import { evictCachedMedia } from '@/lib/chat-media';
 import { toast } from '@/components/ui/use-toast';
 
 export function useMessages(
@@ -473,6 +474,45 @@ export function useMessages(
           data: (page.data || []).map((m: ChatMessage) => {
             if (m.id === msgId || (m.clientId && m.clientId === msgId)) {
               return { ...m, deleted: true, body: '' };
+            }
+            return m;
+          }),
+        }));
+
+        return { ...old, pages: updatedPages };
+      }
+    );
+  });
+
+  // Handle real-time media deletion from Storage Manager
+  useWsEvent('message.media_deleted', (payload: unknown) => {
+    const raw = payload as {
+      payload?: { messageId?: string; conversationId?: string; fileKey?: string };
+    } & { messageId?: string; conversationId?: string; fileKey?: string };
+    const data = raw?.payload || raw;
+    if (data?.fileKey) {
+      void evictCachedMedia(data.fileKey).catch(() => {});
+    }
+    const msgId = data?.messageId;
+    if (!msgId) return;
+    if (data?.conversationId && data.conversationId !== conversationId) return;
+
+    queryClient.setQueriesData<{ pages: { data: ChatMessage[]; nextCursor?: string; hasMore?: boolean }[]; pageParams: unknown[] }>(
+      { queryKey: ['messages', conversationId] },
+      (old) => {
+        if (!old?.pages) return old;
+
+        const updatedPages = old.pages.map((page) => ({
+          ...page,
+          data: (page.data || []).map((m: ChatMessage) => {
+            if (m.id === msgId) {
+              return {
+                ...m,
+                fileKey: null,
+                fileSize: null,
+                mimeType: null,
+                body: m.body && m.body.trim().length > 0 ? m.body : '[media deleted]',
+              };
             }
             return m;
           }),
