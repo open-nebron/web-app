@@ -2,9 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, EyeOff, Loader2, Bot, X, FileText, Download } from 'lucide-react';
+import { ExternalLink, EyeOff, Loader2, Bot, X, FileText, Download, Maximize2 } from 'lucide-react';
 import type { ChatMessage } from '@/lib/chat-types';
 import { getCachedMediaObjectUrl, registerMessageMediaKey } from '@/lib/chat-media';
+import { MediaLightbox } from './MediaLightbox';
 import {
   normalizeEmbedColor,
   parseBotMessagePayload,
@@ -61,6 +62,7 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     if (!message.fileKey) return;
@@ -120,23 +122,66 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
   }
 
   const mime = message.mimeType || '';
+  const lightboxItem = {
+    fileKey: message.fileKey,
+    mimeType: message.mimeType,
+    isEncrypted: message.isEncrypted,
+    envelope: message.envelope,
+    messageUrl:
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}?msg=${encodeURIComponent(message.id)}`
+        : undefined,
+  };
+
   if (mime.startsWith('image/')) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={objectUrl}
-        alt="Chat attachment"
-        className="rounded-lg max-h-72 max-w-full object-cover border border-border/50"
-      />
+      <>
+        <button
+          type="button"
+          onClick={() => setLightboxOpen(true)}
+          className="block text-left focus:outline-none group relative"
+          aria-label="Open image viewer"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={objectUrl}
+            alt="Chat attachment"
+            className="rounded-lg max-h-72 max-w-full object-cover border border-border/50 cursor-zoom-in group-hover:brightness-95 transition"
+          />
+        </button>
+        <MediaLightbox
+          open={lightboxOpen}
+          items={[lightboxItem]}
+          onClose={() => setLightboxOpen(false)}
+        />
+      </>
     );
   }
   if (mime.startsWith('video/')) {
     return (
-      <video
-        src={objectUrl}
-        controls
-        className="rounded-lg max-h-72 max-w-full border border-border/50"
-      />
+      <>
+        <div className="relative group inline-block max-w-full">
+          <video
+            src={objectUrl}
+            controls
+            className="rounded-lg max-h-72 max-w-full border border-border/50"
+          />
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            className="absolute top-2 right-2 p-1.5 rounded-md bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/80"
+            title="Open fullscreen viewer"
+            aria-label="Open video viewer"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <MediaLightbox
+          open={lightboxOpen}
+          items={[lightboxItem]}
+          onClose={() => setLightboxOpen(false)}
+        />
+      </>
     );
   }
   if (mime.startsWith('audio/')) {
