@@ -20,7 +20,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { PresenceDot } from './presence-dot';
+import {
+  PresenceDot,
+  getPresenceLabel,
+  resolveEffectivePresenceState,
+} from './presence-dot';
 import { useUser } from '@/hooks/use-user';
 import { usePresence } from '@/hooks/use-presence';
 import { UserPopover } from '@/components/users/user-popover';
@@ -250,11 +254,22 @@ export function ConversationHeader({
                   </h3>
                   <div className="flex items-center gap-2 min-w-0">
                     <p className="text-[11px] text-muted-foreground truncate leading-normal">
-                      {presence.status === 'online' ? (
-                        <span className="text-emerald-500 font-medium">Online</span>
-                      ) : (
-                        'Offline'
-                      )}
+                      {(() => {
+                        const effectiveState = resolveEffectivePresenceState(
+                          presence.status,
+                          presence.state
+                        );
+                        const label = getPresenceLabel(effectiveState);
+                        const colorClass =
+                          effectiveState === 'active'
+                            ? 'text-emerald-500 font-medium'
+                            : effectiveState === 'away'
+                              ? 'text-yellow-500 font-medium'
+                              : effectiveState === 'focus'
+                                ? 'text-red-500 font-medium'
+                                : '';
+                        return <span className={colorClass}>{label}</span>;
+                      })()}
                     </p>
                     <EncryptionLockIndicator
                       messages={messages}

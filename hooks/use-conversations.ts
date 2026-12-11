@@ -6,19 +6,42 @@ import type { Conversation, WSMessageNewPayload, WSMessageReadPayload } from '@/
 import { useWsEvent } from '@/hooks/use-ws';
 import { useChatStore } from '@/lib/chat-store';
 import { useAuthStore } from '@/lib/auth-store';
+import { useCrypto } from '@/hooks/use-crypto';
+import { decryptDmMessages } from '@/lib/crypto/dm-e2e';
 
 export function useConversations(params: ListConversationsParams = {}) {
   const queryClient = useQueryClient();
   const activeConversationId = useChatStore((s) => s.activeConversationId);
   const currentUserId = useAuthStore((s) => s.user?.userId);
   const accessToken = useAuthStore((s) => s.accessToken);
+  const { client: cryptoClient, deviceId: currentDeviceId } = useCrypto();
 
   const queryKey = ['conversations', params.kind || 'all'];
 
   const query = useQuery<Conversation[]>({
     queryKey,
     queryFn: async () => {
-      return chatApi.listConversations(params);
+      const convs = await chatApi.listConversations(params);
+      if (!cryptoClient) return convs;
+      return Promise.all(
+        convs.map(async (c) => {
+          if (!c.lastMessage?.id) return c;
+          const body = c.lastMessage.body || '';
+          if (body !== '[Encrypted message]' && body !== '') return c;
+          try {
+            const cached = await cryptoClient.loadLocalMessage(c.lastMessage.id);
+            if (cached?.body) {
+              return {
+                ...c,
+                lastMessage: { ...c.lastMessage, body: cached.body },
+              };
+            }
+          } catch {
+            // Fall through
+          }
+          return c;
+        })
+      );
     },
     enabled: Boolean(accessToken),
     staleTime: 30 * 1000,
@@ -36,7 +59,7 @@ export function useConversations(params: ListConversationsParams = {}) {
   // Handle incoming new messages to update conversation preview and order
   useWsEvent('message.new', (payload: WSMessageNewPayload) => {
     if (!payload?.message) return;
-    const { conversationId, body, id, senderId, createdAt, kind } = payload.message;
+    const { conversationId, body, id, senderId, createdAt, kind, encrypted } = payload.message;
     const previewBody =
       kind === 'location_live'
         ? '[Live Location]'
@@ -46,40 +69,56 @@ export function useConversations(params: ListConversationsParams = {}) {
         ? '[Sticker]'
         : body;
 
-    queryClient.setQueriesData<Conversation[]>(
-      { queryKey: ['conversations'] },
-      (old) => {
-        if (!old) return old;
+    const applyPreviewUpdate = (resolvedBody: string) => {
+      queryClient.setQueriesData<Conversation[]>(
+        { queryKey: ['conversations'] },
+        (old) => {
+          if (!old) return old;
 
-        const existingIndex = old.findIndex((c) => c.id === conversationId);
-        const isActive = activeConversationId === conversationId;
-        const isFromSelf = senderId === currentUserId;
+          const existingIndex = old.findIndex((c) => c.id === conversationId);
+          const isActive = activeConversationId === conversationId;
+          const isFromSelf = senderId === currentUserId;
 
-        if (existingIndex !== -1) {
-          const existing = old[existingIndex];
-          const unreadCount = isActive || isFromSelf ? existing.unreadCount : (existing.unreadCount || 0) + 1;
+          if (existingIndex !== -1) {
+            const existing = old[existingIndex];
+            const unreadCount = isActive || isFromSelf ? existing.unreadCount : (existing.unreadCount || 0) + 1;
 
-          const updated: Conversation = {
-            ...existing,
-            lastMessage: {
-              id,
-              body: previewBody,
-              senderId,
-              createdAt,
-            },
-            lastMessageAt: createdAt,
-            unreadCount,
-          };
+            const updated: Conversation = {
+              ...existing,
+              lastMessage: {
+                id,
+                body: resolvedBody,
+                senderId,
+                createdAt,
+              },
+              lastMessageAt: createdAt,
+              unreadCount,
+            };
 
-          const rest = old.filter((_, idx) => idx !== existingIndex);
-          return [updated, ...rest];
-        } else {
-          // If conversation isn't in list yet, invalidate to fetch it
-          queryClient.invalidateQueries({ queryKey: ['conversations'] });
-          return old;
+            const rest = old.filter((_, idx) => idx !== existingIndex);
+            return [updated, ...rest];
+          } else {
+            queryClient.invalidateQueries({ queryKey: ['conversations'] });
+            return old;
+          }
         }
-      }
-    );
+      );
+    };
+
+    applyPreviewUpdate(previewBody ?? '');
+
+    if (encrypted && cryptoClient) {
+      void decryptDmMessages({
+        client: cryptoClient,
+        currentUserId: currentUserId ?? null,
+        currentDeviceId,
+        messages: [payload.message],
+      }).then(([dec]) => {
+        if (dec && !dec.decryptionError && dec.body) {
+          applyPreviewUpdate(dec.body);
+        }
+      }).catch(() => {});
+    }
   });
 
   // Handle read receipts to clear unread badges

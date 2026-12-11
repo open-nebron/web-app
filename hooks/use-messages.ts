@@ -104,6 +104,29 @@ export function useMessages(
         limit: 30,
       });
       const decryptedData = await decryptBatch(res.data || []);
+      if (decryptedData.length > 0) {
+        const byId = new Map(decryptedData.map((m) => [m.id, m]));
+        queryClient.setQueriesData<Conversation[]>(
+          { queryKey: ['conversations'] },
+          (old) => {
+            if (!old) return old;
+            let changed = false;
+            const next = old.map((c) => {
+              if (c.id !== conversationId || !c.lastMessage?.id) return c;
+              const match = byId.get(c.lastMessage.id);
+              if (match && !match.decryptionError && match.body && c.lastMessage.body === '[Encrypted message]') {
+                changed = true;
+                return {
+                  ...c,
+                  lastMessage: { ...c.lastMessage, body: match.body },
+                };
+              }
+              return c;
+            });
+            return changed ? next : old;
+          }
+        );
+      }
       return {
         ...res,
         data: decryptedData,

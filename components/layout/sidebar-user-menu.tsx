@@ -44,7 +44,7 @@ export function SidebarUserMenu() {
   const setMyPresenceOverride = useChatStore((s) => s.setMyPresenceOverride);
 
   const handleSelectStatus = async (next: 'active' | 'away' | 'focus' | 'hidden') => {
-    const overrideValue = next === 'focus' || next === 'hidden' ? next : null;
+    const overrideValue = next === 'active' ? null : next;
     setMyPresenceOverride(overrideValue);
     setMyPresenceState(next);
     try {

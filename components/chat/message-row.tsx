@@ -330,22 +330,24 @@ export function MessageRow({
   const mentionsMe = Boolean(currentUserId && message.mentions?.includes(currentUserId));
 
   const resolvedReplyTo = React.useMemo(() => {
-    if (message.replyTo) return message.replyTo;
-    if (!message.replyToId || !message.conversationId) return null;
+    const base = message.replyTo;
+    if (base && base.body && base.body !== '[Encrypted message]') return base;
+    const targetId = base?.id || message.replyToId;
+    if (!targetId || !message.conversationId) return base ?? null;
     const cached = queryClient.getQueryData<any>(['messages', message.conversationId]);
     for (const page of cached?.pages || []) {
-      const found = (page?.data || []).find((m: ChatMessage) => m.id === message.replyToId);
+      const found = (page?.data || []).find((m: ChatMessage) => m.id === targetId);
       if (found) {
         return {
           id: found.id,
           senderId: found.senderId,
-          body: found.deleted ? '' : found.body || '',
+          body: found.deleted ? '' : found.body || base?.body || '',
           deleted: Boolean(found.deleted),
-          createdAt: found.createdAt || '',
+          createdAt: found.createdAt || base?.createdAt || '',
         };
       }
     }
-    return null;
+    return base ?? null;
   }, [message.replyTo, message.replyToId, message.conversationId, queryClient]);
 
   const { data: replySender } = useUser(!isSystem ? resolvedReplyTo?.senderId : undefined);
