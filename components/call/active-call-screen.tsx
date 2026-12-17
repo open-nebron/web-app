@@ -236,7 +236,7 @@ function CallStageUI({
           <div className="w-full flex items-center justify-between text-xs text-muted-foreground px-1">
             <div className="flex items-center gap-1.5 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Encrypted Voice</span>
+              <span>Voice Call</span>
             </div>
             <div className="flex items-center gap-1">
               {activeParticipant ? (

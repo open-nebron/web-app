@@ -5,7 +5,6 @@ import { AppShell } from '@/components/layout/app-shell';
 import { WsProvider } from '@/components/chat/ws-provider';
 import { ChatProvider } from '@/components/chat/chat-provider';
 import { CallProvider } from '@/components/call/call-provider';
-import { E2EInitializer } from '@/components/crypto/e2e-initializer';
 
 const SearchDialog = dynamic(
   () => import('@/components/chat/search-dialog').then((m) => m.SearchDialog),
@@ -35,7 +34,6 @@ export default function AppLayout({
       <WsProvider>
         <CallProvider>
           <ChatProvider>
-            <E2EInitializer />
             <AppShell>{children}</AppShell>
             <SearchDialog />
             <KeyboardShortcutsDialog />

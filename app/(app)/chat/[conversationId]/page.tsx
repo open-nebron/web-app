@@ -174,16 +174,9 @@ export default function ConversationPage() {
     return [];
   }, [isGroup, isDirect, groupMemberIds, activeConversation.peerUserId, currentUserId]);
 
-  const { data: peerKeySummary, isLoading: isCheckingKeys } =
-    usePeerKeyStatus(recipientUserIds);
-
-  const isConversationProtected = Boolean(
-    (isDirect || isGroup) &&
-      (peerKeySummary?.mode === 'encrypted' ||
-        peerKeySummary?.mode === 'partial' ||
-        activeConversation.encryptionLocked ||
-        activeConversation.encryption_locked)
-  );
+  const peerKeySummary = undefined;
+  const isCheckingKeys = false;
+  const isConversationProtected = false;
 
   const { sendMessage } = useSendMessage(conversationId, {
     peerUserId: activeConversation.peerUserId,
@@ -425,7 +418,7 @@ export default function ConversationPage() {
         <InThreadSearchBar
           open={threadSearchOpen}
           conversationId={conversationId}
-          isEncrypted={isConversationProtected}
+          isEncrypted={false}
           messages={messages}
           query={threadSearchQuery}
           onQueryChange={setThreadSearchQuery}
@@ -434,54 +427,6 @@ export default function ConversationPage() {
             setThreadSearchQuery('');
           }}
         />
-
-        {/* Identity / Security Code Change Warning Banner */}
-        {isDirect &&
-          isConversationProtected &&
-          peerSafetyState?.verification?.identityChanged && (
-            <div
-              data-testid="identity-change-warning-banner"
-              className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
-                <span>
-                  Security code changed. Verify before sending sensitive information.
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 px-2.5 text-xs"
-                  onClick={() => setEncryptionDetailsOpen(true)}
-                >
-                  Verify safety number
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-2.5 text-xs"
-                  onClick={() => {
-                    if (!activeConversation.peerUserId || !peerSafetyState?.peerIdentityPublicKey) {
-                      return;
-                    }
-                    void acknowledgeIdentityChange({
-                      peerUserId: activeConversation.peerUserId,
-                      peerIdentityPublicKey: peerSafetyState.peerIdentityPublicKey,
-                    }).then((next) => {
-                      queryClient.setQueryData(
-                        ['peer-verification', activeConversation.peerUserId],
-                        { ...peerSafetyState, verification: next }
-                      );
-                    });
-                  }}
-                >
-                  Accept risk
-                </Button>
-              </div>
-            </div>
-          )}
 
         {/* Active Group Call Recovery Banner */}
         {showCallBanner && activeGroupCall && (

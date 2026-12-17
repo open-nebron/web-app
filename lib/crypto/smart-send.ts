@@ -85,11 +85,7 @@ export async function sendSmartConversationMessage(
       ? await getPeerKeyStatus(targetIds, { keysApiClient: keysApi }).catch(() => null)
       : null;
 
-  const shouldEncrypt = Boolean(
-    keySummary
-      ? keySummary.withKeys.length > 0
-      : targetConv?.encryptionLocked || targetConv?.encryption_locked
-  );
+  const shouldEncrypt = false;
 
   if (!shouldEncrypt) {
     return chatApi.sendMessageHttp(

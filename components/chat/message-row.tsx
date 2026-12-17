@@ -29,8 +29,13 @@ import { listChannelCommands, sendBotInteraction, type BotCommandItem } from '@/
 import { useChatStore } from '@/lib/chat-store';
 import { chatApi, type MessageTranslationResult } from '@/lib/chat-api';
 import { useAutoTranslatePreference } from '@/lib/translation-prefs';
-import type { StickerItem } from '@/lib/stickers-api';
+import {
+  parseStickerMessageBody,
+  type StickerItem,
+  type StickerMessagePayload,
+} from '@/lib/stickers-api';
 import { StickerMessage } from '@/components/stickers/sticker-message';
+import { StickerInspectDialog } from '@/components/stickers/sticker-inspect-dialog';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
 import { LocationMessage } from '@/components/location/location-message';
 import { MessageReactions } from './message-reactions';
@@ -226,6 +231,10 @@ export function MessageRow({
   const [showForwardDialog, setShowForwardDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
   const [stickerReactOpen, setStickerReactOpen] = useState(false);
+  const [stickerInspectOpen, setStickerInspectOpen] = useState(false);
+  const parsedSticker: StickerMessagePayload | null = isSticker
+    ? parseStickerMessageBody(message.body)
+    : null;
   const [isDeleting, setIsDeleting] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [appsSubmenuOpen, setAppsSubmenuOpen] = useState(false);
@@ -246,14 +255,7 @@ export function MessageRow({
     Boolean(message.body?.trim()) &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id || '');
 
-  const isConversationEncrypted = Boolean(
-    isEncrypted ||
-      message.encrypted ||
-      queryClient.getQueryData<{ encryptionLocked?: boolean }>([
-        'conversation',
-        message.conversationId,
-      ])?.encryptionLocked
-  );
+  const isConversationEncrypted = false;
 
   const channelCommandsQuery = useQuery({
     queryKey: ['channel-commands', message.conversationId],
@@ -617,7 +619,7 @@ export function MessageRow({
             </Button>
 
             {/* Forward */}
-            {message.kind !== 'call_invite' && !isSticker && !isLocation && (
+            {message.kind !== 'call_invite' && !isLocation && (
               <Button
                 type="button"
                 variant="ghost"
@@ -811,11 +813,6 @@ export function MessageRow({
                 </span>
               )}
               <span className="text-[11px] text-zinc-500 select-none">{time}</span>
-              <MessageLockBadge
-                encrypted={message.encrypted}
-                encryptionStatus={message.encryptionStatus}
-                isSelf={false}
-              />
               {message.editedAt && (
                 <span className="text-[10px] text-zinc-500 select-none">(edited)</span>
               )}
@@ -1087,6 +1084,21 @@ export function MessageRow({
                     <Reply className="w-3.5 h-3.5" />
                     <span>Reply</span>
                   </button>
+                  {parsedSticker && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setContextMenuOpen(false);
+                        setStickerInspectOpen(true);
+                      }}
+                      data-testid="msg-context-sticker-inspect-item"
+                      className="w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
+                    >
+                      <Sticker className="w-3.5 h-3.5 text-primary" />
+                      <span>Sticker pack &amp; options</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -1317,6 +1329,41 @@ export function MessageRow({
         targetId={`${message.conversationId}:${message.id}`}
         targetTitle={message.body ? message.body.slice(0, 40) : 'message'}
       />
+
+      {parsedSticker && (
+        <StickerInspectDialog
+          open={stickerInspectOpen}
+          onOpenChange={setStickerInspectOpen}
+          sticker={parsedSticker}
+          onSendSticker={async (sticker) => {
+            if (!message.conversationId) return;
+            try {
+              const sent = await chatApi.sendStickerMessage(message.conversationId, sticker.id);
+              queryClient.setQueryData<any>(['messages', message.conversationId], (old: any) => {
+                if (!old?.pages || old.pages.length === 0) return old;
+                const exists = old.pages.some((p: any) =>
+                  (p.data || []).some((m: ChatMessage) => m.id === sent.id)
+                );
+                if (exists) return old;
+                const firstPage = old.pages[0];
+                return {
+                  ...old,
+                  pages: [
+                    { ...firstPage, data: [sent, ...(firstPage.data || [])] },
+                    ...old.pages.slice(1),
+                  ],
+                };
+              });
+            } catch (err: unknown) {
+              toast({
+                variant: 'destructive',
+                title: 'Could not send sticker',
+                description: err instanceof Error ? err.message : 'Action failed',
+              });
+            }
+          }}
+        />
+      )}
     </>
   );
 }

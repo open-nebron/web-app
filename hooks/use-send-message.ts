@@ -171,53 +171,11 @@ export function useSendMessage(
       const targetPeerId = options?.peerUserId || activeConv?.peerUserId;
       const forcePlaintextFallback = Boolean(sendOpts?.forcePlaintextFallback);
 
-      const shouldAttemptDefaultE2E =
-        !options?.skipE2E &&
-        !forcePlaintextFallback &&
-        (effectiveKind === 'direct' ||
-          effectiveKind === 'group' ||
-          effectiveKind === 'channel');
-
-      let resolvedMemberIds = options?.memberUserIds;
-      let keySummary = null as Awaited<ReturnType<typeof getPeerKeyStatus>> | null;
-
-      if (shouldAttemptDefaultE2E) {
-        try {
-          if (effectiveKind === 'group' || effectiveKind === 'channel') {
-            if (!resolvedMemberIds || resolvedMemberIds.length === 0) {
-              const membersRes = await chatApi.listMembers(conversationId, {
-                limit: 100,
-              });
-              resolvedMemberIds = membersRes.data.map((m) => m.userId);
-            }
-            const peerIds = resolvedMemberIds.filter((uid) => uid && uid !== user.userId);
-            if (peerIds.length > 0) {
-              keySummary = await getPeerKeyStatus(peerIds, { bypassUnkeyedCache: true });
-            }
-          } else if (targetPeerId && targetPeerId !== user.userId) {
-            keySummary = await getPeerKeyStatus([targetPeerId], {
-              bypassUnkeyedCache: true,
-            });
-          }
-        } catch {
-          keySummary = null;
-        }
-      }
-
-      const isEncryptedConv = Boolean(
-        !forcePlaintextFallback &&
-          (keySummary
-            ? keySummary.withKeys.length > 0
-            : options?.encrypted ||
-              activeConv?.encryptionLocked ||
-              activeConv?.encryption_locked)
-      );
-      const predictedStatus: EncryptionStatus =
-        !isEncryptedConv
-          ? 'plaintext'
-          : keySummary?.mode === 'partial'
-            ? 'partial'
-            : 'encrypted';
+      const shouldAttemptDefaultE2E = false;
+      const resolvedMemberIds: string[] | undefined = options?.memberUserIds;
+      const keySummary = null as Awaited<ReturnType<typeof getPeerKeyStatus>> | null;
+      const isEncryptedConv = false;
+      const predictedStatus: EncryptionStatus = 'plaintext';
 
       const messagesKey = ['messages', conversationId];
       let optimisticReplyTo: ChatMessage['replyTo'] = null;

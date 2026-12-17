@@ -15,7 +15,9 @@ import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { toast } from '@/components/ui/use-toast';
 import { useConversations } from '@/hooks/use-conversations';
+import { chatApi } from '@/lib/chat-api';
 import { sendSmartConversationMessage } from '@/lib/crypto/smart-send';
+import { parseStickerMessageBody } from '@/lib/stickers-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { Search, Loader2, Users, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -45,26 +47,41 @@ export function ForwardDialog({ open, onOpenChange, message }: ForwardDialogProp
     });
   }, [conversations, search]);
 
+  const parsedSticker = message?.kind === 'sticker' || message?.body?.includes('"stickerId"')
+    ? parseStickerMessageBody(message?.body)
+    : null;
+
   const handleForward = async () => {
     if (!selectedConvId || !message?.id || isSending) return;
 
     try {
       setIsSending(true);
-      const forwardedContent = message.body || '';
-      const finalBody = comment.trim()
-        ? `${comment.trim()}\n\n${forwardedContent}`
-        : forwardedContent;
+      if (parsedSticker) {
+        await chatApi.sendStickerMessage(selectedConvId, parsedSticker.stickerId);
+        if (comment.trim()) {
+          await sendSmartConversationMessage({
+            conversationId: selectedConvId,
+            body: comment.trim(),
+            conversationsHint: conversations,
+          });
+        }
+      } else {
+        const forwardedContent = message.body || '';
+        const finalBody = comment.trim()
+          ? `${comment.trim()}\n\n${forwardedContent}`
+          : forwardedContent;
 
-      await sendSmartConversationMessage({
-        conversationId: selectedConvId,
-        body: finalBody,
-        conversationsHint: conversations,
-        forwardOf: {
-          messageId: message.id,
-          conversationId: message.conversationId,
-          senderId: message.senderId,
-        },
-      });
+        await sendSmartConversationMessage({
+          conversationId: selectedConvId,
+          body: finalBody,
+          conversationsHint: conversations,
+          forwardOf: {
+            messageId: message.id,
+            conversationId: message.conversationId,
+            senderId: message.senderId,
+          },
+        });
+      }
 
       // Invalidate target conversation messages so it reflects immediately
       await queryClient.invalidateQueries({ queryKey: ['messages', selectedConvId] });
@@ -113,7 +130,7 @@ export function ForwardDialog({ open, onOpenChange, message }: ForwardDialogProp
         {/* Message preview snippet */}
         {message && (
           <div className="bg-muted/40 p-2.5 rounded-lg border text-xs text-muted-foreground italic line-clamp-2">
-            &ldquo;{message.body || '(empty message)'}&rdquo;
+            &ldquo;{parsedSticker ? `[Sticker] :${parsedSticker.name}:` : message.body || '(empty message)'}&rdquo;
           </div>
         )}
 

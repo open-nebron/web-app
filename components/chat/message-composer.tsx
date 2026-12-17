@@ -118,7 +118,7 @@ export function MessageComposer({
       await uploadChatMedia({
         file,
         conversationId,
-        isEncrypted,
+        isEncrypted: false,
         replyToId: replyingTo?.conversationId === conversationId ? replyingTo.id : undefined,
       });
       if (replyingTo) {
@@ -148,7 +148,7 @@ export function MessageComposer({
   const commandsQuery = useQuery({
     queryKey: ['channel-commands', conversationId],
     queryFn: () => listChannelCommands(conversationId),
-    enabled: Boolean(conversationId && !isEncrypted),
+    enabled: Boolean(conversationId),
     staleTime: 30_000,
   });
 
@@ -862,20 +862,6 @@ export function MessageComposer({
             </Button>
           </EmojiPicker>
         )}
-
-        <ComposerEncryptionLock
-          conversationKind={conversationKind}
-          keySummary={
-            keySummary ?? {
-              total: 1,
-              withKeys: isEncrypted ? ['peer'] : [],
-              withoutKeys: isEncrypted ? [] : ['peer'],
-              statusMap: { peer: isEncrypted },
-              mode: isEncrypted ? 'encrypted' : 'plaintext',
-            }
-          }
-          isLoading={isCheckingKeys}
-        />
 
         <motion.div
           animate={

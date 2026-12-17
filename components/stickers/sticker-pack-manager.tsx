@@ -2,7 +2,18 @@
 
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe, ImagePlus, Loader2, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
+import {
+  BookmarkCheck,
+  Globe,
+  ImagePlus,
+  Loader2,
+  Lock,
+  Plus,
+  Share2,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -28,6 +39,8 @@ export function StickerPackManager({
 }: StickerPackManagerProps) {
   const queryClient = useQueryClient();
   const [packName, setPackName] = useState('');
+  const [packDescription, setPackDescription] = useState('');
+  const [createPublic, setCreatePublic] = useState(false);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [creatingPack, setCreatingPack] = useState(false);
 
@@ -45,11 +58,19 @@ export function StickerPackManager({
     staleTime: 15 * 1000,
   });
 
+  const { data: savedPacks = [] } = useQuery({
+    queryKey: ['sticker-packs', 'saved'],
+    queryFn: () => stickersApi.listSavedPacks(true),
+    enabled: !spaceId,
+    staleTime: 15 * 1000,
+  });
+
   const activePack: StickerPack | undefined =
     packs.find((p) => p.id === selectedPackId) ?? packs[0];
 
   const invalidatePacks = () => {
     queryClient.invalidateQueries({ queryKey: ['sticker-packs'] });
+    queryClient.invalidateQueries({ queryKey: ['sticker-favorites'] });
   };
 
   const handleCreatePack = async (e: React.FormEvent) => {
@@ -66,36 +87,44 @@ export function StickerPackManager({
       return;
     }
 
-    if (!coverFile) {
-      toast({
-        variant: 'destructive',
-        title: 'Cover required',
-        description: 'Select an animated or static cover image (WebP, GIF, APNG, PNG, max 1 MB).',
-      });
-      return;
-    }
-
     try {
       setCreatingPack(true);
-      const mime = validateStickerFile(coverFile);
-      const slot = await stickersApi.getPackCoverUploadUrl({
-        contentType: mime,
-        contentLength: coverFile.size,
-        ...(spaceId ? { spaceId } : {}),
-      });
-      await uploadStickerFileToR2(slot, coverFile);
-      const created = await stickersApi.confirmPackCreation({
-        name: trimmed,
-        coverStickerKey: slot.objectKey,
-        ownerType: spaceId ? 'space' : 'user',
-        ...(spaceId ? { spaceId } : {}),
-      });
+      let created: StickerPack;
+      if (coverFile) {
+        const mime = validateStickerFile(coverFile);
+        const slot = await stickersApi.getPackCoverUploadUrl({
+          contentType: mime,
+          contentLength: coverFile.size,
+          ...(spaceId ? { spaceId } : {}),
+        });
+        await uploadStickerFileToR2(slot, coverFile);
+        created = await stickersApi.confirmPackCreation({
+          name: trimmed,
+          description: packDescription.trim() || undefined,
+          isPublic: createPublic,
+          coverStickerKey: slot.objectKey,
+          ownerType: spaceId ? 'space' : 'user',
+          ...(spaceId ? { spaceId } : {}),
+        });
+      } else {
+        created = await stickersApi.createPack({
+          title: trimmed,
+          description: packDescription.trim() || undefined,
+          isPublic: createPublic,
+        });
+      }
 
       setPackName('');
+      setPackDescription('');
       setCoverFile(null);
       setSelectedPackId(created.id);
       invalidatePacks();
-      toast({ title: 'Sticker pack created', description: `"${created.name}" is ready for stickers.` });
+      toast({
+        title: created.isPublic ? 'Public pack created' : 'Private pack created',
+        description: created.isPublic
+          ? `"${created.name}" is public and shareable.`
+          : `"${created.name}" is private — only you can use it.`,
+      });
     } catch (err: unknown) {
       toast({
         variant: 'destructive',
@@ -163,14 +192,14 @@ export function StickerPackManager({
 
   const publishMutation = useMutation({
     mutationFn: ({ packId, isPublic }: { packId: string; isPublic: boolean }) =>
-      stickersApi.publishPack(packId, isPublic),
+      stickersApi.updatePack(packId, { isPublic }),
     onSuccess: (pack) => {
       invalidatePacks();
       toast({
-        title: pack.isPublic ? 'Sticker pack published' : 'Sticker pack hidden',
+        title: pack.isPublic ? 'Pack is now Public' : 'Pack set to Private (Only you)',
         description: pack.isPublic
-          ? `"${pack.name}" is now visible in public/trending packs.`
-          : `"${pack.name}" is now private.`,
+          ? `"${pack.name}" is visible in Discover and can be shared via link.`
+          : `"${pack.name}" is now private. Existing share links are disabled.`,
       });
     },
     onError: (err: unknown) => {
@@ -179,6 +208,36 @@ export function StickerPackManager({
         title: 'Could not update pack visibility',
         description: err instanceof Error ? err.message : 'Action failed',
       });
+    },
+  });
+
+  const shareMutation = useMutation({
+    mutationFn: (packId: string) => stickersApi.sharePack(packId),
+    onSuccess: async (res) => {
+      invalidatePacks();
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const shareUrl = `${origin}${res.sharePath}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        toast({ title: 'Share link copied', description: shareUrl });
+      } catch {
+        toast({ title: 'Share link ready', description: shareUrl });
+      }
+    },
+    onError: (err: unknown) => {
+      toast({
+        variant: 'destructive',
+        title: 'Cannot share private pack',
+        description: err instanceof Error ? err.message : 'Action failed',
+      });
+    },
+  });
+
+  const unsaveMutation = useMutation({
+    mutationFn: (packId: string) => stickersApi.unsavePack(packId),
+    onSuccess: () => {
+      invalidatePacks();
+      toast({ title: 'Removed pack from saved' });
     },
   });
 
@@ -224,34 +283,73 @@ export function StickerPackManager({
               {spaceId ? 'Create Space Sticker Pack' : 'Create Sticker Pack'}
             </CardTitle>
             <CardDescription>
-              Upload animated WebP, GIF, APNG, or static PNG stickers (max 1 MB each).
+              Create Private (only you can use) or Public (shareable &amp; discoverable) packs. Max 1 MB per sticker.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreatePack} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] items-end">
-              <div className="space-y-1.5">
-                <Label htmlFor="sticker-pack-name">Pack name</Label>
-                <Input
-                  id="sticker-pack-name"
-                  value={packName}
-                  onChange={(e) => setPackName(e.target.value)}
-                  maxLength={50}
-                  placeholder="e.g. Cozy Reactions"
-                />
+            <form onSubmit={handleCreatePack} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sticker-pack-name">Pack name</Label>
+                  <Input
+                    id="sticker-pack-name"
+                    value={packName}
+                    onChange={(e) => setPackName(e.target.value)}
+                    maxLength={50}
+                    placeholder="e.g. Cozy Reactions"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="sticker-pack-cover">Cover sticker (optional, max 1 MB)</Label>
+                  <Input
+                    id="sticker-pack-cover"
+                    type="file"
+                    accept="image/webp,image/gif,image/apng,image/png"
+                    onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="sticker-pack-cover">Cover sticker (max 1 MB)</Label>
-                <Input
-                  id="sticker-pack-cover"
-                  type="file"
-                  accept="image/webp,image/gif,image/apng,image/png"
-                  onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
-                />
+
+              <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto] items-end">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sticker-pack-desc">Description (optional)</Label>
+                  <Input
+                    id="sticker-pack-desc"
+                    value={packDescription}
+                    onChange={(e) => setPackDescription(e.target.value)}
+                    maxLength={200}
+                    placeholder="Describe this pack..."
+                  />
+                </div>
+                {!spaceId && (
+                  <div className="flex gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={!createPublic ? 'default' : 'outline'}
+                      onClick={() => setCreatePublic(false)}
+                      className="gap-1.5"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      Private (Only me)
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={createPublic ? 'default' : 'outline'}
+                      onClick={() => setCreatePublic(true)}
+                      className="gap-1.5"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      Public
+                    </Button>
+                  </div>
+                )}
+                <Button type="submit" disabled={creatingPack} className="gap-1.5">
+                  {creatingPack ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                  Create pack
+                </Button>
               </div>
-              <Button type="submit" disabled={creatingPack} className="gap-1.5">
-                {creatingPack ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                Create pack
-              </Button>
             </form>
           </CardContent>
         </Card>
@@ -264,7 +362,7 @@ export function StickerPackManager({
           </CardTitle>
           <CardDescription>
             {canManage
-              ? 'Select a pack to upload stickers, publish it publicly, or remove stickers.'
+              ? 'Select a pack to upload stickers, toggle Private vs Public visibility, share links, or remove stickers.'
               : 'Browse sticker packs belonging to this space.'}
           </CardDescription>
         </CardHeader>
@@ -292,21 +390,33 @@ export function StickerPackManager({
                         selected ? 'bg-primary/10 border-primary/50' : 'hover:bg-muted/60 border-border'
                       }`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={pack.coverStickerUrl}
-                        alt={pack.name}
-                        className="w-10 h-10 rounded-lg object-contain bg-muted/40 shrink-0"
-                      />
+                      {pack.coverStickerUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={pack.coverStickerUrl}
+                          alt={pack.name}
+                          className="w-10 h-10 rounded-lg object-contain bg-muted/40 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg bg-muted/40 flex items-center justify-center shrink-0">
+                          <Sparkles className="w-4 h-4 text-muted-foreground" />
+                        </div>
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-medium truncate">{pack.name}</div>
                         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                           <span>{pack.stickers?.length ?? pack.stickerCount ?? 0} stickers</span>
-                          {pack.isPublic && (
-                            <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
-                              Public
-                            </Badge>
-                          )}
+                          <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 gap-0.5">
+                            {pack.isPublic ? (
+                              <>
+                                <Globe className="w-2.5 h-2.5 text-primary" /> Public
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="w-2.5 h-2.5" /> Private
+                              </>
+                            )}
+                          </Badge>
                         </div>
                       </div>
                     </button>
@@ -319,33 +429,65 @@ export function StickerPackManager({
                 <div className="space-y-4 border rounded-xl p-4 bg-muted/20">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b">
                     <div className="flex items-center gap-3 min-w-0">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={activePack.coverStickerUrl}
-                        alt={activePack.name}
-                        className="w-12 h-12 rounded-xl object-contain bg-background border p-1"
-                      />
+                      {activePack.coverStickerUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={activePack.coverStickerUrl}
+                          alt={activePack.name}
+                          className="w-12 h-12 rounded-xl object-contain bg-background border p-1"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-background border flex items-center justify-center">
+                          <Sparkles className="w-5 h-5 text-muted-foreground" />
+                        </div>
+                      )}
                       <div>
                         <h3 className="font-semibold text-sm">{activePack.name}</h3>
                         <p className="text-xs text-muted-foreground">
-                          {activePack.stickers?.length ?? 0} stickers · {activePack.isPublic ? 'Public pack' : 'Private pack'}
+                          {activePack.stickers?.length ?? 0} stickers ·{' '}
+                          {activePack.isPublic
+                            ? `Public (${activePack.installCount ?? 0} saves)`
+                            : 'Private (Only you can use)'}
                         </p>
                       </div>
                     </div>
 
                     {canManage && (
-                      <div className="flex items-center gap-2">
-                        {!activePack.isPublic && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={publishMutation.isPending}
+                          onClick={() =>
+                            publishMutation.mutate({
+                              packId: activePack.id,
+                              isPublic: !activePack.isPublic,
+                            })
+                          }
+                          className="gap-1.5"
+                        >
+                          {activePack.isPublic ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5" /> Make Private
+                            </>
+                          ) : (
+                            <>
+                              <Globe className="w-3.5 h-3.5" /> Make Public
+                            </>
+                          )}
+                        </Button>
+                        {activePack.isPublic && (
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={publishMutation.isPending}
-                            onClick={() => publishMutation.mutate({ packId: activePack.id, isPublic: true })}
+                            disabled={shareMutation.isPending}
+                            onClick={() => shareMutation.mutate(activePack.id)}
                             className="gap-1.5"
                           >
-                            <Globe className="w-3.5 h-3.5" />
-                            Publish
+                            <Share2 className="w-3.5 h-3.5" />
+                            Share Pack
                           </Button>
                         )}
                         <Button
@@ -448,6 +590,66 @@ export function StickerPackManager({
           )}
         </CardContent>
       </Card>
+
+      {!spaceId && savedPacks.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <BookmarkCheck className="w-4 h-4 text-primary" />
+              Saved Public Sticker Packs ({savedPacks.length})
+            </CardTitle>
+            <CardDescription>
+              Public packs saved from friends, chat stickers, or Discover.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {savedPacks.map((pack) => (
+              <div
+                key={pack.id}
+                className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border bg-muted/20"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {pack.coverStickerUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={pack.coverStickerUrl}
+                      alt={pack.name}
+                      className="w-10 h-10 rounded-lg object-contain bg-background border p-0.5"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold truncate">{pack.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {pack.stickers?.length ?? pack.stickerCount ?? 0} stickers · Public
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => shareMutation.mutate(pack.id)}
+                    className="gap-1.5"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    Share
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={unsaveMutation.isPending}
+                    onClick={() => unsaveMutation.mutate(pack.id)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

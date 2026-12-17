@@ -43,14 +43,40 @@ export interface StickerPack {
   ownerType: 'user' | 'space';
   spaceId: string | null;
   name: string;
+  description?: string;
   coverStickerKey: string;
   coverStickerUrl: string;
   isPublic: boolean;
+  shareCode?: string | null;
   usageCount: number;
+  installCount?: number;
+  isSaved?: boolean;
+  isOwner?: boolean;
   stickerCount?: number;
   stickers?: StickerItem[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface StickerInspectInfo {
+  sticker: StickerItem;
+  pack: StickerPack;
+  canUse: boolean;
+  canSavePack: boolean;
+  canSharePack: boolean;
+  isOwner: boolean;
+  isSaved: boolean;
+  isFavorited: boolean;
+}
+
+export interface FavoriteStickerEntry {
+  sticker: StickerItem;
+  pack: {
+    id: string;
+    name: string;
+    isPublic: boolean;
+    shareCode: string | null;
+  };
 }
 
 export interface StickerMessagePayload {
@@ -156,14 +182,18 @@ export function recordRecentSticker(sticker: StickerItem): StickerItem[] {
   }
 }
 
+function normalizeStickerItem(s: StickerItem): StickerItem {
+  return {
+    ...s,
+    fileUrl: normalizeStorageUrl(s.fileUrl),
+  };
+}
+
 function normalizePack(pack: StickerPack): StickerPack {
   return {
     ...pack,
-    coverStickerUrl: normalizeStorageUrl(pack.coverStickerUrl),
-    stickers: pack.stickers?.map((s) => ({
-      ...s,
-      fileUrl: normalizeStorageUrl(s.fileUrl),
-    })),
+    coverStickerUrl: pack.coverStickerUrl ? normalizeStorageUrl(pack.coverStickerUrl) : '',
+    stickers: pack.stickers?.map(normalizeStickerItem),
   };
 }
 
@@ -181,6 +211,8 @@ export const stickersApi = {
 
   async confirmPackCreation(params: {
     name: string;
+    description?: string;
+    isPublic?: boolean;
     coverStickerKey: string;
     ownerType?: 'user' | 'space';
     spaceId?: string;
@@ -192,9 +224,42 @@ export const stickersApi = {
     return normalizePack(res.pack);
   },
 
+  async createPack(params: {
+    title: string;
+    description?: string;
+    isPublic?: boolean;
+  }): Promise<StickerPack> {
+    const res = await apiFetch<{ pack: StickerPack }>('/api/core/sticker-packs', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+    return normalizePack(res.pack);
+  },
+
+  async updatePack(
+    packId: string,
+    params: { name?: string; description?: string; isPublic?: boolean }
+  ): Promise<StickerPack> {
+    const res = await apiFetch<{ pack: StickerPack }>(
+      `/api/core/sticker-packs/${encodeURIComponent(packId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(params),
+      }
+    );
+    return normalizePack(res.pack);
+  },
+
   async listMyPacks(includeStickers = true): Promise<StickerPack[]> {
     const res = await apiFetch<{ packs: StickerPack[] }>(
       `/api/core/sticker-packs?includeStickers=${includeStickers ? '1' : '0'}`
+    );
+    return (res.packs || []).map(normalizePack);
+  },
+
+  async listSavedPacks(includeStickers = true): Promise<StickerPack[]> {
+    const res = await apiFetch<{ packs: StickerPack[] }>(
+      `/api/core/sticker-packs?scope=saved&includeStickers=${includeStickers ? '1' : '0'}`
     );
     return (res.packs || []).map(normalizePack);
   },
@@ -206,24 +271,89 @@ export const stickersApi = {
     return (res.packs || []).map(normalizePack);
   },
 
-  async listTrendingPacks(includeStickers = true): Promise<StickerPack[]> {
+  async listTrendingPacks(includeStickers = true, query?: string): Promise<StickerPack[]> {
+    const q = query?.trim() ? `&q=${encodeURIComponent(query.trim())}` : '';
     const res = await apiFetch<{ packs: StickerPack[] }>(
-      `/api/core/sticker-packs?scope=trending&includeStickers=${includeStickers ? '1' : '0'}`
+      `/api/core/sticker-packs?scope=trending&includeStickers=${includeStickers ? '1' : '0'}${q}`
     );
     return (res.packs || []).map(normalizePack);
   },
 
-  async getPack(packId: string): Promise<{ pack: StickerPack; stickers: StickerItem[] }> {
-    const res = await apiFetch<{ pack: StickerPack; stickers: StickerItem[] }>(
-      `/api/core/sticker-packs/${encodeURIComponent(packId)}`
-    );
+  async getPack(packId: string): Promise<{
+    pack: StickerPack;
+    stickers: StickerItem[];
+    isSaved?: boolean;
+    isOwner?: boolean;
+  }> {
+    const res = await apiFetch<{
+      pack: StickerPack;
+      stickers: StickerItem[];
+      isSaved?: boolean;
+      isOwner?: boolean;
+    }>(`/api/core/sticker-packs/${encodeURIComponent(packId)}`);
     return {
       pack: normalizePack(res.pack),
-      stickers: (res.stickers || []).map((s) => ({
-        ...s,
-        fileUrl: normalizeStorageUrl(s.fileUrl),
-      })),
+      stickers: (res.stickers || []).map(normalizeStickerItem),
+      isSaved: res.isSaved,
+      isOwner: res.isOwner,
     };
+  },
+
+  async getSharedPack(code: string): Promise<{
+    pack: StickerPack;
+    stickers: StickerItem[];
+    isSaved: boolean;
+    isOwner: boolean;
+  }> {
+    const res = await apiFetch<{
+      pack: StickerPack;
+      stickers: StickerItem[];
+      isSaved: boolean;
+      isOwner: boolean;
+    }>(`/api/core/sticker-packs/shared/${encodeURIComponent(code.trim())}`);
+    return {
+      pack: normalizePack(res.pack),
+      stickers: (res.stickers || []).map(normalizeStickerItem),
+      isSaved: res.isSaved,
+      isOwner: res.isOwner,
+    };
+  },
+
+  async sharePack(packId: string): Promise<{
+    shareCode: string;
+    sharePath: string;
+    pack: StickerPack;
+  }> {
+    const res = await apiFetch<{ shareCode: string; sharePath: string; pack: StickerPack }>(
+      `/api/core/sticker-packs/${encodeURIComponent(packId)}/share`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+    return {
+      ...res,
+      pack: normalizePack(res.pack),
+    };
+  },
+
+  async savePack(packId: string): Promise<{ pack: StickerPack; isSaved: boolean }> {
+    const res = await apiFetch<{ pack: StickerPack; isSaved: boolean }>(
+      `/api/core/sticker-packs/${encodeURIComponent(packId)}/save`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+    return { pack: normalizePack(res.pack), isSaved: res.isSaved };
+  },
+
+  async saveSharedPack(code: string): Promise<{ pack: StickerPack; isSaved: boolean }> {
+    const res = await apiFetch<{ pack: StickerPack; isSaved: boolean }>(
+      `/api/core/sticker-packs/shared/${encodeURIComponent(code.trim())}/save`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+    return { pack: normalizePack(res.pack), isSaved: res.isSaved };
+  },
+
+  async unsavePack(packId: string): Promise<void> {
+    await apiFetch<void>(`/api/core/sticker-packs/${encodeURIComponent(packId)}/save`, {
+      method: 'DELETE',
+    });
   },
 
   async getStickerUploadUrl(
@@ -250,10 +380,72 @@ export const stickersApi = {
         body: JSON.stringify(params),
       }
     );
+    return normalizeStickerItem(res.sticker);
+  },
+
+  async getStickerInfo(stickerId: string): Promise<StickerInspectInfo> {
+    const res = await apiFetch<StickerInspectInfo>(
+      `/api/core/stickers/${encodeURIComponent(stickerId)}/info`
+    );
     return {
-      ...res.sticker,
-      fileUrl: normalizeStorageUrl(res.sticker.fileUrl),
+      ...res,
+      sticker: normalizeStickerItem(res.sticker),
+      pack: normalizePack(res.pack),
     };
+  },
+
+  async listFavorites(): Promise<FavoriteStickerEntry[]> {
+    const res = await apiFetch<{ favorites: FavoriteStickerEntry[] }>(
+      '/api/core/stickers/favorites'
+    );
+    return (res.favorites || []).map((f) => ({
+      ...f,
+      sticker: normalizeStickerItem(f.sticker),
+    }));
+  },
+
+  async addFavorite(stickerId: string): Promise<{ sticker: StickerItem }> {
+    const res = await apiFetch<{ sticker: StickerItem }>(
+      `/api/core/stickers/${encodeURIComponent(stickerId)}/favorite`,
+      { method: 'POST', body: JSON.stringify({}) }
+    );
+    return { sticker: normalizeStickerItem(res.sticker) };
+  },
+
+  async removeFavorite(stickerId: string): Promise<void> {
+    await apiFetch<void>(`/api/core/stickers/${encodeURIComponent(stickerId)}/favorite`, {
+      method: 'DELETE',
+    });
+  },
+
+  async copyStickerToPack(
+    stickerId: string,
+    params: { targetPackId?: string; newPackName?: string; newPackIsPublic?: boolean; name?: string }
+  ): Promise<{ sticker: StickerItem; pack: StickerPack }> {
+    const res = await apiFetch<{ sticker: StickerItem; pack: StickerPack }>(
+      `/api/core/stickers/${encodeURIComponent(stickerId)}/copy`,
+      { method: 'POST', body: JSON.stringify(params) }
+    );
+    return {
+      sticker: normalizeStickerItem(res.sticker),
+      pack: normalizePack(res.pack),
+    };
+  },
+
+  async searchStickers(
+    query: string,
+    limit = 40
+  ): Promise<Array<StickerItem & { packName: string; isPublic: boolean; shareCode: string | null }>> {
+    if (!query.trim()) return [];
+    const res = await apiFetch<{
+      stickers: Array<StickerItem & { packName: string; isPublic: boolean; shareCode: string | null }>;
+    }>(`/api/core/stickers/search?q=${encodeURIComponent(query.trim())}&limit=${limit}`);
+    return (res.stickers || []).map((s) => ({
+      ...normalizeStickerItem(s),
+      packName: s.packName,
+      isPublic: s.isPublic,
+      shareCode: s.shareCode,
+    }));
   },
 
   async deleteSticker(packId: string, stickerId: string): Promise<void> {

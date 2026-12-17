@@ -307,13 +307,9 @@ export default function SpaceChannelPage() {
     () => spaceMemberIds.filter((uid) => uid && uid !== profile?.userId),
     [spaceMemberIds, profile?.userId]
   );
-  const { data: peerKeySummary, isLoading: isCheckingKeys } = usePeerKeyStatus(
-    isTextChannel ? otherSpaceMemberIds : []
-  );
-  const isChannelEncrypted = Boolean(
-    isTextChannel &&
-      (peerKeySummary?.mode === 'encrypted' || peerKeySummary?.mode === 'partial')
-  );
+  const peerKeySummary = undefined;
+  const isCheckingKeys = false;
+  const isChannelEncrypted = false;
 
   useEffect(() => {
     if (showWelcomeParam && detail?.space?.welcomeScreen?.enabled) {
@@ -339,8 +335,8 @@ export default function SpaceChannelPage() {
   } = useMessages(conversationId, { memberUserIds: spaceMemberIds });
 
   const { sendMessage } = useSendMessage(conversationId, {
-    encrypted: isChannelEncrypted,
-    skipE2E: !isTextChannel,
+    encrypted: false,
+    skipE2E: true,
     conversationKind: 'channel',
     memberUserIds: spaceMemberIds,
     onEncryptFailure: (failure) => setPendingEncryptFailure(failure),
@@ -656,12 +652,6 @@ export default function SpaceChannelPage() {
                   <Badge variant="secondary" className="text-[10px] shrink-0">
                     Announcement
                   </Badge>
-                )}
-                {isTextChannel && (
-                  <EncryptionLockIndicator
-                    messages={messages}
-                    peerKeySummary={peerKeySummary}
-                  />
                 )}
                 {slowModeSeconds > 0 && (
                   <Badge

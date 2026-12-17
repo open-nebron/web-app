@@ -109,5 +109,20 @@ describe('V6-3 Stickers API & helpers', () => {
     fetchSpy.mockResolvedValueOnce({ packs: [] });
     await stickersApi.listSpacePacks('space-9');
     expect(fetchSpy).toHaveBeenLastCalledWith('/api/core/sticker-packs?spaceId=space-9&includeStickers=1');
+
+    fetchSpy.mockResolvedValueOnce({ packs: [] });
+    await stickersApi.listSavedPacks();
+    expect(fetchSpy).toHaveBeenLastCalledWith('/api/core/sticker-packs?scope=saved&includeStickers=1');
+
+    fetchSpy.mockResolvedValueOnce({ shareCode: 'abc', sharePath: '/stickers/pack/abc', pack: { id: 'p1', isPublic: true, coverStickerUrl: '' } });
+    await stickersApi.sharePack('p1');
+    expect(fetchSpy).toHaveBeenLastCalledWith('/api/core/sticker-packs/p1/share', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+
+    fetchSpy.mockResolvedValueOnce({ favorites: [] });
+    await stickersApi.listFavorites();
+    expect(fetchSpy).toHaveBeenLastCalledWith('/api/core/stickers/favorites');
   });
 });

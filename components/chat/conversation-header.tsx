@@ -271,35 +271,6 @@ export function ConversationHeader({
                         return <span className={colorClass}>{label}</span>;
                       })()}
                     </p>
-                    <EncryptionLockIndicator
-                      messages={messages}
-                      peerKeySummary={peerKeySummary}
-                      onOpenSafetyDetails={
-                        peerHasKeys && conversation.peerUserId
-                          ? () => setShowSafetyDialog(true)
-                          : undefined
-                      }
-                    />
-                    {peerHasKeys && peerVerification?.verified && (
-                      <Badge
-                        variant="outline"
-                        className="h-4 px-1.5 text-[10px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                        data-testid="header-verified-badge"
-                      >
-                        <ShieldCheck className="w-2.5 h-2.5 mr-1" />
-                        Verified
-                      </Badge>
-                    )}
-                    {peerHasKeys && peerVerification?.identityChanged && (
-                      <Badge
-                        variant="outline"
-                        className="h-4 px-1.5 text-[10px] font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                        data-testid="header-key-changed-badge"
-                      >
-                        <AlertTriangle className="w-2.5 h-2.5 mr-1" />
-                        Key changed
-                      </Badge>
-                    )}
                   </div>
                 </div>
               </div>
@@ -327,10 +298,6 @@ export function ConversationHeader({
                       ? `${conversation.memberCount} members`
                       : 'Group'}
                   </p>
-                  <EncryptionLockIndicator
-                    messages={messages}
-                    peerKeySummary={peerKeySummary}
-                  />
                 </div>
               </div>
             </div>
@@ -584,16 +551,6 @@ export function ConversationHeader({
           targetType="user"
           targetId={conversation.peerUserId}
           targetTitle={title}
-        />
-      )}
-
-      {/* Encryption details & safety number verification dialog */}
-      {isDirect && conversation.peerUserId && (
-        <EncryptionDetailsDialog
-          open={showSafetyDialog}
-          onOpenChange={setShowSafetyDialog}
-          peerUserId={conversation.peerUserId}
-          peerTitle={title}
         />
       )}
     </>

@@ -7,7 +7,7 @@ import {
   type StickerItem,
   type StickerMessagePayload,
 } from '@/lib/stickers-api';
-import { StickerPicker } from './sticker-picker';
+import { StickerInspectDialog } from './sticker-inspect-dialog';
 
 interface StickerMessageProps {
   body: string;
@@ -27,9 +27,8 @@ export function StickerMessage({
   replyTo,
   onJumpToReply,
   onSendStickerBack,
-  spaceId,
 }: StickerMessageProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [inspectOpen, setInspectOpen] = useState(false);
   const parsed: StickerMessagePayload | null = parseStickerMessageBody(body);
 
   if (!parsed) {
@@ -61,8 +60,8 @@ export function StickerMessage({
 
         <button
           type="button"
-          onClick={() => setPickerOpen(true)}
-          title={`Sticker :${parsed.name}: — click to open sticker picker`}
+          onClick={() => setInspectOpen(true)}
+          title={`Sticker :${parsed.name}: — click to view pack, favorite, copy, or share`}
           className="group relative bg-transparent p-0 border-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer transition-transform hover:scale-[1.03]"
           data-testid={`sticker-message-img-${parsed.stickerId}`}
         >
@@ -76,16 +75,12 @@ export function StickerMessage({
         </button>
       </div>
 
-      {onSendStickerBack && (
-        <StickerPicker
-          open={pickerOpen}
-          onOpenChange={setPickerOpen}
-          onSelectSticker={(sticker) => onSendStickerBack(sticker)}
-          spaceId={spaceId}
-          highlightSticker={parsed}
-          title="Send Sticker"
-        />
-      )}
+      <StickerInspectDialog
+        open={inspectOpen}
+        onOpenChange={setInspectOpen}
+        sticker={parsed}
+        onSendSticker={onSendStickerBack}
+      />
     </>
   );
 }
