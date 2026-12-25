@@ -45,10 +45,18 @@ export default function OAuthCallbackPage() {
         const state = params.get('state') || '';
         if (!code) throw new Error('Missing authorization code from Zenuxs.');
 
-        // If this OAuth flow was started from Nebron Desktop and returned in the system browser,
+        const savedState = readOAuthValue('nebron_oauth_state');
+        const codeVerifier = readOAuthValue('nebron_oauth_verifier');
+        const hasMatchingLocalPkce = Boolean(codeVerifier && savedState && savedState === state);
+        const inTauriWebview =
+          Boolean(getDesktopBridge()) ||
+          Boolean((window as unknown as { __TAURI__?: unknown }).__TAURI__) ||
+          Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+
+        // If this OAuth flow was started from Nebron Desktop and returned in the system browser
+        // (i.e. NOT inside Tauri and NOT the window holding the matching PKCE verifier),
         // hand the single-use code straight back to the desktop app via nebron:///oauth/callback.
-        // Using three slashes ensures host="" and path="oauth/callback" on all desktop builds.
-        if (state.startsWith(DESKTOP_STATE_PREFIX) && !getDesktopBridge()) {
+        if (state.startsWith(DESKTOP_STATE_PREFIX) && !inTauriWebview && !hasMatchingLocalPkce) {
           const qs = new URLSearchParams({ code, state });
           const deepLink = `nebron:///oauth/callback?${qs.toString()}`;
           setDesktopDeepLink(deepLink);
@@ -56,8 +64,6 @@ export default function OAuthCallbackPage() {
           return;
         }
 
-        const savedState = readOAuthValue('nebron_oauth_state');
-        const codeVerifier = readOAuthValue('nebron_oauth_verifier');
         const redirectUri =
           readOAuthValue('nebron_oauth_redirect') ||
           `${window.location.origin}/oauth/callback`;
