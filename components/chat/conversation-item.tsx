@@ -28,7 +28,7 @@ interface ConversationItemProps {
   onMute?: () => void;
 }
 
-export function ConversationItem({
+export const ConversationItem = React.memo(function ConversationItem({
   conversation,
   isActive,
   isPinned = false,
@@ -354,4 +354,4 @@ export function ConversationItem({
       </PopoverContent>
     </Popover>
   );
-}
+});

@@ -28,14 +28,35 @@ export function useConversations(params: ListConversationsParams = {}) {
   const accessToken = useAuthStore((s) => s.accessToken);
   const { client: cryptoClient, deviceId: currentDeviceId } = useCrypto();
 
-  const queryKey = ['conversations', params.kind || 'all'];
+  const kind = params.kind || 'all';
+  const queryKey = ['conversations', kind];
+  const cacheStorageKey = currentUserId ? `nebron:convs-cache:${currentUserId}:${kind}` : null;
 
   const query = useQuery<Conversation[]>({
     queryKey,
+    initialData: () => {
+      if (!cacheStorageKey || typeof window === 'undefined') return undefined;
+      try {
+        const raw = localStorage.getItem(cacheStorageKey);
+        if (!raw) return undefined;
+        const parsed = JSON.parse(raw) as Conversation[];
+        return Array.isArray(parsed) && parsed.length > 0 ? parsed : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    initialDataUpdatedAt: 0,
     queryFn: async () => {
       const convs = await chatApi.listConversations(params);
+      if (cacheStorageKey && typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(cacheStorageKey, JSON.stringify(convs.slice(0, 60)));
+        } catch {
+          // Ignore quota errors
+        }
+      }
       if (!cryptoClient) return convs;
-      return Promise.all(
+      const hydrated = await Promise.all(
         convs.map(async (c) => {
           if (!c.lastMessage?.id) return c;
           const body = c.lastMessage.body || '';
@@ -54,9 +75,12 @@ export function useConversations(params: ListConversationsParams = {}) {
           return c;
         })
       );
+      return hydrated;
     },
     enabled: Boolean(accessToken),
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   useWsEvent('conversation.created', () => {

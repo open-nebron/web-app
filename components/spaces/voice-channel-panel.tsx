@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import '@livekit/components-styles';
 import {
@@ -199,15 +199,18 @@ function SpaceVoiceRoomBridge({
 
   useEffect(() => {
     activeRoomInstance = room;
-    const enableOnJoin = canPublish && !pushToTalk && !serverMuted && !isAfkChannel;
-    room.localParticipant.setMicrophoneEnabled(enableOnJoin).catch(() => {
-      // Gracefully ignore missing physical audio hardware
-    });
     return () => {
       if (activeRoomInstance === room) {
         activeRoomInstance = null;
       }
     };
+  }, [room]);
+
+  useEffect(() => {
+    const enableOnJoin = canPublish && !pushToTalk && !serverMuted && !isAfkChannel;
+    room.localParticipant.setMicrophoneEnabled(enableOnJoin).catch(() => {
+      // Gracefully ignore missing physical audio hardware
+    });
   }, [room, canPublish, pushToTalk, serverMuted, isAfkChannel]);
 
   // Push-to-talk keydown/keyup listeners (muted unless held)
@@ -433,7 +436,11 @@ export function SpaceVoiceHost() {
             description: 'You were moved due to inactivity while muted.',
           });
         } catch {
-          clearActiveVoice();
+          toast({
+            variant: 'destructive',
+            title: 'AFK move failed',
+            description: 'Could not move to the AFK channel right now.',
+          });
         }
         return;
       }
@@ -485,6 +492,18 @@ export function SpaceVoiceHost() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [activeVoice]);
 
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
+  }, []);
+
   if (!activeVoice) {
     return null;
   }
@@ -498,8 +517,18 @@ export function SpaceVoiceHost() {
         connect={true}
         audio={false}
         video={false}
+        options={{
+          adaptiveStream: true,
+          dynacast: true,
+          disconnectOnPageLeave: false,
+        }}
         onConnected={() => {
           intentionalVoiceLeave = false;
+          reconnectAttemptsRef.current = 0;
+          if (reconnectTimerRef.current) {
+            clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
+          }
           soundEffects.play('vc_join');
           setVoiceConnectionState('connected');
         }}
@@ -512,12 +541,44 @@ export function SpaceVoiceHost() {
             reason === DisconnectReason.ROOM_DELETED
           ) {
             intentionalVoiceLeave = false;
+            reconnectAttemptsRef.current = 0;
             clearActiveVoiceSession();
             soundEffects.play('vc_leave');
             clearActiveVoice();
           } else {
-            // Transient drop — keep activeVoice so LiveKit / session restore keeps the user in VC
+            // Transient drop — keep activeVoice and refresh token/rejoin with backoff
             setVoiceConnectionState('connecting');
+            const current = useSpacesStore.getState().activeVoice;
+            if (current && reconnectAttemptsRef.current < 4 && !reconnectTimerRef.current) {
+              const attempt = reconnectAttemptsRef.current++;
+              const delayMs = Math.min(1000 * 2 ** attempt, 8000);
+              reconnectTimerRef.current = setTimeout(() => {
+                reconnectTimerRef.current = null;
+                if (intentionalVoiceLeave) return;
+                const latest = useSpacesStore.getState().activeVoice;
+                if (!latest) return;
+                spacesApi
+                  .joinVoiceChannel(latest.spaceId, latest.channelId)
+                  .then((res) => {
+                    if (intentionalVoiceLeave) return;
+                    useSpacesStore.getState().setActiveVoice({
+                      ...latest,
+                      roomName: res.roomName,
+                      livekitUrl: res.livekitUrl,
+                      token: res.token,
+                      canPublish: res.canPublish,
+                      canPublishVideo: res.canPublishVideo,
+                      videoLimitReached: res.videoLimitReached,
+                      serverMuted: res.serverMuted,
+                      serverDeafened: res.serverDeafened,
+                      isAfkChannel: res.isAfkChannel,
+                    });
+                  })
+                  .catch(() => {
+                    // Leave state as connecting so user can retry or leave manually
+                  });
+              }, delayMs);
+            }
           }
         }}
         onError={(err) => {

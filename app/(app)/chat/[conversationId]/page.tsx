@@ -72,7 +72,8 @@ export default function ConversationPage() {
     queryKey: ['conversation-requests'],
     queryFn: () => chatApi.listRequests(),
     enabled: Boolean(accessToken),
-    staleTime: 10 * 1000,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const pendingRequest = useMemo(

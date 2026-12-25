@@ -70,8 +70,9 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     queryKey: ['conversation-requests'],
     queryFn: () => chatApi.listRequests(),
     enabled: Boolean(accessToken),
-    staleTime: 10 * 1000,
-    refetchInterval: 15 * 1000,
+    staleTime: 60 * 1000,
+    refetchInterval: 45 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const friendMeta = useMemo(() => {
@@ -87,14 +88,16 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     return map;
   }, [conversations]);
 
-  const friendIds = useMemo(() => Array.from(friendMeta.keys()), [friendMeta]);
+  const friendIds = useMemo(() => Array.from(friendMeta.keys()).sort(), [friendMeta]);
+  const friendIdsKey = useMemo(() => friendIds.join(','), [friendIds]);
 
   const { data: activeVcData } = useQuery({
-    queryKey: ['active-friends-vc', friendIds.join(',')],
+    queryKey: ['active-friends-vc', friendIdsKey],
     queryFn: () => spacesApi.getActiveFriendsInVoice(friendIds),
     enabled: Boolean(accessToken) && friendIds.length > 0,
-    staleTime: 15 * 1000,
-    refetchInterval: 20 * 1000,
+    staleTime: 25 * 1000,
+    refetchInterval: 30 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const activeInVc = activeVcData?.active || [];

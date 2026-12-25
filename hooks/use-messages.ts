@@ -42,23 +42,26 @@ export function useMessages(
     async (msgs: ChatMessage[]): Promise<ChatMessage[]> => {
       if (!msgs.some((m) => m.encrypted)) {
         if (cryptoClient) {
-          const ready = await waitForCryptoReady();
-          if (ready) {
-            for (const m of msgs) {
-              if (!m.deleted && m.body) {
-                void cryptoClient
-                  .storeLocalMessage({
-                    id: m.id,
-                    conversationId: m.conversationId,
-                    senderId: m.senderId,
-                    body: m.body,
-                    sentAt: m.createdAt,
-                    encrypted: false,
-                  })
-                  .catch(() => undefined);
+          // Cache plaintext messages in the background without blocking initial DM render
+          void waitForCryptoReady()
+            .then((ready) => {
+              if (!ready) return;
+              for (const m of msgs) {
+                if (!m.deleted && m.body) {
+                  void cryptoClient
+                    .storeLocalMessage({
+                      id: m.id,
+                      conversationId: m.conversationId,
+                      senderId: m.senderId,
+                      body: m.body,
+                      sentAt: m.createdAt,
+                      encrypted: false,
+                    })
+                    .catch(() => undefined);
+                }
               }
-            }
-          }
+            })
+            .catch(() => undefined);
         }
         return msgs;
       }
@@ -142,7 +145,9 @@ export function useMessages(
       return lastPage.data[lastPage.data.length - 1].id;
     },
     enabled: isValidId && Boolean(accessToken),
-    staleTime: 10 * 1000,
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // Flatten and order messages chronologically (oldest -> newest)

@@ -67,7 +67,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   // Auto-rejoin space VC if a hard page refresh / RSC fallback occurred while connected
+  const rejoinAttemptedRef = useRef(false);
   useEffect(() => {
+    if (rejoinAttemptedRef.current) return;
+    rejoinAttemptedRef.current = true;
     if (useSpacesStore.getState().activeVoice) return;
     let raw: string | null = null;
     try {
