@@ -517,7 +517,7 @@ export function SpaceVoiceHost() {
             clearActiveVoice();
           } else {
             // Transient drop — keep activeVoice so LiveKit / session restore keeps the user in VC
-            setVoiceConnectionState('reconnecting');
+            setVoiceConnectionState('connecting');
           }
         }}
         onError={(err) => {
