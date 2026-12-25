@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Globe, HardDrive, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
+import { Calendar, Globe, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { useChatStore } from '@/lib/chat-store';
@@ -346,15 +346,7 @@ export function ProfileHeader({
               category={profile.verificationCategory}
               size="lg"
             />
-            <CrystalBadge plan={planTier} size={20} />
-            {(profile.driveBoostGb ?? 0) > 0 && (
-              <span
-                title={`+${profile.driveBoostGb} GB Zenuxs Drive`}
-                className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 text-[10px] font-mono font-semibold text-sky-300"
-              >
-                <HardDrive className="h-3 w-3" />+{profile.driveBoostGb}G
-              </span>
-            )}
+            <CrystalBadge plan={planTier} size={22} />
             <span
               title={presenceTooltip}
               aria-label={presenceTooltip}

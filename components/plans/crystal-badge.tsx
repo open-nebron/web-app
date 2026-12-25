@@ -5,9 +5,9 @@ import * as React from 'react';
 export type CrystalTier = 'free' | 'crystel_lite' | 'crystel';
 
 /**
- * Non-text crystal emblem used next to usernames and on plan cards.
- * - `crystel_lite`: icy cyan faceted crystal shard
- * - `crystel`: vivid violet → fuchsia → cyan prismatic diamond crystal
+ * Custom non-text SVG emblems for Nebron tiers:
+ * - `crystel_lite`: sharp tall ice-prism crystal spire with faceted refraction lines
+ * - `crystel`: royal multi-cut crystal cluster with side shards & prismatic star glints
  */
 export function CrystalBadge({
   plan,
@@ -32,12 +32,13 @@ export function CrystalBadge({
         className={className}
       >
         <path
-          d="M12 2.5L4.5 9.5L12 21.5L19.5 9.5L12 2.5Z"
+          d="M12 2.2L6.5 9.2L12 21.8L17.5 9.2L12 2.2Z"
           stroke="#71717a"
-          strokeWidth="1.6"
+          strokeWidth="1.5"
           strokeLinejoin="round"
         />
-        <path d="M4.5 9.5H19.5" stroke="#52525b" strokeWidth="1.2" />
+        <path d="M6.5 9.2H17.5" stroke="#52525b" strokeWidth="1.2" />
+        <path d="M12 2.2V21.8" stroke="#52525b" strokeWidth="1" strokeOpacity="0.6" />
       </svg>
     );
   }
@@ -48,33 +49,45 @@ export function CrystalBadge({
         title="Crystel Lite"
         aria-label="Crystel Lite"
         className={`inline-flex items-center justify-center shrink-0 ${className}`}
-        style={{ filter: 'drop-shadow(0 0 4px rgba(56, 189, 248, 0.55))' }}
+        style={{ filter: 'drop-shadow(0 0 5px rgba(56, 189, 248, 0.55))' }}
       >
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
           <defs>
-            <linearGradient id="clite-outer" x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#bae6fd" />
-              <stop offset="50%" stopColor="#38bdf8" />
-              <stop offset="100%" stopColor="#0284c7" />
+            <linearGradient id="cl-left" x1="6" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#e0f2fe" />
+              <stop offset="45%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#0369a1" />
             </linearGradient>
-            <linearGradient id="clite-top" x1="12" y1="2" x2="12" y2="10" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#f0f9ff" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.4" />
+            <linearGradient id="cl-right" x1="12" y1="2" x2="18" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#7dd3fc" />
+              <stop offset="55%" stopColor="#0ea5e9" />
+              <stop offset="100%" stopColor="#0c4a6e" />
+            </linearGradient>
+            <linearGradient id="cl-crown" x1="12" y1="1.5" x2="12" y2="10.5" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
+              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.2" />
             </linearGradient>
           </defs>
+          {/* Left spire half */}
+          <path d="M12 1.5L5.2 9.8L12 22.5V1.5Z" fill="url(#cl-left)" />
+          {/* Right spire half */}
+          <path d="M12 1.5L18.8 9.8L12 22.5V1.5Z" fill="url(#cl-right)" />
+          {/* Diagonal internal refraction facets */}
+          <path d="M12 1.5L8.6 10L12 14.2V1.5Z" fill="url(#cl-crown)" />
+          <path d="M5.2 9.8L8.6 10L12 22.5L5.2 9.8Z" fill="#0284c7" fillOpacity="0.35" />
+          <path d="M18.8 9.8L15.4 10L12 22.5L18.8 9.8Z" fill="#082f49" fillOpacity="0.38" />
+          <path d="M8.6 10H15.4L12 14.2L8.6 10Z" fill="#e0f2fe" fillOpacity="0.45" />
+          {/* Crisp rim highlight */}
           <path
-            d="M12 2L4.5 9.2L12 22L19.5 9.2L12 2Z"
-            fill="url(#clite-outer)"
-          />
-          <path d="M12 2L8.2 9.2H15.8L12 2Z" fill="url(#clite-top)" />
-          <path d="M8.2 9.2L12 22L15.8 9.2H8.2Z" fill="#e0f2fe" fillOpacity="0.28" />
-          <path
-            d="M12 2L4.5 9.2L12 22L19.5 9.2L12 2Z"
+            d="M12 1.5L5.2 9.8L12 22.5L18.8 9.8L12 1.5Z"
             stroke="#e0f2fe"
-            strokeOpacity="0.6"
-            strokeWidth="0.8"
+            strokeOpacity="0.72"
+            strokeWidth="0.75"
             strokeLinejoin="round"
           />
+          <path d="M5.2 9.8L12 14.2L18.8 9.8" stroke="#f0f9ff" strokeOpacity="0.45" strokeWidth="0.65" />
+          {/* Specular spark */}
+          <circle cx="9.2" cy="6.2" r="0.9" fill="#ffffff" fillOpacity="0.95" />
         </svg>
       </span>
     );
@@ -85,39 +98,71 @@ export function CrystalBadge({
       title="Crystel"
       aria-label="Crystel"
       className={`inline-flex items-center justify-center shrink-0 ${className}`}
-      style={{ filter: 'drop-shadow(0 0 6px rgba(192, 132, 252, 0.72))' }}
+      style={{ filter: 'drop-shadow(0 0 7px rgba(192, 132, 252, 0.72))' }}
     >
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         <defs>
-          <linearGradient id="crystel-body" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
+          <linearGradient id="cr-main" x1="6" y1="2" x2="18" y2="22" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#67e8f9" />
-            <stop offset="42%" stopColor="#a855f7" />
+            <stop offset="40%" stopColor="#a855f7" />
             <stop offset="100%" stopColor="#ec4899" />
           </linearGradient>
-          <linearGradient id="crystel-facet-l" x1="5" y1="9" x2="12" y2="21" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#a855f7" stopOpacity="0.1" />
+          <linearGradient id="cr-wing-l" x1="1" y1="8" x2="9" y2="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#22d3ee" />
+            <stop offset="100%" stopColor="#6366f1" />
+          </linearGradient>
+          <linearGradient id="cr-wing-r" x1="15" y1="8" x2="23" y2="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#c084fc" />
+            <stop offset="100%" stopColor="#db2777" />
+          </linearGradient>
+          <linearGradient id="cr-shine" x1="12" y1="1.5" x2="12" y2="11" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#f5d0fe" stopOpacity="0.2" />
           </linearGradient>
         </defs>
+        {/* Left side crystal shard */}
         <path
-          d="M7 3.5H17L21.5 9.2L12 21.5L2.5 9.2L7 3.5Z"
-          fill="url(#crystel-body)"
-        />
-        <path d="M7 3.5L9.2 9.2H14.8L17 3.5H7Z" fill="#ffffff" fillOpacity="0.48" />
-        <path d="M2.5 9.2H9.2L12 21.5L2.5 9.2Z" fill="url(#crystel-facet-l)" />
-        <path d="M9.2 9.2H14.8L12 21.5L9.2 9.2Z" fill="#f5d0fe" fillOpacity="0.32" />
-        <path
-          d="M7 3.5H17L21.5 9.2L12 21.5L2.5 9.2L7 3.5Z"
-          stroke="#fae8ff"
-          strokeOpacity="0.7"
-          strokeWidth="0.85"
+          d="M5.4 7.5L1.8 11.8L8.4 20.5L7.4 10.6L5.4 7.5Z"
+          fill="url(#cr-wing-l)"
+          stroke="#cffafe"
+          strokeOpacity="0.55"
+          strokeWidth="0.6"
           strokeLinejoin="round"
         />
-        {/* Tiny corner star glint */}
+        {/* Right side crystal shard */}
         <path
-          d="M19.8 2.2L20.3 3.7L21.8 4.2L20.3 4.7L19.8 6.2L19.3 4.7L17.8 4.2L19.3 3.7L19.8 2.2Z"
+          d="M18.6 7.5L22.2 11.8L15.6 20.5L16.6 10.6L18.6 7.5Z"
+          fill="url(#cr-wing-r)"
+          stroke="#fce7f3"
+          strokeOpacity="0.55"
+          strokeWidth="0.6"
+          strokeLinejoin="round"
+        />
+        {/* Center royal crystal spire */}
+        <path
+          d="M12 1.8L6.2 9.4L12 22.4L17.8 9.4L12 1.8Z"
+          fill="url(#cr-main)"
+        />
+        {/* Facet highlights */}
+        <path d="M12 1.8L9.2 9.4H14.8L12 1.8Z" fill="url(#cr-shine)" />
+        <path d="M9.2 9.4L12 22.4L14.8 9.4H9.2Z" fill="#f5d0fe" fillOpacity="0.34" />
+        <path d="M6.2 9.4L9.2 9.4L12 22.4L6.2 9.4Z" fill="#ffffff" fillOpacity="0.22" />
+        <path d="M17.8 9.4L14.8 9.4L12 22.4L17.8 9.4Z" fill="#701a75" fillOpacity="0.32" />
+        {/* Crisp outer rim */}
+        <path
+          d="M12 1.8L6.2 9.4L12 22.4L17.8 9.4L12 1.8Z"
+          stroke="#fae8ff"
+          strokeOpacity="0.82"
+          strokeWidth="0.75"
+          strokeLinejoin="round"
+        />
+        {/* Top-right star glint */}
+        <path
+          d="M19.8 1.8L20.3 3.4L21.9 3.9L20.3 4.4L19.8 6L19.3 4.4L17.7 3.9L19.3 3.4L19.8 1.8Z"
           fill="#ffffff"
         />
+        {/* Bottom-left tiny twinkle */}
+        <circle cx="4.3" cy="5.2" r="0.85" fill="#e0f2fe" />
       </svg>
     </span>
   );
