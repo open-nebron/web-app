@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Globe, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
+import { Calendar, Gem, Globe, HardDrive, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { useChatStore } from '@/lib/chat-store';
@@ -27,6 +27,7 @@ import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
 import { ReportDialog } from '@/components/reports/ReportDialog';
 import { StoryComposer } from '@/components/stories/story-composer';
 import { StoryViewer } from '@/components/stories/story-viewer';
+import { CrystelModal } from '@/components/plans/crystel-modal';
 import { useUserStories } from '@/hooks/useStories';
 import { socialApi } from '@/lib/social-api';
 import { exploreApi } from '@/lib/explore-api';
@@ -50,6 +51,7 @@ export function ProfileHeader({
   const [reportOpen, setReportOpen] = React.useState(false);
   const [storyComposerOpen, setStoryComposerOpen] = React.useState(false);
   const [storyViewerOpen, setStoryViewerOpen] = React.useState(false);
+  const [crystelOpen, setCrystelOpen] = React.useState(false);
   const [bioExpanded, setBioExpanded] = React.useState(false);
   const [followListKind, setFollowListKind] = React.useState<'followers' | 'following' | null>(null);
   const myPresenceState = useChatStore((s) => s.myPresenceState);
@@ -229,6 +231,19 @@ export function ProfileHeader({
                 <Plus className="mr-1.5 h-4 w-4" />
                 Add to story
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCrystelOpen(true)}
+                data-testid="profile-boost-btn"
+                className="border-purple-500/40 text-purple-400 hover:bg-purple-500/10 hover:text-purple-300"
+              >
+                <Gem className="mr-1.5 h-4 w-4" />
+                {profile.premiumPlan && profile.premiumPlan !== 'free'
+                  ? profile.premiumBadgeLabel || 'Crystel'
+                  : 'Boost'}
+              </Button>
               <ProfileQrDialog profile={profile} />
               {onInlineEditClick ? (
                 <Button
@@ -285,6 +300,24 @@ export function ProfileHeader({
               category={profile.verificationCategory}
               size="lg"
             />
+            {profile.premiumPlan && profile.premiumPlan !== 'free' && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border"
+                style={{
+                  color: profile.premiumBadgeColor || '#a855f7',
+                  borderColor: `${profile.premiumBadgeColor || '#a855f7'}55`,
+                  backgroundColor: `${profile.premiumBadgeColor || '#a855f7'}1a`,
+                }}
+              >
+                <Gem className="h-3 w-3" />
+                {profile.premiumBadgeLabel || (profile.premiumPlan === 'crystel' ? 'CRYSTEL' : 'LITE')}
+              </span>
+            )}
+            {(profile.driveBoostGb ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/30 px-2 py-0.5 text-[10px] font-semibold text-sky-400">
+                <HardDrive className="h-3 w-3" /> +{profile.driveBoostGb} GB Drive
+              </span>
+            )}
             <span
               title={presenceTooltip}
               aria-label={presenceTooltip}
@@ -523,6 +556,8 @@ export function ProfileHeader({
           </div>
         </DialogContent>
       </Dialog>
+
+      <CrystelModal open={crystelOpen} onOpenChange={setCrystelOpen} />
     </div>
   );
 }
