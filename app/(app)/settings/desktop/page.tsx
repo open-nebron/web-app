@@ -3,11 +3,13 @@
 import * as React from 'react';
 import {
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Loader2,
   Monitor,
   RefreshCw,
+  RotateCcw,
   Save,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -52,8 +54,8 @@ export default function DesktopSettingsPage() {
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold">You&apos;re using Nebron in the browser</h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Install the desktop app for system tray support, close-to-tray voice call protection,
-                  global mute / deafen / push-to-talk shortcuts, native notifications, and <code>nebron://</code> deep links.
+                  Install the desktop app for system tray support with unread badge dot, close-to-tray voice call protection,
+                  global mute / deafen / push-to-talk shortcuts, persistent zoom, native notifications, and <code>nebron://</code> deep links.
                 </p>
               </div>
             </div>
@@ -115,6 +117,31 @@ export default function DesktopSettingsPage() {
     }
   };
 
+  const handleZoomChange = (factor: number) => {
+    if (!settings) return;
+    const clamped = Math.min(1.5, Math.max(0.7, Math.round(factor * 20) / 20));
+    setSettings({ ...settings, zoomFactor: clamped });
+    if (bridge.setZoom) {
+      void bridge.setZoom(clamped);
+    }
+  };
+
+  const handleCopyDiagnostics = async () => {
+    const text = [
+      `Nebron Desktop v${bridge.version}`,
+      `Platform: ${bridge.platform}`,
+      `Server: ${settings?.serverUrl ?? 'https://app.nebron.live'}`,
+      `Zoom: ${Math.round(((settings?.zoomFactor ?? 1) * 100))}%`,
+      `Tray Badge: ${settings?.badgeOnTray !== false ? 'on' : 'off'}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatusMsg('Diagnostics copied to clipboard.');
+    } catch {
+      setStatusMsg('Could not copy diagnostics.');
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-2xl">
       <SettingsSection
@@ -147,7 +174,12 @@ export default function DesktopSettingsPage() {
                 {
                   key: 'notificationsEnabled' as const,
                   label: 'Native OS notifications',
-                  desc: 'Show system alerts for incoming calls and messages.',
+                  desc: 'Route message, mention, and incoming call alerts through system notifications.',
+                },
+                {
+                  key: 'badgeOnTray' as const,
+                  label: 'Unread badge on tray icon',
+                  desc: 'Show a red notification dot on the system tray icon when you have unread messages.',
                 },
               ].map((item) => (
                 <div key={item.key} className="flex items-center justify-between gap-4 p-4">
@@ -157,12 +189,46 @@ export default function DesktopSettingsPage() {
                   </div>
                   <input
                     type="checkbox"
-                    checked={Boolean(settings[item.key])}
+                    checked={item.key === 'badgeOnTray' ? settings.badgeOnTray !== false : Boolean(settings[item.key])}
                     onChange={(e) => setSettings({ ...settings, [item.key]: e.target.checked })}
                     className="h-4 w-4 accent-indigo-500 shrink-0"
                   />
                 </div>
               ))}
+            </div>
+
+            <div className="rounded-xl border bg-card p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-semibold">Interface Zoom</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Use <code>Ctrl +</code> / <code>Ctrl −</code> / <code>Ctrl 0</code> anytime.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs tabular-nums w-11 text-right">
+                    {Math.round((settings.zoomFactor ?? 1) * 100)}%
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleZoomChange(1)}
+                    className="h-7 px-2 text-[11px]"
+                  >
+                    Reset
+                  </Button>
+                </div>
+              </div>
+              <input
+                type="range"
+                min={0.7}
+                max={1.5}
+                step={0.05}
+                value={settings.zoomFactor ?? 1}
+                onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
+                className="w-full accent-indigo-500"
+              />
             </div>
 
             <div className="rounded-xl border bg-card p-4 space-y-3">
@@ -235,6 +301,30 @@ export default function DesktopSettingsPage() {
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
                 Check for Updates
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (bridge.reload) {
+                    void bridge.reload();
+                  } else {
+                    window.location.reload();
+                  }
+                }}
+                className="gap-1.5"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reload App
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void handleCopyDiagnostics()}
+                className="gap-1.5"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy Diagnostics
               </Button>
               {updateInfo?.available && (
                 <Button
