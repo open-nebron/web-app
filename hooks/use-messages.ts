@@ -145,8 +145,8 @@ export function useMessages(
       return lastPage.data[lastPage.data.length - 1].id;
     },
     enabled: isValidId && Boolean(accessToken),
-    staleTime: 60 * 1000,
-    gcTime: 10 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 

@@ -7,13 +7,29 @@ import { CreateSpaceDialog } from '@/components/spaces/create-space-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useMySpaces } from '@/hooks/useSpaces';
+import { useQueryClient } from '@tanstack/react-query';
+import { spacesQueryKeys, useMySpaces } from '@/hooks/useSpaces';
+import { spacesApi } from '@/lib/spaces-api';
 import { normalizeStorageUrl } from '@/lib/utils';
 import { ArrowRight, Compass, Layers, Plus } from 'lucide-react';
 
 export default function SpacesIndexPage() {
+  const queryClient = useQueryClient();
   const { data: spaces = [], isLoading } = useMySpaces();
   const [dialogOpen, setDialogOpen] = useState(false);
+
+  const handlePrefetchSpace = (spaceId: string) => {
+    void queryClient.prefetchQuery({
+      queryKey: spacesQueryKeys.detail(spaceId),
+      queryFn: () => spacesApi.getSpaceDetail(spaceId),
+      staleTime: 2 * 60 * 1000,
+    });
+    void queryClient.prefetchQuery({
+      queryKey: spacesQueryKeys.members(spaceId),
+      queryFn: () => spacesApi.listMembers(spaceId, { limit: 100 }),
+      staleTime: 2 * 60 * 1000,
+    });
+  };
 
   return (
     <div>
@@ -78,6 +94,7 @@ export default function SpacesIndexPage() {
                 <Link
                   key={space.id}
                   href={`/spaces/${space.id}`}
+                  onMouseEnter={() => handlePrefetchSpace(space.id)}
                   data-testid={`spaces-directory-card-${space.id}`}
                   className="group block rounded-xl border bg-card p-4 hover:border-primary/50 transition-colors shadow-sm"
                 >

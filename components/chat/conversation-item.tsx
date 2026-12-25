@@ -13,7 +13,8 @@ import { usePresence } from '@/hooks/use-presence';
 import { useTyping } from '@/hooks/use-typing';
 import { stripChatMarkdown } from '@/lib/chat-markdown';
 import { Users, BellOff, Pin, MailOpen, Mail } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { chatApi } from '@/lib/chat-api';
 import { cn } from '@/lib/utils';
 
@@ -38,8 +39,14 @@ export const ConversationItem = React.memo(function ConversationItem({
   onToggleUnread,
   onMute,
 }: ConversationItemProps) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
   const isDirect = conversation.kind === 'direct';
-  const { data: peerUser } = useUser(isDirect ? conversation.peerUserId : undefined);
+  // Only fetch peer user when peerProfile is missing (eliminates N+1 burst!)
+  const { data: peerUser } = useUser(
+    isDirect && !conversation.peerProfile ? conversation.peerUserId : undefined
+  );
+  const resolvedPeer = conversation.peerProfile || peerUser;
   const presence = usePresence(isDirect ? conversation.peerUserId : undefined);
   const typingUsers = useTyping(conversation.id);
   const isTyping = typingUsers.length > 0;
@@ -51,18 +58,34 @@ export const ConversationItem = React.memo(function ConversationItem({
 
   // Determine display title
   const title = isDirect
-    ? peerUser?.name || peerUser?.username || 'User'
+    ? resolvedPeer?.name || resolvedPeer?.username || 'User'
     : conversation.name || 'Group Chat';
 
-  const avatarUrl = isDirect ? peerUser?.avatarUrl : undefined;
+  const avatarUrl = isDirect ? resolvedPeer?.avatarUrl : undefined;
   const initial = (title[0] || 'C').toUpperCase();
 
+  // Lazily fetch relationship only when context menu is opened (avoids 20-40 parallel requests on mount!)
   const { data: relationship } = useQuery({
     queryKey: ['relationship', conversation.peerUserId],
     queryFn: () => chatApi.getRelationship(conversation.peerUserId!),
-    enabled: Boolean(isDirect && conversation.peerUserId),
-    staleTime: 60 * 1000,
+    enabled: Boolean(isDirect && conversation.peerUserId && menuOpen),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
+
+  const handlePrefetch = () => {
+    router.prefetch(`/chat/${conversation.id}`);
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: ['messages', conversation.id],
+      queryFn: () => chatApi.listMessages(conversation.id, { limit: 30 }),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: (lastPage: { data?: { id: string }[]; hasMore?: boolean }) =>
+        !lastPage?.hasMore || !lastPage?.data?.length
+          ? undefined
+          : lastPage.data[lastPage.data.length - 1].id,
+      staleTime: 5 * 60 * 1000,
+    });
+  };
 
   const muteState = relationship?.mute || relationship?.muted;
   const isMuted = Boolean(muteState?.messages || muteState?.calls);
@@ -112,6 +135,7 @@ export const ConversationItem = React.memo(function ConversationItem({
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>
       <PopoverAnchor asChild>
         <div
+          onMouseEnter={handlePrefetch}
           onClick={() => {
             if (swipeSide) {
               setSwipeSide(null);

@@ -5,6 +5,7 @@ import {
   spacesApi,
   type ChannelPermissionOverride,
   type MuteDuration,
+  type Space,
   type SpaceChannelKind,
   type SpaceTemplateId,
   type SpaceVisibility,
@@ -38,20 +39,73 @@ export const spacesQueryKeys = {
 
 export function useMySpaces() {
   const status = useAuthStore((s) => s.status);
-  return useQuery({
+  const userId = useAuthStore((s) => s.user?.userId);
+  const cacheKey = userId ? `nebron:my-spaces-cache:${userId}` : null;
+
+  return useQuery<Space[]>({
     queryKey: spacesQueryKeys.mySpaces,
-    queryFn: () => spacesApi.listMySpaces(),
+    initialData: () => {
+      if (!cacheKey || typeof window === 'undefined') return undefined;
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        if (!raw) return undefined;
+        const parsed = JSON.parse(raw) as Space[];
+        return Array.isArray(parsed) && parsed.length > 0 ? parsed : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    initialDataUpdatedAt: 0,
+    queryFn: async () => {
+      const spaces = await spacesApi.listMySpaces();
+      if (cacheKey && typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(spaces));
+        } catch {
+          // ignore quota errors
+        }
+      }
+      return spaces;
+    },
     enabled: status === 'authenticated',
-    staleTime: 15 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
 export function useSpaceDetail(spaceId: string | undefined) {
-  return useQuery({
+  const cacheKey = spaceId ? `nebron:space-detail-cache:${spaceId}` : null;
+
+  type SpaceDetailData = Awaited<ReturnType<typeof spacesApi.getSpaceDetail>>;
+  return useQuery<SpaceDetailData>({
     queryKey: spacesQueryKeys.detail(spaceId || ''),
-    queryFn: () => spacesApi.getSpaceDetail(spaceId!),
+    initialData: () => {
+      if (!cacheKey || typeof window === 'undefined') return undefined;
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        if (!raw) return undefined;
+        return JSON.parse(raw) as SpaceDetailData;
+      } catch {
+        return undefined;
+      }
+    },
+    initialDataUpdatedAt: 0,
+    queryFn: async () => {
+      const detail = await spacesApi.getSpaceDetail(spaceId!);
+      if (cacheKey && typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(detail));
+        } catch {
+          // ignore quota errors
+        }
+      }
+      return detail;
+    },
     enabled: Boolean(spaceId),
-    staleTime: 10 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 20 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -60,7 +114,9 @@ export function useSpaceMembers(spaceId: string | undefined) {
     queryKey: spacesQueryKeys.members(spaceId || ''),
     queryFn: () => spacesApi.listMembers(spaceId!, { limit: 100 }),
     enabled: Boolean(spaceId),
-    staleTime: 10 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 20 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -69,7 +125,9 @@ export function useSpaceRoles(spaceId: string | undefined) {
     queryKey: spacesQueryKeys.roles(spaceId || ''),
     queryFn: () => spacesApi.listRoles(spaceId!),
     enabled: Boolean(spaceId),
-    staleTime: 10 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 20 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -78,7 +136,9 @@ export function useSpaceInvites(spaceId: string | undefined, enabled: boolean = 
     queryKey: spacesQueryKeys.invites(spaceId || ''),
     queryFn: () => spacesApi.listInvites(spaceId!),
     enabled: Boolean(spaceId) && enabled,
-    staleTime: 10 * 1000,
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -87,7 +147,9 @@ export function useSpaceBans(spaceId: string | undefined, enabled: boolean = tru
     queryKey: spacesQueryKeys.bans(spaceId || ''),
     queryFn: () => spacesApi.listBans(spaceId!),
     enabled: Boolean(spaceId) && enabled,
-    staleTime: 10 * 1000,
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -100,7 +162,9 @@ export function useChannelPermissions(
     queryKey: spacesQueryKeys.channelPermissions(spaceId || '', channelId || '', userId || ''),
     queryFn: () => spacesApi.getChannelPermissions(spaceId!, channelId!, userId!),
     enabled: Boolean(spaceId && channelId && userId),
-    staleTime: 5 * 1000,
+    staleTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
