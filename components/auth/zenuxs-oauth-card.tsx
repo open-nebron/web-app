@@ -34,6 +34,7 @@ export function ZenuxsOAuthCard() {
   const [loading, setLoading] = React.useState(false);
   const [waitingForBrowser, setWaitingForBrowser] = React.useState(false);
   const [browserUrl, setBrowserUrl] = React.useState<string | null>(null);
+  const [copied, setCopied] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const autoStartedRef = React.useRef(false);
 
@@ -141,7 +142,13 @@ export function ZenuxsOAuthCard() {
 
       window.location.href = `${cfg.authServer.replace(/\/+$/, '')}/oauth/authorize?${qs.toString()}`;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to start sign in');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'string' && err.trim()
+            ? err
+            : 'Unable to start sign in';
+      setError(msg);
       setLoading(false);
     }
   };
@@ -184,9 +191,27 @@ export function ZenuxsOAuthCard() {
               : 'Continue with Zenuxs'}
         </Button>
         {waitingForBrowser && browserUrl && (
-          <p className="text-center text-xs text-muted-foreground">
-            Browser didn&apos;t open? Click <strong>Open Browser Again</strong> above.
-          </p>
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                navigator.clipboard
+                  .writeText(browserUrl)
+                  .then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  })
+                  .catch(() => undefined);
+              }}
+            >
+              {copied ? 'Copied sign-in link!' : 'Copy Sign-In Link'}
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              Browser didn&apos;t open? Copy the link above and paste it into your browser.
+            </p>
+          </div>
         )}
       </CardContent>
     </Card>
