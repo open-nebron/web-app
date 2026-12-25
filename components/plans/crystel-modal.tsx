@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, Gem, HardDrive, Loader2, Sparkles, Wallet } from 'lucide-react';
+import { Check, ExternalLink, HardDrive, Loader2, Sparkles, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { CrystalBadge } from '@/components/plans/crystal-badge';
 import { plansApi, ZENUXS_WALLET_URL, type NebronPlan } from '@/lib/plans-api';
 import { ApiError } from '@/lib/api';
 
@@ -39,14 +40,15 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
       const res = await plansApi.purchase(plan.id, billing);
       setFeedback({
         type: 'ok',
-        text: `Activated ${res.planName} (${res.billingCycle})!${
-          res.driveBoostGb > 0 ? ` +${res.driveBoostGb} GB Zenuxs Drive boost applied.` : ''
-        } Wallet balance: ₹${res.walletBalance}.`,
+        text: `${res.planName} active (${res.billingCycle})${
+          res.driveBoostGb > 0 ? ` · +${res.driveBoostGb} GB Drive` : ''
+        } · Wallet ₹${res.walletBalance}`,
       });
       await Promise.all([
         refetch(),
         queryClient.invalidateQueries({ queryKey: ['profile'] }),
         queryClient.invalidateQueries({ queryKey: ['me'] }),
+        queryClient.invalidateQueries({ queryKey: ['user'] }),
       ]);
       onDone?.();
     } catch (err) {
@@ -64,208 +66,198 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
 
   if (isLoading || !data) {
     return (
-      <div className="flex items-center justify-center py-12 text-sm text-muted-foreground gap-2">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading Crystel plans &amp; Zenuxs Wallet…
+      <div className="flex items-center justify-center py-14 text-sm text-zinc-400 gap-2">
+        <Loader2 className="h-4 w-4 animate-spin text-purple-400" /> Loading plans…
       </div>
     );
   }
 
-  const paidBalance = data.wallet.balance;
+  const balance = data.wallet.balance;
 
   return (
     <div className="space-y-5">
-      {/* Wallet bar + billing toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/40 px-4 py-3">
+      {/* Compact wallet & billing strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/90 bg-zinc-950/70 px-4 py-2.5">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
-            <Wallet className="h-4 w-4" />
-          </div>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Zenuxs Hub Wallet</p>
-            <p className="text-sm font-bold font-mono">
-              {data.wallet.connected ? `₹${paidBalance.toFixed(2)}` : 'Unavailable'}
-            </p>
+          <Wallet className="h-4 w-4 text-emerald-400 shrink-0" />
+          <div className="flex items-baseline gap-2">
+            <span className="text-xs text-zinc-400">Wallet</span>
+            <span className="text-sm font-semibold font-mono text-white tabular-nums">
+              {data.wallet.connected ? `₹${balance.toFixed(2)}` : 'Offline'}
+            </span>
           </div>
           <a
             href={ZENUXS_WALLET_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-2 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted transition-colors"
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors"
           >
-            Add money <ExternalLink className="h-3 w-3" />
+            Top up <ExternalLink className="h-3 w-3 text-zinc-500" />
           </a>
         </div>
 
-        <div className="inline-flex rounded-lg border bg-background p-1 gap-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setBilling('monthly')}
-            className={`rounded-md px-3 py-1 font-semibold transition-colors ${
-              billing === 'monthly' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Monthly
-          </button>
-          <button
-            type="button"
-            onClick={() => setBilling('yearly')}
-            className={`rounded-md px-3 py-1 font-semibold transition-colors ${
-              billing === 'yearly' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Yearly
-          </button>
+        <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-xs">
+          {(['monthly', 'yearly'] as const).map((b) => (
+            <button
+              key={b}
+              type="button"
+              onClick={() => setBilling(b)}
+              className={`rounded-md px-3 py-1 font-medium capitalize transition-colors ${
+                billing === b ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {b}
+            </button>
+          ))}
         </div>
       </div>
-
-      {/* Active plan banner */}
-      {data.planId !== 'free' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-500/30 bg-purple-500/10 px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2 font-medium text-purple-200">
-            <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-            Active: <strong>{data.planName}</strong>
-            {data.driveBoostGb > 0 && (
-              <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px]">
-                +{data.driveBoostGb} GB Drive Boost
-              </span>
-            )}
-            {data.includedBoosts > 0 && (
-              <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px]">
-                {data.includedBoosts} Space Boosts
-              </span>
-            )}
-          </div>
-          {data.expiresAt && (
-            <span className="text-muted-foreground">
-              Renews / expires {new Date(data.expiresAt).toLocaleDateString()}
-            </span>
-          )}
-        </div>
-      )}
 
       {feedback && (
         <div
           className={`rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
             feedback.type === 'ok'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-              : 'border-rose-500/30 bg-rose-500/10 text-rose-400'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+              : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
           }`}
         >
           {feedback.text}
         </div>
       )}
 
-      {/* Plans grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* Tier Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         {data.plans.map((plan) => {
           const price = billing === 'yearly' ? plan.yearlyPriceInr : plan.monthlyPriceInr;
           const isCurrent = data.planId === plan.id;
+          const isLite = plan.id === 'crystel_lite';
+          const isCrystel = plan.id === 'crystel';
           const driveGb = Number(plan.limits?.zenuxsDriveBoostGb ?? 0);
           const spaceBoosts = Number(plan.limits?.includedBoosts ?? 0);
-          const shortWallet = plan.id !== 'free' && data.wallet.connected && paidBalance < price;
+          const shortWallet = plan.id !== 'free' && data.wallet.connected && balance < price;
+
+          const cardClass = isCrystel
+            ? 'bg-gradient-to-b from-violet-950/70 via-[#120d1d] to-[#0a0a0e] border-violet-500/45 shadow-[0_0_32px_-12px_rgba(168,85,247,0.55)]'
+            : isLite
+            ? 'bg-gradient-to-b from-sky-950/45 via-[#0b1118] to-[#0a0a0e] border-sky-500/30'
+            : 'bg-[#0b0b0e] border-zinc-800/80';
 
           return (
             <div
               key={plan.id}
-              className="flex flex-col rounded-xl border bg-card p-4 space-y-3"
-              style={{
-                borderColor: plan.highlighted ? `${plan.badgeColor}88` : undefined,
-              }}
+              className={`relative flex flex-col rounded-2xl border p-5 space-y-4 overflow-hidden ${cardClass}`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border shrink-0"
-                    style={{
-                      backgroundColor: `${plan.badgeColor}1a`,
-                      borderColor: `${plan.badgeColor}40`,
-                      color: plan.badgeColor,
-                    }}
-                  >
-                    <Gem className="h-4 w-4" />
-                  </div>
+              {/* Top accent hairline for Lite & Crystel */}
+              {isCrystel && (
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400 via-violet-500 to-pink-500" />
+              )}
+              {isLite && (
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sky-400 to-cyan-300" />
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <CrystalBadge plan={plan.id} size={24} showEmpty />
                   <div>
-                    <h3 className="text-sm font-bold leading-tight">{plan.name}</h3>
-                    {plan.badgeLabel && (
-                      <span
-                        className="text-[9px] font-bold uppercase tracking-wider"
-                        style={{ color: plan.badgeColor }}
-                      >
-                        {plan.badgeLabel}
-                      </span>
-                    )}
+                    <h3 className="text-sm font-bold text-white leading-tight">{plan.name}</h3>
+                    <p className="text-[11px] text-zinc-500">
+                      {isCrystel ? 'Full perks' : isLite ? 'Essential perks' : 'Standard'}
+                    </p>
                   </div>
                 </div>
                 {isCurrent && (
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
-                    Current
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      isCrystel
+                        ? 'bg-violet-500/20 text-violet-200'
+                        : isLite
+                        ? 'bg-sky-500/20 text-sky-200'
+                        : 'bg-zinc-800 text-zinc-300'
+                    }`}
+                  >
+                    Active
                   </span>
                 )}
               </div>
 
-              <div className="flex items-baseline gap-1">
-                <span className="text-2xl font-bold font-mono">
-                  {price === 0 ? 'Free' : `₹${price}`}
-                </span>
-                {price > 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    /{billing === 'yearly' ? 'yr' : 'mo'}
+              <div>
+                <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                  <span className="text-3xl font-bold text-white">
+                    {price === 0 ? 'Free' : `₹${price}`}
                   </span>
+                  {price > 0 && (
+                    <span className="text-xs text-zinc-500">
+                      /{billing === 'yearly' ? 'yr' : 'mo'}
+                    </span>
+                  )}
+                </div>
+                {isCurrent && data.expiresAt && (
+                  <p className="text-[11px] text-zinc-400 mt-1">
+                    Until {new Date(data.expiresAt).toLocaleDateString()}
+                  </p>
                 )}
               </div>
 
               {(driveGb > 0 || spaceBoosts > 0) && (
                 <div className="flex flex-wrap gap-1.5">
                   {driveGb > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold">
-                      <HardDrive className="h-3 w-3 text-sky-400" /> +{driveGb} GB Drive
+                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+                      <HardDrive className="h-3 w-3" /> +{driveGb} GB Drive
                     </span>
                   )}
                   {spaceBoosts > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold">
-                      <Sparkles className="h-3 w-3 text-purple-400" /> {spaceBoosts} Space Boosts
+                    <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-300">
+                      <Sparkles className="h-3 w-3" /> {spaceBoosts} Boosts
                     </span>
                   )}
                 </div>
               )}
 
-              <ul className="space-y-1.5 text-xs text-muted-foreground flex-1">
+              <ul className="space-y-2 text-xs text-zinc-300 flex-1">
                 {plan.features.map((feat, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <Check className="h-3.5 w-3.5 shrink-0 mt-0.5" style={{ color: plan.badgeColor }} />
+                  <li key={i} className="flex items-start gap-2">
+                    <Check
+                      className="h-3.5 w-3.5 shrink-0 mt-0.5"
+                      style={{ color: isCrystel ? '#c084fc' : isLite ? '#38bdf8' : '#71717a' }}
+                    />
                     <span>{feat}</span>
                   </li>
                 ))}
               </ul>
 
               {plan.id === 'free' ? (
-                <Button variant="outline" size="sm" disabled className="w-full">
-                  {isCurrent ? 'Active plan' : 'Free tier'}
-                </Button>
+                <div className="w-full rounded-lg border border-zinc-800/80 py-2 text-center text-xs font-medium text-zinc-500">
+                  {isCurrent ? 'Your plan' : 'Included'}
+                </div>
               ) : shortWallet ? (
-                <Button asChild variant="outline" size="sm" className="w-full">
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-zinc-700 hover:bg-zinc-800"
+                >
                   <a href={ZENUXS_WALLET_URL} target="_blank" rel="noopener noreferrer">
-                    Top up ₹{(price - paidBalance).toFixed(0)} in Wallet
+                    Add ₹{(price - balance).toFixed(0)} to Wallet
                   </a>
                 </Button>
               ) : (
-                <Button
-                  size="sm"
+                <button
+                  type="button"
                   disabled={buyingId !== null}
                   onClick={() => void handlePurchase(plan)}
-                  className="w-full text-white"
-                  style={{ backgroundColor: plan.badgeColor }}
+                  className={`w-full rounded-lg py-2 text-xs font-semibold text-white transition-all disabled:opacity-50 ${
+                    isCrystel
+                      ? 'bg-gradient-to-r from-cyan-500 via-violet-600 to-pink-600 hover:brightness-110'
+                      : 'bg-sky-600 hover:bg-sky-500'
+                  }`}
                 >
-                  {buyingId === plan.id ? (
-                    <>
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Processing…
-                    </>
-                  ) : isCurrent ? (
-                    `Extend · Pay ₹${price}`
-                  ) : (
-                    `Pay ₹${price} with Wallet`
-                  )}
-                </Button>
+                  {buyingId === plan.id
+                    ? 'Processing…'
+                    : isCurrent
+                    ? `Extend · ₹${price}`
+                    : isCrystel && data.planId === 'crystel_lite'
+                    ? `Upgrade · ₹${price}`
+                    : `Get ${plan.name} · ₹${price}`}
+                </button>
               )}
             </div>
           );
@@ -278,14 +270,14 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
 export function CrystelModal({ open, onOpenChange }: CrystelModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-[#070709] border-zinc-800">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Gem className="h-5 w-5 text-purple-400" />
-            Nebron Crystel &amp; Storage Boost
+          <DialogTitle className="flex items-center gap-2.5 text-white">
+            <CrystalBadge plan="crystel" size={22} />
+            Nebron Crystel
           </DialogTitle>
-          <DialogDescription>
-            Upgrade instantly using your Zenuxs Hub Wallet balance. Includes Space Boosts and Zenuxs Drive storage.
+          <DialogDescription className="text-zinc-400">
+            Distinct profile theme, crystal badge, Space Boosts, and extra Zenuxs Drive storage via Wallet.
           </DialogDescription>
         </DialogHeader>
         <CrystelUpgradeContent />

@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { format, parseISO } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Gem, Globe, HardDrive, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
+import { Calendar, Globe, HardDrive, Link2, MapPin, Pencil, Sparkles, Flag, Plus, Users } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { useChatStore } from '@/lib/chat-store';
@@ -28,6 +28,7 @@ import { ReportDialog } from '@/components/reports/ReportDialog';
 import { StoryComposer } from '@/components/stories/story-composer';
 import { StoryViewer } from '@/components/stories/story-viewer';
 import { CrystelModal } from '@/components/plans/crystel-modal';
+import { CrystalBadge } from '@/components/plans/crystal-badge';
 import { useUserStories } from '@/hooks/useStories';
 import { socialApi } from '@/lib/social-api';
 import { exploreApi } from '@/lib/explore-api';
@@ -140,6 +141,13 @@ export function ProfileHeader({
     }
   }, [profile.createdAt]);
 
+  const planTier: 'free' | 'crystel_lite' | 'crystel' =
+    profile.premiumPlan === 'crystel' || profile.premiumPlan === 'crystel_lite'
+      ? profile.premiumPlan
+      : 'free';
+  const isCrystel = planTier === 'crystel';
+  const isLite = planTier === 'crystel_lite';
+
   const dobFormatted = React.useMemo(() => {
     if (!profile.dateOfBirth) return null;
     try {
@@ -150,9 +158,36 @@ export function ProfileHeader({
   }, [profile.dateOfBirth]);
 
   return (
-    <div className="relative border-b bg-card pb-6">
+    <div
+      data-plan-tier={planTier}
+      className={cn(
+        'relative border-b pb-6 overflow-hidden',
+        isCrystel
+          ? 'bg-gradient-to-b from-[#170c26] via-[#0e0a16] to-card border-violet-500/40 shadow-[0_12px_48px_-24px_rgba(168,85,247,0.55)]'
+          : isLite
+          ? 'bg-gradient-to-b from-[#081926] via-[#0a1118] to-card border-sky-500/35'
+          : 'bg-card'
+      )}
+    >
+      {/* Prismatic bottom hairline for Crystel / Lite */}
+      {isCrystel && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-cyan-400 via-violet-500 to-pink-500" />
+      )}
+      {isLite && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-sky-500/80 via-cyan-300 to-blue-500/80" />
+      )}
+
       {/* Banner */}
-      <div className="group relative h-48 sm:h-64 w-full bg-gradient-to-r from-muted/80 via-muted to-muted/60 overflow-hidden">
+      <div
+        className={cn(
+          'group relative h-48 sm:h-64 w-full overflow-hidden',
+          isCrystel
+            ? 'bg-[radial-gradient(ellipse_at_top_left,_rgba(103,232,249,0.35),_transparent_45%),radial-gradient(ellipse_at_top_right,_rgba(236,72,153,0.35),_transparent_48%),linear-gradient(135deg,#1e1033_0%,#0f172a_55%,#2e1065_100%)]'
+            : isLite
+            ? 'bg-[radial-gradient(ellipse_at_top_right,_rgba(56,189,248,0.32),_transparent_50%),linear-gradient(135deg,#082f49_0%,#0c192c_55%,#0369a1_100%)]'
+            : 'bg-gradient-to-r from-muted/80 via-muted to-muted/60'
+        )}
+      >
         {profile.bannerUrl && (
           <OptimizedImage
             src={normalizeStorageUrl(profile.bannerUrl)}
@@ -194,9 +229,15 @@ export function ProfileHeader({
               data-ring={hasActiveStories ? (userStoryGroup?.hasUnviewed ? 'unviewed' : 'viewed') : 'none'}
               className={cn(
                 'rounded-full transition-transform',
-                hasActiveStories && 'cursor-pointer hover:scale-[1.02] p-1',
+                hasActiveStories
+                  ? 'cursor-pointer hover:scale-[1.02] p-1'
+                  : isCrystel || isLite
+                  ? 'p-[3px]'
+                  : '',
                 hasActiveStories && userStoryGroup?.hasUnviewed && 'bg-gradient-to-tr from-blue-600 via-sky-500 to-cyan-400',
-                hasActiveStories && !userStoryGroup?.hasUnviewed && 'bg-muted-foreground/40'
+                hasActiveStories && !userStoryGroup?.hasUnviewed && 'bg-muted-foreground/40',
+                !hasActiveStories && isCrystel && 'bg-gradient-to-tr from-cyan-400 via-violet-500 to-pink-500 shadow-[0_0_24px_rgba(168,85,247,0.55)]',
+                !hasActiveStories && isLite && 'bg-gradient-to-tr from-sky-500 via-cyan-300 to-blue-500 shadow-[0_0_16px_rgba(56,189,248,0.45)]'
               )}
             >
               <Avatar className="h-28 w-28 sm:h-32 sm:w-32 border-4 border-card shadow-lg ring-2 ring-transparent hover:ring-primary/50 transition-all">
@@ -236,13 +277,18 @@ export function ProfileHeader({
                 variant="outline"
                 size="sm"
                 onClick={() => setCrystelOpen(true)}
-                data-testid="profile-boost-btn"
-                className="border-purple-500/40 text-purple-400 hover:bg-purple-500/10 hover:text-purple-300"
+                data-testid="profile-crystel-btn"
+                className={cn(
+                  'gap-1.5 font-semibold',
+                  isCrystel
+                    ? 'border-violet-500/50 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+                    : isLite
+                    ? 'border-sky-400/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+                    : 'border-zinc-700 text-zinc-200 hover:bg-zinc-800'
+                )}
               >
-                <Gem className="mr-1.5 h-4 w-4" />
-                {profile.premiumPlan && profile.premiumPlan !== 'free'
-                  ? profile.premiumBadgeLabel || 'Crystel'
-                  : 'Boost'}
+                <CrystalBadge plan={planTier} size={15} showEmpty />
+                {isCrystel ? 'Crystel' : isLite ? 'Lite' : 'Crystel'}
               </Button>
               <ProfileQrDialog profile={profile} />
               {onInlineEditClick ? (
@@ -300,22 +346,13 @@ export function ProfileHeader({
               category={profile.verificationCategory}
               size="lg"
             />
-            {profile.premiumPlan && profile.premiumPlan !== 'free' && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border"
-                style={{
-                  color: profile.premiumBadgeColor || '#a855f7',
-                  borderColor: `${profile.premiumBadgeColor || '#a855f7'}55`,
-                  backgroundColor: `${profile.premiumBadgeColor || '#a855f7'}1a`,
-                }}
-              >
-                <Gem className="h-3 w-3" />
-                {profile.premiumBadgeLabel || (profile.premiumPlan === 'crystel' ? 'CRYSTEL' : 'LITE')}
-              </span>
-            )}
+            <CrystalBadge plan={planTier} size={20} />
             {(profile.driveBoostGb ?? 0) > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/30 px-2 py-0.5 text-[10px] font-semibold text-sky-400">
-                <HardDrive className="h-3 w-3" /> +{profile.driveBoostGb} GB Drive
+              <span
+                title={`+${profile.driveBoostGb} GB Zenuxs Drive`}
+                className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 text-[10px] font-mono font-semibold text-sky-300"
+              >
+                <HardDrive className="h-3 w-3" />+{profile.driveBoostGb}G
               </span>
             )}
             <span
@@ -334,7 +371,13 @@ export function ProfileHeader({
 
         {/* Stats: Posts, Reels, Followers, Following, Total likes */}
         <div
-          className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-sm"
+          className={cn(
+            'flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 text-sm',
+            isCrystel &&
+              'rounded-xl border border-violet-500/25 bg-violet-950/25 backdrop-blur-sm px-4 py-2.5',
+            isLite &&
+              'rounded-xl border border-sky-500/20 bg-sky-950/20 px-4 py-2.5'
+          )}
           data-testid="profile-stats-row"
         >
           <button
