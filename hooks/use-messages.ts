@@ -781,11 +781,19 @@ export function useMessages(
         }
       }
       // Keep the Mentions badge/list synced only when reading directly inside a Space channel.
-      const convList = queryClient.getQueryData<Conversation[]>(['conversations']);
-      const isDmOrGroup = Array.isArray(convList) && convList.some((c) => c.id === conversationId);
+      // Check ALL cached conversation lists (keys are ['conversations', kind], NOT ['conversations']).
+      const convLists = queryClient.getQueriesData<Conversation[]>({ queryKey: ['conversations'] });
+      const isDmOrGroup = convLists.some(
+        ([, list]) => Array.isArray(list) && list.some((c) => c.id === conversationId)
+      );
       if (isDmOrGroup) {
         return;
       }
+      const lastSync = (window as unknown as { __nebronLastMentionsSync?: number }).__nebronLastMentionsSync ?? 0;
+      if (Date.now() - lastSync < 60_000) {
+        return;
+      }
+      (window as unknown as { __nebronLastMentionsSync?: number }).__nebronLastMentionsSync = Date.now();
       void chatApi
         .listMentions({ limit: 40 })
         .then((res) => {

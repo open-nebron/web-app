@@ -72,9 +72,18 @@ export function AppSidebar() {
   }, [setPendingFollowRequestsCount]);
 
   React.useEffect(() => {
+    // Hydrate cached count immediately and throttle network call to once per 60s
+    const w = window as unknown as { __nebronLastMentionsSync?: number };
+    const cached = localStorage.getItem('nebron:unread-mentions-count');
+    if (cached !== null) {
+      const n = Number(cached);
+      if (!Number.isNaN(n)) setUnreadMentionsCount(n);
+    }
+    if (Date.now() - (w.__nebronLastMentionsSync ?? 0) < 60_000) return;
+    w.__nebronLastMentionsSync = Date.now();
     let cancelled = false;
     chatApi
-      .listMentions({ limit: 40 })
+      .listMentions({ limit: 20 })
       .then((res) => {
         if (cancelled) return;
         const count =
@@ -82,6 +91,11 @@ export function AppSidebar() {
             ? res.unreadCount
             : (res.data || []).filter((m) => !m.isRead).length;
         setUnreadMentionsCount(count);
+        try {
+          localStorage.setItem('nebron:unread-mentions-count', String(count));
+        } catch {
+          // ignore
+        }
       })
       .catch(() => undefined);
     return () => {
