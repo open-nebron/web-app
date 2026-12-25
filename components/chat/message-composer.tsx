@@ -19,6 +19,7 @@ import {
 } from './slash-command-form';
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
+import { VoiceNoteRecorder } from './voice-note-recorder';
 import { StickerPicker } from '@/components/stickers/sticker-picker';
 import { LocationPicker } from '@/components/location/location-picker';
 import {
@@ -107,34 +108,84 @@ export function MessageComposer({
   const [slashIndex, setSlashIndex] = useState(0);
   const [sendingCommand, setSendingCommand] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    Array<{
+      id: string;
+      file: File;
+      previewUrl: string | null;
+      progress: number | null;
+      error?: string;
+    }>
+  >([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const stageFiles = (files: File[]) => {
+    if (!files.length || isEditing) return;
+    const nextItems = files.map((file) => ({
+      id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      file,
+      previewUrl:
+        file.type.startsWith('image/') || file.type.startsWith('video/')
+          ? URL.createObjectURL(file)
+          : null,
+      progress: null as number | null,
+    }));
+    setPendingAttachments((prev) => [...prev, ...nextItems]);
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+
+  const removePendingAttachment = (id: string) => {
+    setPendingAttachments((prev) => {
+      const target = prev.find((a) => a.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((a) => a.id !== id);
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      pendingAttachments.forEach((a) => {
+        if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
+      });
+    };
+    // Cleanup staged object URLs only on unmount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = '';
-    if (!file || !conversationId) return;
-    setUploadingMedia(true);
-    try {
-      await uploadChatMedia({
-        file,
-        conversationId,
-        isEncrypted: false,
-        replyToId: replyingTo?.conversationId === conversationId ? replyingTo.id : undefined,
-      });
-      if (replyingTo) {
-        clearReplyingTo();
+    if (!files.length || !conversationId) return;
+    stageFiles(files);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (disabled || isEditing) return;
+    const clipboard = e.clipboardData;
+    if (!clipboard) return;
+    const files: File[] = [];
+    if (clipboard.items && clipboard.items.length > 0) {
+      for (const item of Array.from(clipboard.items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) {
+            const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+            const named =
+              f.name && f.name !== 'image.png'
+                ? f
+                : new File([f], `pasted-${Date.now()}.${ext}`, { type: f.type });
+            files.push(named);
+          }
+        }
       }
-      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      triggerHaptic('light');
-    } catch (err: any) {
-      toast({
-        variant: 'destructive',
-        title: err?.status === 413 ? 'Storage quota exceeded' : 'Upload failed',
-        description: err?.message || 'Could not upload file',
-      });
-    } finally {
-      setUploadingMedia(false);
+    } else if (clipboard.files && clipboard.files.length > 0) {
+      for (const f of Array.from(clipboard.files)) {
+        if (f.type.startsWith('image/')) files.push(f);
+      }
+    }
+    if (files.length > 0) {
+      e.preventDefault();
+      stageFiles(files);
     }
   };
 
@@ -188,11 +239,12 @@ export function MessageComposer({
   const canSendNow =
     (selectedSlashCmd
       ? areRequiredOptionsFilled(selectedSlashCmd, slashOptionValues)
-      : Boolean(text.trim() || (pendingSticker && !isEditing))) &&
+      : Boolean(text.trim() || (pendingSticker && !isEditing) || (pendingAttachments.length > 0 && !isEditing))) &&
     !disabled &&
     !(cooldownSeconds > 0 && !isEditing) &&
     !sendingSticker &&
-    !sendingCommand;
+    !sendingCommand &&
+    !uploadingMedia;
 
   // Focus textarea when replyingTo changes
   useEffect(() => {
@@ -223,27 +275,45 @@ export function MessageComposer({
   };
 
   useEffect(() => {
-    if (!mentionQuery || mentionQuery.query.length === 0) {
+    if (!mentionQuery) {
       setMentionResults([]);
       return;
     }
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const users = await chatApi.searchUsers(mentionQuery.query, 5);
+        const users = await chatApi.searchUsers(mentionQuery.query || 'a', 6);
         if (!cancelled) {
-          setMentionResults(users.slice(0, 5));
+          const q = (mentionQuery.query || '').toLowerCase();
+          const specials: PublicUser[] =
+            conversationKind === 'channel'
+              ? [
+                  {
+                    userId: 'everyone',
+                    username: 'everyone',
+                    name: 'Everyone (notify all)',
+                    avatarUrl: null,
+                  },
+                  {
+                    userId: 'here',
+                    username: 'here',
+                    name: 'Here (notify active)',
+                    avatarUrl: null,
+                  },
+                ].filter((s) => !q || s.username.startsWith(q))
+              : [];
+          setMentionResults([...specials, ...users].slice(0, 8));
           setMentionIndex(0);
         }
       } catch {
         if (!cancelled) setMentionResults([]);
       }
-    }, 200);
+    }, 150);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [mentionQuery]);
+  }, [mentionQuery, conversationKind]);
 
   const insertMention = (user: PublicUser) => {
     if (!mentionQuery) return;
@@ -366,8 +436,60 @@ export function MessageComposer({
       }
       return;
     }
-    if (pendingSticker && !text.trim() && !isEditing) {
+    if (pendingSticker && !text.trim() && pendingAttachments.length === 0 && !isEditing) {
       await handleSendSticker();
+      return;
+    }
+    if (pendingAttachments.length > 0 && !isEditing) {
+      const toUpload = [...pendingAttachments];
+      const captionText = text.trim();
+      const replyTargetId = replyingTo?.conversationId === conversationId ? replyingTo.id : undefined;
+      setUploadingMedia(true);
+      let anyFailed = false;
+      for (const att of toUpload) {
+        setPendingAttachments((prev) =>
+          prev.map((a) => (a.id === att.id ? { ...a, progress: 0, error: undefined } : a))
+        );
+        try {
+          await uploadChatMedia({
+            file: att.file,
+            conversationId,
+            isEncrypted: false,
+            replyToId: replyTargetId,
+            onProgress: (pct) => {
+              setPendingAttachments((prev) =>
+                prev.map((a) => (a.id === att.id ? { ...a, progress: pct } : a))
+              );
+            },
+          });
+          removePendingAttachment(att.id);
+        } catch (err: any) {
+          anyFailed = true;
+          const msg = err?.message || 'Could not upload file';
+          setPendingAttachments((prev) =>
+            prev.map((a) => (a.id === att.id ? { ...a, progress: null, error: msg } : a))
+          );
+          toast({
+            variant: 'destructive',
+            title: err?.status === 413 ? 'Storage quota exceeded' : 'Upload failed',
+            description: msg,
+          });
+        }
+      }
+      setUploadingMedia(false);
+      queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      if (captionText) {
+        clearReplyingTo();
+        setText('');
+        setDismissedPreviewUrl(null);
+        clearDraft(conversationId);
+        stopTypingImmediately();
+        onSend(captionText, replyTargetId);
+      } else if (!anyFailed && replyTargetId) {
+        clearReplyingTo();
+      }
+      setTimeout(() => textareaRef.current?.focus(), 0);
       return;
     }
     if (!text.trim()) return;
@@ -624,7 +746,7 @@ export function MessageComposer({
             <Reply className="w-3.5 h-3.5 text-primary shrink-0" />
             <span className="font-medium shrink-0">Replying to:</span>
             <span className="truncate italic text-muted-foreground">
-              {replyingTo.kind === 'sticker'
+              {replyingTo.kind === 'sticker' || (replyingTo.body && replyingTo.body.trim().startsWith('{"stickerId"'))
                 ? '[Sticker]'
                 : replyingTo.kind === 'location_live'
                 ? '[Live Location]'
@@ -687,6 +809,79 @@ export function MessageComposer({
         </div>
       )}
 
+      {pendingAttachments.length > 0 && !isEditing && (
+        <div
+          data-testid="composer-attachments-preview"
+          className="flex flex-wrap gap-2 px-3 py-2 mb-1.5 rounded-xl border bg-muted/40"
+        >
+          {pendingAttachments.map((att) => {
+            const isImg = att.file.type.startsWith('image/');
+            const isVid = att.file.type.startsWith('video/');
+            const sizeKb = att.file.size >= 1024 * 1024
+              ? `${(att.file.size / (1024 * 1024)).toFixed(1)} MB`
+              : `${Math.max(1, Math.round(att.file.size / 1024))} KB`;
+            return (
+              <div
+                key={att.id}
+                className={cn(
+                  'relative flex items-center gap-2 rounded-lg border bg-background p-1.5 pr-7 max-w-[240px]',
+                  att.error && 'border-destructive'
+                )}
+              >
+                {isImg && att.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={att.previewUrl}
+                    alt={att.file.name}
+                    className="w-11 h-11 rounded object-cover shrink-0"
+                  />
+                ) : isVid && att.previewUrl ? (
+                  <video
+                    src={att.previewUrl}
+                    className="w-11 h-11 rounded object-cover shrink-0 bg-black"
+                    muted
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded bg-muted flex items-center justify-center shrink-0">
+                    <Paperclip className="w-4 h-4 text-muted-foreground" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium truncate">{att.file.name}</p>
+                  {att.progress !== null ? (
+                    <div className="mt-1 space-y-0.5">
+                      <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                        <div
+                          className="h-full bg-primary transition-all duration-150"
+                          style={{ width: `${att.progress}%` }}
+                        />
+                      </div>
+                      <p className="text-[10px] text-muted-foreground tabular-nums">
+                        Uploading {att.progress}%
+                      </p>
+                    </div>
+                  ) : att.error ? (
+                    <p className="text-[10px] text-destructive truncate">{att.error}</p>
+                  ) : (
+                    <p className="text-[10px] text-muted-foreground">{sizeKb} · Ready</p>
+                  )}
+                </div>
+                {att.progress === null && (
+                  <button
+                    type="button"
+                    onClick={() => removePendingAttachment(att.id)}
+                    className="absolute top-1 right-1 h-5 w-5 rounded-full bg-muted hover:bg-muted-foreground/20 flex items-center justify-center text-muted-foreground"
+                    aria-label="Remove attachment"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {showUrlPreview && detectedUrl && (
         <div
           data-testid="composer-url-preview"
@@ -733,6 +928,7 @@ export function MessageComposer({
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           className="hidden"
           onChange={handleFileSelected}
           data-testid="composer-file-input"
@@ -804,6 +1000,7 @@ export function MessageComposer({
           ref={textareaRef}
           value={text}
           onChange={handleChange}
+          onPaste={handlePaste}
           onKeyDown={handleKeyDown}
           placeholder={
             placeholder ||
@@ -861,6 +1058,25 @@ export function MessageComposer({
               <SmilePlus className="w-4 h-4" />
             </Button>
           </EmojiPicker>
+        )}
+
+        {!disabled && !isEditing && !canSendNow && (
+          <VoiceNoteRecorder
+            disabled={disabled || uploadingMedia || cooldownSeconds > 0}
+            onSend={async (file) => {
+              const replyTargetId =
+                replyingTo?.conversationId === conversationId ? replyingTo.id : undefined;
+              await uploadChatMedia({
+                file,
+                conversationId,
+                isEncrypted: false,
+                replyToId: replyTargetId,
+              });
+              clearReplyingTo();
+              void queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+              void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+            }}
+          />
         )}
 
         <motion.div

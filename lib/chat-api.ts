@@ -555,6 +555,19 @@ export const chatApi = {
     );
   },
 
+  async markMentionsRead(params?: {
+    conversationId?: string;
+    messageId?: string;
+  }): Promise<{ ok: boolean; markedCount: number }> {
+    return apiFetch<{ ok: boolean; markedCount: number }>(
+      '/api/chat/users/me/mentions/read',
+      {
+        method: 'POST',
+        body: JSON.stringify(params ?? {}),
+      }
+    );
+  },
+
   async pinMessage(conversationId: string, messageId: string): Promise<void> {
     await apiFetch(
       `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(

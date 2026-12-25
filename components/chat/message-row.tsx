@@ -199,6 +199,25 @@ function renderSystemMessageParts(body: string): {
   }
 }
 
+function formatReplySnippet(raw?: string | null): string {
+  if (!raw) return 'message';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      if (typeof parsed.stickerId === 'string' && parsed.stickerId) {
+        return typeof parsed.name === 'string' && parsed.name ? `[Sticker] :${parsed.name}:` : '[Sticker]';
+      }
+      if (parsed.shareId && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+        return parsed.isLive ? '[Live Location]' : typeof parsed.label === 'string' && parsed.label ? `[Location] ${parsed.label}` : '[Location]';
+      }
+    } catch {
+      // Fall through to raw string
+    }
+  }
+  return raw;
+}
+
 export function MessageRow({
   message,
   isSelf,
@@ -519,8 +538,10 @@ export function MessageRow({
         className={cn(
           isChannel
             ? cn(
-                'group relative flex gap-3.5 px-4 py-0.5 items-start max-w-full hover:bg-muted/30 transition-colors',
-                isConsecutive && 'mt-[2px]'
+                'group relative flex gap-3 mx-4 rounded-2xl max-w-full transition-colors',
+                !isConsecutive
+                  ? 'mt-2.5 px-3.5 py-3 bg-zinc-200/70 dark:bg-[#1a1a1c] hover:bg-zinc-200 dark:hover:bg-[#222225]'
+                  : 'mt-0.5 px-3.5 py-1.5 hover:bg-zinc-200/40 dark:hover:bg-[#1a1a1c]/60'
               )
             : cn(
                 'group relative flex gap-3 px-4 py-1 items-start max-w-full hover:bg-muted/30 transition-colors',
@@ -545,8 +566,9 @@ export function MessageRow({
           ) : (
             <div
               className={cn(
-                'w-10 pt-0.5 text-[10px] text-zinc-500 opacity-0 group-hover:opacity-100 select-none',
-                !isChannel && isSelf ? 'text-left pl-1' : 'text-right pr-1'
+                'w-10 pt-0.5 text-[11px] font-mono text-zinc-500 select-none',
+                isChannel ? 'text-center opacity-80' : 'opacity-0 group-hover:opacity-100',
+                !isChannel && isSelf ? 'text-left pl-1' : !isChannel && 'text-right pr-1'
               )}
             >
               {compactTime}
@@ -558,7 +580,7 @@ export function MessageRow({
         {!message.deleted && message.id && (
           <div
             className={cn(
-              'hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 absolute -top-3.5 z-20 rounded-md border border-border dark:border-zinc-700 bg-card dark:bg-zinc-800 shadow-sm px-1 py-0.5',
+              'hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 absolute -top-3.5 z-20 rounded-full border border-border dark:border-white/10 bg-card dark:bg-[#1a1a1c] shadow-lg px-1.5 py-0.5',
               !isChannel && isSelf ? 'left-4' : 'right-4'
             )}
           >
@@ -851,7 +873,7 @@ export function MessageRow({
                   resolvedReplyTo
                     ? {
                         id: resolvedReplyTo.id,
-                        body: resolvedReplyTo.body,
+                        body: formatReplySnippet(resolvedReplyTo.body),
                         senderName: replySenderName,
                         deleted: resolvedReplyTo.deleted,
                       }
@@ -981,7 +1003,9 @@ export function MessageRow({
                         <span>{replySenderName}</span>
                       </div>
                       <div className="line-clamp-1 text-[11px] opacity-90">
-                        {resolvedReplyTo.deleted ? '(original message deleted)' : resolvedReplyTo.body}
+                        {resolvedReplyTo.deleted
+                          ? '(original message deleted)'
+                          : formatReplySnippet(resolvedReplyTo.body)}
                       </div>
                     </div>
                   )}

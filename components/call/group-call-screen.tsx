@@ -16,10 +16,11 @@ import {
   VideoTrack,
 } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
-import { ConnectionState, Track } from 'livekit-client';
+import { ConnectionState, DisconnectReason, Track } from 'livekit-client';
 import { useCallStore } from '@/lib/call-store';
 import { useAuthStore } from '@/lib/auth-store';
 import { voiceApi } from '@/lib/voice-api';
+import { soundEffects } from '@/lib/sound-effects';
 import { resolveLivekitPublicUrl } from '@/lib/live-api';
 import { useUser } from '@/hooks/use-user';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -275,6 +276,7 @@ function GroupCallContent({
     try {
       await localParticipant.setMicrophoneEnabled(next);
       setMuted(!next);
+      soundEffects.play(next ? 'unmute' : 'mute');
     } catch (err: unknown) {
       toast({
         variant: 'destructive',
@@ -535,10 +537,16 @@ export function GroupCallScreen({
   connectedAt,
   mode = 'audio',
 }: GroupCallScreenProps) {
-  const { setState, isDeafened, reset } = useCallStore();
+  const setState = useCallStore((s) => s.setState);
+  const isDeafened = useCallStore((s) => s.isDeafened);
+  const reset = useCallStore((s) => s.reset);
   const resolvedServerUrl = resolveLivekitPublicUrl(livekitUrl);
+  const refreshingRef = useRef(false);
 
-  const handleConnected = () => {
+  const handleConnected = React.useCallback(() => {
+    refreshingRef.current = false;
+    soundEffects.stopRingback();
+    soundEffects.play('vc_join');
     const current = useCallStore.getState().state;
     if (current.kind === 'connecting' || current.kind === 'reconnecting') {
       setState({
@@ -549,15 +557,27 @@ export function GroupCallScreen({
         isGroup: true,
       });
     }
-  };
+  }, [setState, connectedAt, mode]);
 
-  const handleDisconnected = async () => {
+  const handleDisconnected = React.useCallback(async (reason?: DisconnectReason) => {
+    if (
+      reason === DisconnectReason.CLIENT_INITIATED ||
+      reason === DisconnectReason.ROOM_DELETED ||
+      reason === DisconnectReason.PARTICIPANT_REMOVED ||
+      reason === DisconnectReason.DUPLICATE_IDENTITY
+    ) {
+      soundEffects.play('vc_leave');
+      reset();
+      return;
+    }
     const currentState = useCallStore.getState().state;
     if (
-      currentState.kind === 'active' ||
-      currentState.kind === 'connecting' ||
-      currentState.kind === 'reconnecting'
+      !refreshingRef.current &&
+      (currentState.kind === 'active' ||
+        currentState.kind === 'connecting' ||
+        currentState.kind === 'reconnecting')
     ) {
+      refreshingRef.current = true;
       try {
         const fresh = await voiceApi.refreshTokens(callId);
         setState({
@@ -578,9 +598,11 @@ export function GroupCallScreen({
       } catch {
         toast({ title: 'Group call ended' });
         reset();
+      } finally {
+        refreshingRef.current = false;
       }
     }
-  };
+  }, [callId, roomName, hostId, conversationId, startedAt, connectedAt, mode, setState, reset]);
 
   return (
     <div className="fixed inset-0 z-50 flex w-screen h-screen bg-background animate-in fade-in duration-200">

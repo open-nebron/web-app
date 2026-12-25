@@ -58,8 +58,8 @@ export function CategoryGroup({
   };
 
   return (
-    <div ref={setNodeRef} style={sortableStyle} className="space-y-0.5">
-      <div className="group/cat flex items-center justify-between px-1 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div ref={setNodeRef} style={sortableStyle} className="space-y-2">
+      <div className="group/cat flex items-center justify-between px-1.5 py-1 text-xs font-semibold tracking-wide text-muted-foreground/90">
         <div className="flex items-center gap-0.5 min-w-0 flex-1">
           {canManageChannels && (
             <button
@@ -103,7 +103,7 @@ export function CategoryGroup({
           items={channels.map((ch) => `ch:${ch.id}`)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="space-y-0.5 pl-1">
+          <div className="space-y-1.5">
             {channels.map((ch) => (
               <ChannelItem
                 key={ch.id}

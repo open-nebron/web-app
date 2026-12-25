@@ -215,14 +215,14 @@ export function ChannelItem({
             setMuteMenuOpen(true);
           }}
           className={cn(
-            'group flex items-center justify-between px-2 py-1.5 rounded-md text-sm transition-colors cursor-pointer',
+            'group flex items-center justify-between px-3 py-2.5 rounded-2xl border text-sm transition-all cursor-pointer',
             isActive || isVoiceConnectedHere
-              ? 'bg-accent text-accent-foreground font-medium'
+              ? 'bg-zinc-200/80 dark:bg-[#232326] border-zinc-400/50 dark:border-white/25 text-foreground font-semibold'
               : unreadCount > 0 || mentionCount > 0
-              ? 'text-foreground font-semibold hover:bg-accent/50'
+              ? 'bg-zinc-100 dark:bg-[#1a1a1c] border-border/50 dark:border-white/10 text-foreground font-semibold hover:bg-zinc-200/70 dark:hover:bg-[#232326]'
               : isMuted
-              ? 'text-muted-foreground/60 hover:bg-accent/50 hover:text-muted-foreground'
-              : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+              ? 'bg-transparent border-transparent text-muted-foreground/60 hover:bg-zinc-100 dark:hover:bg-[#1a1a1c]/60 hover:text-muted-foreground'
+              : 'bg-zinc-100/70 dark:bg-[#1a1a1c] border-transparent text-muted-foreground hover:bg-zinc-200/70 dark:hover:bg-[#232326] hover:text-foreground'
           )}
         >
           <div className="flex items-center gap-1 min-w-0 flex-1">

@@ -32,6 +32,7 @@ import { chatApi } from '@/lib/chat-api';
 import { socialApi } from '@/lib/social-api';
 import { Badge } from '@/components/ui/badge';
 import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
+import { VoiceChannelPanel } from '@/components/spaces/voice-channel-panel';
 import { cn } from '@/lib/utils';
 import { canAccessCreatorStudio } from '@/lib/creator-studio';
 
@@ -73,19 +74,13 @@ export function AppSidebar() {
   React.useEffect(() => {
     let cancelled = false;
     chatApi
-      .listMentions({ limit: 20 })
+      .listMentions({ limit: 40 })
       .then((res) => {
         if (cancelled) return;
-        let lastVisit = 0;
-        try {
-          const raw = localStorage.getItem('nebron_mentions_last_visit');
-          if (raw) lastVisit = new Date(raw).getTime();
-        } catch {
-          // Ignore storage error
-        }
-        const count = (res.data || []).filter(
-          (m) => new Date(m.createdAt).getTime() > lastVisit
-        ).length;
+        const count =
+          typeof res.unreadCount === 'number'
+            ? res.unreadCount
+            : (res.data || []).filter((m) => !m.isRead).length;
         setUnreadMentionsCount(count);
       })
       .catch(() => undefined);
@@ -111,9 +106,11 @@ export function AppSidebar() {
     >
       {/* Brand Header */}
       <div className="h-14 shrink-0 border-b border-border dark:border-zinc-800 px-4 flex items-center space-x-2.5 bg-zinc-100/90 dark:bg-zinc-950">
-        <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-display font-semibold">
-          N
-        </div>
+        <img
+          src="/logo-icon.jpg"
+          alt="Nebron"
+          className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/10 shrink-0"
+        />
         <div className="flex flex-col">
           <span className="font-display font-semibold text-sm leading-tight tracking-tight">
             Nebron
@@ -407,6 +404,7 @@ export function AppSidebar() {
         </div>
       </div>
 
+      <VoiceChannelPanel />
       <SidebarUserMenu />
     </aside>
   );

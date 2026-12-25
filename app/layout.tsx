@@ -17,6 +17,10 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: 'Nebron',
   description: 'The foundation for next-generation AI and collaborative experiences.',
+  icons: {
+    icon: '/logo-icon.jpg',
+    apple: '/logo-icon.jpg',
+  },
 };
 
 export default function RootLayout({

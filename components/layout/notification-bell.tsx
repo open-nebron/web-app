@@ -134,7 +134,10 @@ export function NotificationBell({ className }: { className?: string }) {
   });
 
   const unreadCount = unreadQuery.data?.unreadCount ?? 0;
-  const items = listQuery.data?.notifications ?? [];
+  // Activity / Notifications tab excludes regular DM messages.
+  const items = (listQuery.data?.notifications ?? []).filter(
+    (n) => n.type !== 'chat.message.created'
+  );
 
   const handleItemClick = (item: NotificationItem) => {
     setOpen(false);

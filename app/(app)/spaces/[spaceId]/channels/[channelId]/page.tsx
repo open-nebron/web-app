@@ -128,7 +128,7 @@ function CompactMemberEntry({
         <button
           type="button"
           data-testid={`member-sidebar-item-${member.userId}`}
-          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-200/70 dark:hover:bg-zinc-900 transition-colors text-left"
+          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-zinc-100 dark:bg-[#1a1a1c] hover:bg-zinc-200/80 dark:hover:bg-[#232326] transition-colors text-left"
         >
           <div className="relative shrink-0">
             <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
@@ -625,14 +625,14 @@ export default function SpaceChannelPage() {
     <div
       data-testid="space-channel-workspace"
       className={cn(
-        'flex h-[calc(100vh-3.5rem)] bg-white dark:bg-zinc-900 overflow-hidden',
+        'flex h-[calc(100vh-3.5rem)] bg-white dark:bg-[#0f0f10] overflow-hidden',
         getDesktopWorkspaceHeightClass(dockEdge, 'screen')
       )}
     >
       {/* Main Channel Thread */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-900">
+      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#0f0f10]">
         {/* Header */}
-        <header className="min-h-14 border-b border-border dark:border-zinc-800 px-4 py-2 flex items-center justify-between gap-3 shrink-0 bg-zinc-50/95 dark:bg-zinc-900/95 backdrop-blur-sm">
+        <header className="min-h-14 border-b border-border dark:border-white/5 px-4 py-2 flex items-center justify-between gap-3 shrink-0 bg-zinc-50/95 dark:bg-[#0f0f10]/95 backdrop-blur-sm">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className="pt-0.5 shrink-0">
               {channel.kind === 'announcement' ? (
@@ -1025,15 +1025,15 @@ export default function SpaceChannelPage() {
         <aside
           aria-label="Space members sidebar"
           data-testid="space-member-sidebar"
-          className="hidden md:flex w-64 border-l border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex-col p-3 overflow-y-auto shrink-0 space-y-4"
+          className="hidden md:flex w-[272px] border-l border-zinc-200/60 dark:border-white/5 bg-background dark:bg-[#0f0f10] flex-col p-3 overflow-y-auto shrink-0 space-y-4"
         >
-          <div className="flex items-center justify-between px-1 pb-2 border-b border-border dark:border-zinc-800">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Members — {detail.space.memberCount || groupedMembers.all.length}
+          <div className="flex items-center justify-between px-1 pb-2 border-b border-border/60 dark:border-zinc-800/70">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+              Members · {detail.space.memberCount || groupedMembers.all.length}
             </p>
             <Link
               href={`/spaces/${spaceId}/settings?tab=members`}
-              className="text-[11px] text-primary hover:underline"
+              className="text-[11px] font-medium text-primary hover:underline"
             >
               Manage
             </Link>
@@ -1041,21 +1041,21 @@ export default function SpaceChannelPage() {
 
           {(groupedMembers.hasPresence
             ? [
-                { label: `Online — ${groupedMembers.online.length}`, list: groupedMembers.online },
-                { label: `Offline — ${groupedMembers.offline.length}`, list: groupedMembers.offline },
+                { label: `Online · ${groupedMembers.online.length}`, list: groupedMembers.online },
+                { label: `Offline · ${groupedMembers.offline.length}`, list: groupedMembers.offline },
               ]
-            : [{ label: `Members — ${groupedMembers.all.length}`, list: groupedMembers.all }]
+            : [{ label: `Members · ${groupedMembers.all.length}`, list: groupedMembers.all }]
           )
             .filter((g) => g.list.length > 0)
             .map((group) => (
-              <div key={group.label} className="space-y-1">
+              <div key={group.label} className="space-y-2">
                 <p
                   data-testid="member-sidebar-group-heading"
-                  className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-zinc-400 px-2"
+                  className="text-xs font-semibold tracking-wide text-muted-foreground/90 px-1.5"
                 >
                   {group.label}
                 </p>
-                <div className="space-y-0.5">
+                <div className="space-y-1.5">
                   {group.list.map((m) => (
                     <CompactMemberEntry
                       key={m.userId}

@@ -5,12 +5,14 @@ export interface CallStore {
   state: CallState;
   isMuted: boolean;
   isDeafened: boolean;
+  minimized: boolean;
   incomingRingtonePlaying: boolean;
   peerDisconnected: boolean;
 
   setState: (s: CallState) => void;
   setMuted: (m: boolean) => void;
   setDeafened: (d: boolean) => void;
+  setMinimized: (min: boolean) => void;
   setPeerDisconnected: (pd: boolean) => void;
   setIncomingRingtonePlaying: (playing: boolean) => void;
   reset: () => void;
@@ -20,12 +22,14 @@ export const useCallStore = create<CallStore>((set) => ({
   state: { kind: 'idle' },
   isMuted: false,
   isDeafened: false,
+  minimized: false,
   incomingRingtonePlaying: false,
   peerDisconnected: false,
 
   setState: (state) => set({ state }),
   setMuted: (isMuted) => set({ isMuted }),
   setDeafened: (isDeafened) => set({ isDeafened }),
+  setMinimized: (minimized) => set({ minimized }),
   setPeerDisconnected: (peerDisconnected) => set({ peerDisconnected }),
   setIncomingRingtonePlaying: (incomingRingtonePlaying) =>
     set({ incomingRingtonePlaying }),
@@ -34,6 +38,7 @@ export const useCallStore = create<CallStore>((set) => ({
       state: { kind: 'idle' },
       isMuted: false,
       isDeafened: false,
+      minimized: false,
       incomingRingtonePlaying: false,
       peerDisconnected: false,
     }),

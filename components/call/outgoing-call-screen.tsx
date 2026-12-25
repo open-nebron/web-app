@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useUser } from '@/hooks/use-user';
 import { useCallStore } from '@/lib/call-store';
 import { voiceApi } from '@/lib/voice-api';
+import { soundEffects } from '@/lib/sound-effects';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { PhoneOff, Loader2 } from 'lucide-react';
@@ -28,12 +29,16 @@ export function OutgoingCallScreen({
   const [isCancelling, setIsCancelling] = useState(false);
   const [ringingSeconds, setRingingSeconds] = useState(0);
 
-  // 1s duration timer
+  // 1s duration timer + outgoing ringback tone
   useEffect(() => {
+    soundEffects.startRingback();
     const timer = setInterval(() => {
       setRingingSeconds((s) => s + 1);
     }, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      soundEffects.stopRingback();
+      clearInterval(timer);
+    };
   }, []);
 
   // 45s auto-timeout matching backend call-timeout

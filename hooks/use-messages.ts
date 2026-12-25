@@ -6,6 +6,8 @@ import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import type { ChatMessage, Conversation, WSMessageNewPayload, WSMessageReadPayload } from '@/lib/chat-types';
 import { useWsEvent, useWsClient } from '@/hooks/use-ws';
 import { useAuthStore } from '@/lib/auth-store';
+import { useChatStore } from '@/lib/chat-store';
+import { soundEffects } from '@/lib/sound-effects';
 import { useCrypto, waitForCryptoReady } from '@/hooks/use-crypto';
 import {
   cacheSentEncryptedMessage,
@@ -180,6 +182,47 @@ export function useMessages(
     }
 
     const incoming = payload.message;
+    if (incoming.senderId && incoming.senderId !== currentUserId) {
+      soundEffects.play('message_receive', 350);
+      // Since this chat is currently open, clear unread count immediately and mark read
+      queryClient.setQueriesData(
+        { queryKey: ['conversations'] },
+        (old: unknown) => {
+          if (Array.isArray(old)) {
+            return old.map((c: any) =>
+              c && c.id === conversationId ? { ...c, unreadCount: 0 } : c
+            );
+          }
+          if (old && typeof old === 'object') {
+            const rec = old as { items?: any[]; data?: any[] };
+            if (Array.isArray(rec.items)) {
+              return {
+                ...rec,
+                items: rec.items.map((c: any) =>
+                  c && c.id === conversationId ? { ...c, unreadCount: 0 } : c
+                ),
+              };
+            }
+            if (Array.isArray(rec.data)) {
+              return {
+                ...rec,
+                data: rec.data.map((c: any) =>
+                  c && c.id === conversationId ? { ...c, unreadCount: 0 } : c
+                ),
+              };
+            }
+          }
+          return old;
+        }
+      );
+      if (incoming.id && (typeof document === 'undefined' || !document.hidden)) {
+        if (status === 'connected') {
+          void sendRead(conversationId, incoming.id).catch(() => undefined);
+        } else {
+          void chatApi.markReadHttp(conversationId, incoming.id).catch(() => undefined);
+        }
+      }
+    }
     const upsertIncomingMessage = (resolvedMsg: ChatMessage) => {
       const newMsg: ChatMessage = {
         ...resolvedMsg,
@@ -687,6 +730,37 @@ export function useMessages(
   const markAsRead = useCallback(
     async (messageId?: string) => {
       if (!conversationId || !messageId) return;
+      // Optimistically clear unread badge in left sidebar / chat list immediately
+      queryClient.setQueriesData(
+        { queryKey: ['conversations'] },
+        (old: unknown) => {
+          if (Array.isArray(old)) {
+            return old.map((c: any) =>
+              c && c.id === conversationId ? { ...c, unreadCount: 0 } : c
+            );
+          }
+          if (old && typeof old === 'object') {
+            const rec = old as { items?: any[]; data?: any[] };
+            if (Array.isArray(rec.items)) {
+              return {
+                ...rec,
+                items: rec.items.map((c: any) =>
+                  c && c.id === conversationId ? { ...c, unreadCount: 0 } : c
+                ),
+              };
+            }
+            if (Array.isArray(rec.data)) {
+              return {
+                ...rec,
+                data: rec.data.map((c: any) =>
+                  c && c.id === conversationId ? { ...c, unreadCount: 0 } : c
+                ),
+              };
+            }
+          }
+          return old;
+        }
+      );
       try {
         if (status === 'connected') {
           await sendRead(conversationId, messageId);
@@ -701,8 +775,19 @@ export function useMessages(
           // Best-effort
         }
       }
+      // Keep the Mentions badge/list synced when reading directly inside a Space channel.
+      void chatApi
+        .listMentions({ limit: 40 })
+        .then((res) => {
+          const count =
+            typeof res.unreadCount === 'number'
+              ? res.unreadCount
+              : (res.data || []).filter((m) => !m.isRead).length;
+          useChatStore.getState().setUnreadMentionsCount(count);
+        })
+        .catch(() => undefined);
     },
-    [conversationId, sendRead, status]
+    [conversationId, queryClient, sendRead, status]
   );
 
   return {

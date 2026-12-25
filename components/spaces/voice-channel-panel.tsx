@@ -14,6 +14,7 @@ import {
 import { RoomEvent, Track, type Room } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX, Video, VideoOff, Radio } from 'lucide-react';
 import { spacesApi } from '@/lib/spaces-api';
+import { soundEffects } from '@/lib/sound-effects';
 import { resolveLivekitPublicUrl } from '@/lib/live-api';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { spacesQueryKeys, useVoicePreferences } from '@/hooks/useSpaces';
@@ -53,6 +54,7 @@ export async function toggleSpaceVoiceMic(): Promise<void> {
 
   const nextMuted = !store.isMuted;
   store.setMuted(nextMuted);
+  soundEffects.play(nextMuted ? 'mute' : 'unmute');
 
   if (activeRoomInstance) {
     try {
@@ -108,6 +110,7 @@ export async function toggleSpaceVoiceScreenShare(): Promise<void> {
   if (activeRoomInstance) {
     try {
       await activeRoomInstance.localParticipant.setScreenShareEnabled(nextShare);
+      soundEffects.play(nextShare ? 'screen_share_on' : 'screen_share_off');
     } catch (err: unknown) {
       store.setScreenShareEnabled(false);
       toast({
@@ -121,6 +124,9 @@ export async function toggleSpaceVoiceScreenShare(): Promise<void> {
 
 export function leaveSpaceVoice(): void {
   const current = useSpacesStore.getState().activeVoice;
+  if (current) {
+    soundEffects.play('vc_leave');
+  }
   if (activeRoomInstance) {
     try {
       activeRoomInstance.disconnect();
@@ -436,6 +442,18 @@ export function SpaceVoiceHost() {
     }
   );
 
+  // Warn before page refresh/close while connected to a voice channel
+  useEffect(() => {
+    if (!activeVoice) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = 'You are currently in a voice channel. Are you sure you want to leave?';
+      return e.returnValue;
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [activeVoice]);
+
   if (!activeVoice) {
     return null;
   }
@@ -449,8 +467,12 @@ export function SpaceVoiceHost() {
         connect={true}
         audio={false}
         video={false}
-        onConnected={() => setVoiceConnectionState('connected')}
+        onConnected={() => {
+          soundEffects.play('vc_join');
+          setVoiceConnectionState('connected');
+        }}
         onDisconnected={() => {
+          soundEffects.play('vc_leave');
           activeRoomInstance = null;
           clearActiveVoice();
         }}

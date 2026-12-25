@@ -41,8 +41,9 @@ self.addEventListener('notificationclick', (event) => {
         }
         if ('focus' in client) {
           return client.focus().then((focused) => {
-            if (focused && 'navigate' in focused && focused.url !== targetUrl) {
-              return focused.navigate(targetUrl).catch(() => focused);
+            if (focused && focused.url !== targetUrl) {
+              // Use SPA navigation via postMessage so active calls/VCs are NEVER dropped by a full reload
+              focused.postMessage({ type: 'NEBRON_NAVIGATE', url: rawUrl });
             }
             return focused;
           });

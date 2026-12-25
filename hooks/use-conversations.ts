@@ -9,6 +9,18 @@ import { useAuthStore } from '@/lib/auth-store';
 import { useCrypto } from '@/hooks/use-crypto';
 import { decryptDmMessages } from '@/lib/crypto/dm-e2e';
 
+const seenUnreadMessageIds = new Set<string>();
+function markMessageCountedForUnread(messageId: string): boolean {
+  if (!messageId) return false;
+  if (seenUnreadMessageIds.has(messageId)) return false;
+  seenUnreadMessageIds.add(messageId);
+  if (seenUnreadMessageIds.size > 500) {
+    const oldest = seenUnreadMessageIds.values().next().value;
+    if (oldest) seenUnreadMessageIds.delete(oldest);
+  }
+  return true;
+}
+
 export function useConversations(params: ListConversationsParams = {}) {
   const queryClient = useQueryClient();
   const activeConversationId = useChatStore((s) => s.activeConversationId);
@@ -69,11 +81,11 @@ export function useConversations(params: ListConversationsParams = {}) {
         ? '[Sticker]'
         : body;
 
-    const applyPreviewUpdate = (resolvedBody: string) => {
+    const applyPreviewUpdate = (resolvedBody: string, allowIncrement: boolean) => {
       queryClient.setQueriesData<Conversation[]>(
         { queryKey: ['conversations'] },
         (old) => {
-          if (!old) return old;
+          if (!Array.isArray(old)) return old;
 
           const existingIndex = old.findIndex((c) => c.id === conversationId);
           const isActive = activeConversationId === conversationId;
@@ -81,7 +93,12 @@ export function useConversations(params: ListConversationsParams = {}) {
 
           if (existingIndex !== -1) {
             const existing = old[existingIndex];
-            const unreadCount = isActive || isFromSelf ? existing.unreadCount : (existing.unreadCount || 0) + 1;
+            const isDuplicate = Boolean(id && existing.lastMessage?.id === id);
+            const unreadCount = isActive
+              ? 0
+              : !allowIncrement || isFromSelf || isDuplicate
+              ? existing.unreadCount || 0
+              : (existing.unreadCount || 0) + 1;
 
             const updated: Conversation = {
               ...existing,
@@ -105,7 +122,8 @@ export function useConversations(params: ListConversationsParams = {}) {
       );
     };
 
-    applyPreviewUpdate(previewBody ?? '');
+    const shouldIncrement = markMessageCountedForUnread(id);
+    applyPreviewUpdate(previewBody ?? '', shouldIncrement);
 
     if (encrypted && cryptoClient) {
       void decryptDmMessages({
@@ -115,7 +133,7 @@ export function useConversations(params: ListConversationsParams = {}) {
         messages: [payload.message],
       }).then(([dec]) => {
         if (dec && !dec.decryptionError && dec.body) {
-          applyPreviewUpdate(dec.body);
+          applyPreviewUpdate(dec.body, false);
         }
       }).catch(() => {});
     }

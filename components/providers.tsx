@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter } from 'next/navigation';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { getQueryClient } from '@/lib/query-client';
@@ -30,9 +31,25 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const pushSubscribedUserRef = React.useRef<string | null>(null);
 
+  const router = useRouter();
+
   React.useEffect(() => {
     initAnalytics();
   }, []);
+
+  React.useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'NEBRON_NAVIGATE' && typeof event.data.url === 'string') {
+        const dest = event.data.url;
+        if (dest && dest.startsWith('/')) {
+          router.push(dest);
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [router]);
 
   React.useEffect(() => {
     if (status === 'unauthenticated') {

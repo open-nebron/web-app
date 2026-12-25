@@ -15,13 +15,14 @@ import {
   ConnectionQualityIndicator,
 } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
-import { ConnectionState, RoomEvent, Track } from 'livekit-client';
+import { ConnectionState, DisconnectReason, RoomEvent, Track } from 'livekit-client';
 import { useCallStore } from '@/lib/call-store';
 import { voiceApi } from '@/lib/voice-api';
+import { soundEffects } from '@/lib/sound-effects';
 import { resolveLivekitPublicUrl } from '@/lib/live-api';
 import { useUser } from '@/hooks/use-user';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { AlertCircle, Monitor, Wifi } from 'lucide-react';
+import { AlertCircle, Minimize2, Monitor, Wifi } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import { CallControls } from './call-controls';
 import { cn } from '@/lib/utils';
@@ -238,7 +239,7 @@ function CallStageUI({
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Voice Call</span>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               {activeParticipant ? (
                 <ParticipantContext.Provider value={activeParticipant}>
                   <ConnectionQualityIndicator participant={activeParticipant} />
@@ -246,6 +247,14 @@ function CallStageUI({
               ) : (
                 <Wifi className="w-3.5 h-3.5" />
               )}
+              <button
+                type="button"
+                onClick={() => useCallStore.getState().setMinimized(true)}
+                title="Minimize call"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 
@@ -263,23 +272,22 @@ function CallStageUI({
             </div>
           )}
 
-          <div className="relative my-1">
-            <Avatar className="w-24 h-24 border-4 border-background shadow-lg relative">
+          <div className="relative my-2 flex flex-col items-center justify-center w-full rounded-2xl border border-zinc-800 bg-zinc-900/90 py-8 px-4 shadow-inner">
+            <Avatar className="w-24 h-24 ring-4 ring-emerald-500/40 border-2 border-zinc-950 shadow-xl">
               <AvatarImage src={peerUser?.avatarUrl || undefined} alt={displayName} />
-              <AvatarFallback className="text-2xl font-bold bg-primary/10 text-primary">
+              <AvatarFallback className="text-2xl font-bold bg-zinc-800 text-zinc-100">
                 {initial}
               </AvatarFallback>
             </Avatar>
-          </div>
-
-          <div className="space-y-1">
-            <h3 className="text-lg font-bold tracking-tight">{displayName}</h3>
-            <p className="text-xs text-muted-foreground">
-              {peerUser?.username ? `@${peerUser.username}` : ''}
-            </p>
-            <p className="text-sm font-semibold tracking-wider text-foreground pt-1">
-              {formattedDuration}
-            </p>
+            <div className="mt-4 space-y-0.5 text-center">
+              <h3 className="text-lg font-bold tracking-tight text-white">{displayName}</h3>
+              {peerUser?.username ? (
+                <p className="text-xs text-zinc-400">@{peerUser.username}</p>
+              ) : null}
+              <p className="text-xs font-mono font-semibold tracking-wider text-emerald-400 pt-1">
+                {formattedDuration}
+              </p>
+            </div>
           </div>
 
           <CallControls callId={callId} mode={mode} />
@@ -319,6 +327,14 @@ function CallStageUI({
                 Reconnecting...
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => useCallStore.getState().setMinimized(true)}
+              title="Minimize call"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
@@ -398,10 +414,16 @@ export function ActiveCallScreen({
   connectedAt,
   mode = 'audio',
 }: ActiveCallScreenProps) {
-  const { setState, isDeafened, reset } = useCallStore();
+  const setState = useCallStore((s) => s.setState);
+  const isDeafened = useCallStore((s) => s.isDeafened);
+  const reset = useCallStore((s) => s.reset);
   const resolvedServerUrl = resolveLivekitPublicUrl(livekitUrl);
+  const refreshingRef = useRef(false);
 
-  const handleConnected = () => {
+  const handleConnected = React.useCallback(() => {
+    refreshingRef.current = false;
+    soundEffects.stopRingback();
+    soundEffects.play('call_connect');
     const current = useCallStore.getState().state;
     if (current.kind === 'connecting' || current.kind === 'reconnecting') {
       setState({
@@ -411,15 +433,27 @@ export function ActiveCallScreen({
         mode: current.mode || mode,
       });
     }
-  };
+  }, [setState, connectedAt, mode]);
 
-  const handleDisconnected = async () => {
+  const handleDisconnected = React.useCallback(async (reason?: DisconnectReason) => {
+    if (
+      reason === DisconnectReason.CLIENT_INITIATED ||
+      reason === DisconnectReason.ROOM_DELETED ||
+      reason === DisconnectReason.PARTICIPANT_REMOVED ||
+      reason === DisconnectReason.DUPLICATE_IDENTITY
+    ) {
+      soundEffects.play('call_end');
+      reset();
+      return;
+    }
     const currentState = useCallStore.getState().state;
     if (
-      currentState.kind === 'active' ||
-      currentState.kind === 'connecting' ||
-      currentState.kind === 'reconnecting'
+      !refreshingRef.current &&
+      (currentState.kind === 'active' ||
+        currentState.kind === 'connecting' ||
+        currentState.kind === 'reconnecting')
     ) {
+      refreshingRef.current = true;
       try {
         const fresh = await voiceApi.refreshTokens(callId);
         setState({
@@ -437,13 +471,15 @@ export function ActiveCallScreen({
       } catch {
         toast({ title: 'Call ended' });
         reset();
+      } finally {
+        refreshingRef.current = false;
       }
     }
-  };
+  }, [callId, roomName, peerId, startedAt, connectedAt, mode, setState, reset]);
 
-  const handleError = (err: Error) => {
+  const handleError = React.useCallback((err: Error) => {
     console.error('[LiveKit] Room error:', err);
-  };
+  }, []);
 
   return (
     <div

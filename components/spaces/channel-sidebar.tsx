@@ -420,12 +420,12 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         aria-label="Space channels sidebar"
         data-testid="space-channel-sidebar"
         className={cn(
-          'w-64 shrink-0 border-r border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex flex-col select-none',
+          'w-64 shrink-0 border-r border-border dark:border-white/5 bg-zinc-100 dark:bg-[#0f0f10] flex flex-col select-none',
           dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
         )}
       >
         {/* Space Header */}
-        <div className="h-14 border-b border-border dark:border-zinc-800 px-3 flex items-center justify-between shrink-0 bg-zinc-100/90 dark:bg-zinc-950">
+        <div className="h-14 border-b border-border dark:border-white/5 px-3 flex items-center justify-between shrink-0 bg-zinc-100/90 dark:bg-[#0f0f10]">
           {isLoading ? (
             <Skeleton className="h-5 w-36" />
           ) : detail ? (
@@ -529,7 +529,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         </div>
 
         {/* Channel Tree */}
-        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
           {isLoading ? (
             <div className="space-y-2 px-1">
               <Skeleton className="h-4 w-24" />
@@ -553,7 +553,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                   items={grouped.uncategorized.map((ch) => `ch:${ch.id}`)}
                   strategy={verticalListSortingStrategy}
                 >
-                  <div className="space-y-0.5">
+                  <div className="space-y-1.5">
                     {grouped.uncategorized.map((ch) => (
                       <ChannelItem
                         key={ch.id}

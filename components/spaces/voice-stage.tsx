@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { RoomEvent, Track, type Participant, type TrackPublication } from 'livekit-client';
+import { soundEffects } from '@/lib/sound-effects';
 import {
   Maximize2,
   Mic,
@@ -121,9 +122,26 @@ function StageParticipantCard({
     Boolean(remoteState?.serverDeafened) ||
     (participant.isLocal && localDeafened !== undefined ? localDeafened : Boolean(remoteState?.deafened));
 
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = () => setCtxMenu(null);
+    window.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [ctxMenu]);
+
   return (
     <div
       data-testid={`voice-participant-${participant.identity}`}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setCtxMenu({ x: e.clientX, y: e.clientY });
+      }}
       className={cn(
         'relative flex flex-col items-center justify-center rounded-2xl border bg-card aspect-video min-h-[160px] overflow-hidden transition-all group',
         isSpeaking
@@ -227,6 +245,77 @@ function StageParticipantCard({
           )}
         </div>
       </div>
+
+      {ctxMenu && (
+        <div
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          className="fixed z-[80] w-48 rounded-xl border bg-popover p-1.5 shadow-xl text-sm text-popover-foreground"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p className="px-2.5 py-1 text-xs font-semibold text-muted-foreground truncate">
+            {displayName}
+          </p>
+          {onTogglePin && (
+            <button
+              type="button"
+              onClick={() => {
+                onTogglePin();
+                setCtxMenu(null);
+              }}
+              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-accent text-xs font-medium"
+            >
+              {isPinned ? 'Unpin from spotlight' : 'Pin / Spotlight'}
+            </button>
+          )}
+          {!participant.isLocal && (
+            <>
+              <a
+                href={`/users/${participant.identity}`}
+                className="block w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-accent text-xs font-medium"
+                onClick={() => setCtxMenu(null)}
+              >
+                View Profile
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(participant.identity);
+                  toast({ title: 'User ID copied' });
+                  setCtxMenu(null);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-accent text-xs font-medium"
+              >
+                Copy User ID
+              </button>
+            </>
+          )}
+          {canModerate && !participant.isLocal && onModerate && (
+            <>
+              <div className="my-1 h-px bg-border" />
+              <button
+                type="button"
+                onClick={() => {
+                  onModerate(participant.identity, { serverMuted: !remoteState?.serverMuted });
+                  setCtxMenu(null);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-accent text-xs font-medium text-destructive"
+              >
+                {remoteState?.serverMuted ? 'Remove Server Mute' : 'Server Mute'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onModerate(participant.identity, { serverDeafened: !remoteState?.serverDeafened });
+                  setCtxMenu(null);
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-accent text-xs font-medium text-destructive"
+              >
+                {remoteState?.serverDeafened ? 'Remove Server Deafen' : 'Server Deafen'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -321,8 +410,16 @@ export function VoiceStage({
   useEffect(() => {
     if (!room) return;
     const refresh = () => setTick((t) => t + 1);
-    room.on(RoomEvent.ParticipantConnected, refresh);
-    room.on(RoomEvent.ParticipantDisconnected, refresh);
+    const onParticipantJoined = () => {
+      soundEffects.play('vc_join');
+      refresh();
+    };
+    const onParticipantLeft = () => {
+      soundEffects.play('vc_leave');
+      refresh();
+    };
+    room.on(RoomEvent.ParticipantConnected, onParticipantJoined);
+    room.on(RoomEvent.ParticipantDisconnected, onParticipantLeft);
     room.on(RoomEvent.TrackSubscribed, refresh);
     room.on(RoomEvent.TrackUnsubscribed, refresh);
     room.on(RoomEvent.TrackMuted, refresh);
@@ -331,8 +428,8 @@ export function VoiceStage({
     room.on(RoomEvent.LocalTrackUnpublished, refresh);
     room.on(RoomEvent.ActiveSpeakersChanged, refresh);
     return () => {
-      room.off(RoomEvent.ParticipantConnected, refresh);
-      room.off(RoomEvent.ParticipantDisconnected, refresh);
+      room.off(RoomEvent.ParticipantConnected, onParticipantJoined);
+      room.off(RoomEvent.ParticipantDisconnected, onParticipantLeft);
       room.off(RoomEvent.TrackSubscribed, refresh);
       room.off(RoomEvent.TrackUnsubscribed, refresh);
       room.off(RoomEvent.TrackMuted, refresh);

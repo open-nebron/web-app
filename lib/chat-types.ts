@@ -160,6 +160,9 @@ export interface MentionItem {
   messageId: string;
   body: string;
   senderId: string;
+  spaceId?: string | null;
+  channelId?: string | null;
+  isRead?: boolean;
   sender: {
     userId: string;
     username: string;
@@ -179,6 +182,7 @@ export interface MentionItem {
 export interface MentionsResponse {
   data: MentionItem[];
   hasMore: boolean;
+  unreadCount?: number;
 }
 
 export interface ConversationMember {

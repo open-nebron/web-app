@@ -635,8 +635,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
             title: `You were mentioned in ${convName}`,
           });
         }
-        useChatStore.getState().incrementUnreadMentions();
-        queryClient.invalidateQueries({ queryKey: ['mentions'] });
+        // Mentions tab tracks Space mentions only (updated on space.mention).
       }
     });
 
@@ -652,6 +651,9 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       };
       const payload = raw?.payload;
       if (!payload?.spaceId || !payload?.channelId) return;
+
+      useChatStore.getState().incrementUnreadMentions();
+      queryClient.invalidateQueries({ queryKey: ['mentions'] });
 
       import('@/lib/spaces-store').then(({ useSpacesStore }) => {
         useSpacesStore.getState().incrementMention(payload.spaceId!, payload.channelId!);

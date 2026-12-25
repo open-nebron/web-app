@@ -356,8 +356,8 @@ export function useSpaceUnread(spaceId: string | undefined) {
     queryKey: spacesQueryKeys.unread(spaceId || ''),
     queryFn: () => spacesApi.getSpaceUnread(spaceId!),
     enabled: Boolean(spaceId),
-    staleTime: 10 * 1000,
-    refetchInterval: 30 * 1000,
+    staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
   });
 }
 
@@ -455,8 +455,8 @@ export function useVoiceState(spaceId: string | undefined, chId: string | undefi
     queryKey: spacesQueryKeys.voiceState(spaceId || '', chId || ''),
     queryFn: () => spacesApi.getVoiceState(spaceId!, chId!),
     enabled: Boolean(spaceId) && Boolean(chId) && enabled,
-    staleTime: 4 * 1000,
-    refetchInterval: 15 * 1000,
+    staleTime: 20 * 1000,
+    refetchInterval: 45 * 1000,
   });
 }
 

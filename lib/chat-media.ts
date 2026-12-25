@@ -90,8 +90,9 @@ export async function uploadChatMedia(params: {
   conversationId: string;
   isEncrypted: boolean;
   replyToId?: string;
+  onProgress?: (percent: number) => void;
 }): Promise<ChatMessage> {
-  const { file, conversationId, isEncrypted, replyToId } = params;
+  const { file, conversationId, isEncrypted, replyToId, onProgress } = params;
   const mimeType = file.type || 'application/octet-stream';
 
   let uploadBlob: Blob = file;
@@ -108,6 +109,7 @@ export async function uploadChatMedia(params: {
   }
 
   const uploadSize = uploadBlob.size;
+  onProgress?.(2);
 
   const { uploadUrl, fileKey } = await apiFetch<{
     uploadUrl: string;
@@ -123,15 +125,41 @@ export async function uploadChatMedia(params: {
   });
 
   try {
-    const putRes = await fetch(resolveDirectR2Url(uploadUrl), {
-      method: 'PUT',
-      headers: {
-        'Content-Type': mimeType,
-      },
-      body: uploadBlob,
-    });
-    if (!putRes.ok) {
-      throw new Error(`Direct upload failed (${putRes.status})`);
+    const directUrl = resolveDirectR2Url(uploadUrl);
+    if (onProgress && typeof XMLHttpRequest !== 'undefined') {
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', directUrl, true);
+        xhr.setRequestHeader('Content-Type', mimeType);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            const pct = Math.max(5, Math.min(98, Math.round((ev.loaded / ev.total) * 100)));
+            onProgress(pct);
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            onProgress(99);
+            resolve();
+          } else {
+            reject(new Error(`Direct upload failed (${xhr.status})`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network error during upload'));
+        xhr.onabort = () => reject(new Error('Upload cancelled'));
+        xhr.send(uploadBlob);
+      });
+    } else {
+      const putRes = await fetch(directUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': mimeType,
+        },
+        body: uploadBlob,
+      });
+      if (!putRes.ok) {
+        throw new Error(`Direct upload failed (${putRes.status})`);
+      }
     }
   } catch (err) {
     await apiFetch('/api/chat/media/refund', {
@@ -157,6 +185,7 @@ export async function uploadChatMedia(params: {
       }),
     }
   );
+  onProgress?.(100);
 
   if (confirmRes.message?.id) {
     registerMessageMediaKey(confirmRes.message.id, fileKey);

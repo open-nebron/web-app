@@ -6,6 +6,7 @@ import {
   useRoomContext,
 } from '@livekit/components-react';
 import { useCallStore } from '@/lib/call-store';
+import { soundEffects } from '@/lib/sound-effects';
 import { voiceApi } from '@/lib/voice-api';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,6 +55,7 @@ export async function enableScreenShareSafely(localParticipant: {
 }, next: boolean): Promise<boolean> {
   if (!next) {
     await localParticipant.setScreenShareEnabled(false);
+    soundEffects.play('screen_share_off');
     return false;
   }
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
@@ -61,6 +63,7 @@ export async function enableScreenShareSafely(localParticipant: {
   }
   try {
     await localParticipant.setScreenShareEnabled(true, { audio: true });
+    soundEffects.play('screen_share_on');
     return true;
   } catch (err: unknown) {
     const errName = err instanceof Error ? err.name : '';
@@ -69,6 +72,7 @@ export async function enableScreenShareSafely(localParticipant: {
     }
     // Retry video-only if audio capture constraints were rejected
     await localParticipant.setScreenShareEnabled(true, { audio: false });
+    soundEffects.play('screen_share_on');
     return true;
   }
 }
@@ -98,6 +102,7 @@ export function CallControls({ callId, className }: CallControlsProps) {
     try {
       await localParticipant.setMicrophoneEnabled(next);
       setMuted(!next);
+      soundEffects.play(next ? 'unmute' : 'mute');
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Could not toggle microphone';
       toast({
