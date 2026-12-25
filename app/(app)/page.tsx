@@ -406,37 +406,6 @@ export default function HomePage() {
           {/* Active live streams strip (max 3, followed prioritized) */}
           <GoLiveBanner />
 
-          {/* Dismissible Find Friends banner for new users (first 7 days) */}
-          {showFindFriendsBanner && (
-            <div
-              data-testid="find-friends-onboarding-banner"
-              className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--home-hairline)] bg-[color:var(--home-surface)] px-4 py-3 text-sm"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <UserPlus className="w-4 h-4 text-foreground shrink-0" />
-                <p className="text-foreground">
-                  New to Nebron? Find friends by syncing a CSV of your contacts.
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Link href="/find-friends">
-                  <Button type="button" size="sm" variant="default" className="h-7 text-xs rounded-full">
-                    Find friends
-                  </Button>
-                </Link>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6"
-                  onClick={dismissFindFriendsBanner}
-                  aria-label="Dismiss find friends banner"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
-          )}
 
           {/* Post composer */}
           <PostComposer

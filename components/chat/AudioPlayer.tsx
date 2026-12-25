@@ -27,51 +27,12 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speedIndex, setSpeedIndex] = useState(0);
-  const [peaks, setPeaks] = useState<number[]>(DEFAULT_PEAKS);
+  const peaks = DEFAULT_PEAKS;
 
   const speed = SPEED_STEPS[speedIndex] ?? 1;
 
-  useEffect(() => {
-    let cancelled = false;
-    const AudioCtx =
-      typeof window !== 'undefined'
-        ? window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext })
-            .webkitAudioContext
-        : undefined;
-    if (!AudioCtx) return;
-
-    const ctx = new AudioCtx();
-    fetch(src)
-      .then((res) => res.arrayBuffer())
-      .then((buf) => ctx.decodeAudioData(buf))
-      .then((decoded) => {
-        if (cancelled) return;
-        const channel = decoded.getChannelData(0);
-        const blockSize = Math.max(1, Math.floor(channel.length / BAR_COUNT));
-        const nextPeaks: number[] = [];
-        for (let i = 0; i < BAR_COUNT; i++) {
-          let sum = 0;
-          const start = i * blockSize;
-          for (let j = 0; j < blockSize && start + j < channel.length; j++) {
-            sum += Math.abs(channel[start + j] || 0);
-          }
-          nextPeaks.push(sum / blockSize);
-        }
-        const maxVal = Math.max(0.01, ...nextPeaks);
-        setPeaks(nextPeaks.map((p) => Math.max(0.15, p / maxVal)));
-      })
-      .catch(() => {
-        // Fallback to default waveform bars
-      })
-      .finally(() => {
-        void ctx.close().catch(() => {});
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [src]);
+  // Avoid fetching and decoding every voice note on mount (stalls chat switching and hits AudioContext limits).
+  // Waveform peaks remain instant via DEFAULT_PEAKS; audio streams lazily on Play.
 
   useEffect(() => {
     if (audioRef.current) {
@@ -110,7 +71,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
       <audio
         ref={audioRef}
         src={src}
-        preload="metadata"
+        preload="none"
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
         onEnded={() => {

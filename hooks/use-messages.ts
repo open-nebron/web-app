@@ -775,7 +775,12 @@ export function useMessages(
           // Best-effort
         }
       }
-      // Keep the Mentions badge/list synced when reading directly inside a Space channel.
+      // Keep the Mentions badge/list synced only when reading directly inside a Space channel.
+      const convList = queryClient.getQueryData<Conversation[]>(['conversations']);
+      const isDmOrGroup = Array.isArray(convList) && convList.some((c) => c.id === conversationId);
+      if (isDmOrGroup) {
+        return;
+      }
       void chatApi
         .listMentions({ limit: 40 })
         .then((res) => {

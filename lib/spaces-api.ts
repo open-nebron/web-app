@@ -228,6 +228,8 @@ export interface SpaceChannel {
   topic: string | null;
   position: number;
   slowModeSeconds?: number;
+  icon?: string | null;
+  iconColor?: string | null;
   conversationId: string | null;
   permissionOverrides: ChannelPermissionOverride[];
   createdAt: string;
@@ -897,6 +899,8 @@ export const spacesApi = {
       topic?: string | null;
       position?: number;
       slowModeSeconds?: number;
+      icon?: string | null;
+      iconColor?: string | null;
       permissionOverrides?: ChannelPermissionOverride[];
     }
   ): Promise<SpaceChannel> {
@@ -916,6 +920,8 @@ export const spacesApi = {
       categoryId?: string | null;
       position?: number;
       slowModeSeconds?: number;
+      icon?: string | null;
+      iconColor?: string | null;
       permissionOverrides?: ChannelPermissionOverride[];
     }
   ): Promise<SpaceChannel> {

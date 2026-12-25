@@ -136,12 +136,6 @@ export function SidebarUserMenu() {
                 <span>View Profile</span>
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/find-friends" className="cursor-pointer">
-                <UserPlus className="mr-2 h-4 w-4" />
-                <span>Find friends</span>
-              </Link>
-            </DropdownMenuItem>
             {canAccessCreatorStudio(profile) && (
               <DropdownMenuItem asChild>
                 <Link href="/analytics" className="cursor-pointer">

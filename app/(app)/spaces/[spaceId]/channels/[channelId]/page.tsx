@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChannelIcon } from '@/components/spaces/channel-icon';
 import {
   canCreateInvites,
   canDeafenMembers,
@@ -635,13 +636,12 @@ export default function SpaceChannelPage() {
         <header className="min-h-14 border-b border-border dark:border-white/5 px-4 py-2 flex items-center justify-between gap-3 shrink-0 bg-zinc-50/95 dark:bg-[#0f0f10]/95 backdrop-blur-sm">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className="pt-0.5 shrink-0">
-              {channel.kind === 'announcement' ? (
-                <Megaphone className="w-5 h-5 text-amber-500" />
-              ) : channel.kind === 'forum' ? (
-                <MessageSquareText className="w-5 h-5 text-sky-500" />
-              ) : (
-                <Hash className="w-5 h-5 text-muted-foreground dark:text-zinc-400" />
-              )}
+              <ChannelIcon
+                icon={channel.icon}
+                iconColor={channel.iconColor}
+                kind={channel.kind}
+                className="w-5 h-5"
+              />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">

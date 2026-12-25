@@ -42,7 +42,7 @@ export default function ConversationPage() {
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
   const accessToken = useAuthStore((s) => s.accessToken);
   const { subscribeChannel, status: wsStatus } = useWsClient();
-  const { setActiveConversation } = useChatStore();
+  const setActiveConversation = useChatStore((s) => s.setActiveConversation);
   const dockEdge = useSpacesStore((s) => s.dockEdge);
   const queryClient = useQueryClient();
   const [isAcceptedLocally, setIsAcceptedLocally] = React.useState(false);

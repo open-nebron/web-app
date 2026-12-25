@@ -85,7 +85,13 @@ export function MessageComposer({
 }: MessageComposerProps) {
   const queryClient = useQueryClient();
   const prefersReducedMotion = useReducedMotion();
-  const { drafts, setDraft, clearDraft, editingMessage, clearEditingMessage, replyingTo, clearReplyingTo } = useChatStore();
+  const drafts = useChatStore((s) => s.drafts);
+  const setDraft = useChatStore((s) => s.setDraft);
+  const clearDraft = useChatStore((s) => s.clearDraft);
+  const editingMessage = useChatStore((s) => s.editingMessage);
+  const clearEditingMessage = useChatStore((s) => s.clearEditingMessage);
+  const replyingTo = useChatStore((s) => s.replyingTo);
+  const clearReplyingTo = useChatStore((s) => s.clearReplyingTo);
   const dockEdge = useSpacesStore((s) => s.dockEdge);
   const initialDraft = drafts[conversationId] || '';
   const [text, setText] = useState(initialDraft);

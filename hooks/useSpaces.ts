@@ -201,6 +201,8 @@ export function useCreateChannel(spaceId: string) {
       topic?: string | null;
       position?: number;
       slowModeSeconds?: number;
+      icon?: string | null;
+      iconColor?: string | null;
       permissionOverrides?: ChannelPermissionOverride[];
     }) => spacesApi.createChannel(spaceId, input),
     onSuccess: () => {
@@ -222,6 +224,8 @@ export function useEditChannel(spaceId: string) {
       categoryId?: string | null;
       position?: number;
       slowModeSeconds?: number;
+      icon?: string | null;
+      iconColor?: string | null;
       permissionOverrides?: ChannelPermissionOverride[];
     }) => spacesApi.editChannel(spaceId, chId, input),
     onSuccess: (_data, vars) => {

@@ -33,6 +33,7 @@ import {
 import { useDeleteChannel, useEditChannel } from '@/hooks/useSpaces';
 import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
+import { ChannelIconPicker } from './channel-icon';
 import { Loader2, Trash2, Check, X, Minus } from 'lucide-react';
 
 interface ChannelSettingsDialogProps {
@@ -65,6 +66,8 @@ export function ChannelSettingsDialog({
   const [topic, setTopic] = useState('');
   const [categoryId, setCategoryId] = useState<string>('none');
   const [slowModeSeconds, setSlowModeSeconds] = useState<string>('0');
+  const [icon, setIcon] = useState<string | null>(null);
+  const [iconColor, setIconColor] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<ChannelPermissionOverride[]>([]);
   const [selectedRoleId, setSelectedRoleId] = useState<string>('');
 
@@ -74,6 +77,8 @@ export function ChannelSettingsDialog({
     setTopic(channel.topic || '');
     setCategoryId(channel.categoryId || 'none');
     setSlowModeSeconds(String(channel.slowModeSeconds ?? 0));
+    setIcon(channel.icon ?? null);
+    setIconColor(channel.iconColor ?? null);
     setOverrides(channel.permissionOverrides || []);
     const defaultRole = roles.find((r) => r.isDefault) || roles[0];
     setSelectedRoleId(defaultRole?.id || '');
@@ -114,6 +119,8 @@ export function ChannelSettingsDialog({
               name: name.trim(),
               topic: topic.trim() || null,
               categoryId: categoryId === 'none' ? null : categoryId,
+              icon,
+              iconColor,
               ...(channel.kind !== 'voice'
                 ? { slowModeSeconds: Number(slowModeSeconds) || 0 }
                 : {}),
@@ -182,6 +189,19 @@ export function ChannelSettingsDialog({
                   onChange={(e) => setName(e.target.value)}
                   maxLength={100}
                   required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Icon &amp; Color</Label>
+                <ChannelIconPicker
+                  icon={icon}
+                  iconColor={iconColor}
+                  kind={channel.kind}
+                  onChange={(next) => {
+                    setIcon(next.icon);
+                    setIconColor(next.iconColor);
+                  }}
                 />
               </div>
 

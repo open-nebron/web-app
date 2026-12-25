@@ -218,7 +218,7 @@ function formatReplySnippet(raw?: string | null): string {
   return raw;
 }
 
-export function MessageRow({
+export const MessageRow = React.memo(function MessageRow({
   message,
   isSelf,
   layout = 'bubble',
@@ -345,7 +345,15 @@ export function MessageRow({
     };
   }, [autoTranslateEnabled, isSelf, canTranslate, message.id, message.body, preferredLang]);
 
-  const { setEditingMessage, setReplyingTo, starredMessageIds, starMessageId, unstarMessageId } = useChatStore();
+  const setEditingMessage = useChatStore((s) => s.setEditingMessage);
+  const setReplyingTo = useChatStore((s) => s.setReplyingTo);
+  const isStarredInStore = useChatStore((s) => s.starredMessageIds.has(message.id));
+  const starMessageId = useChatStore((s) => s.starMessageId);
+  const unstarMessageId = useChatStore((s) => s.unstarMessageId);
+  const starredMessageIds = React.useMemo(
+    () => (isStarredInStore ? new Set([message.id]) : new Set<string>()),
+    [isStarredInStore, message.id]
+  );
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
   const isStarred = Boolean(message.id && starredMessageIds.has(message.id));
   const mentionsMe = Boolean(currentUserId && message.mentions?.includes(currentUserId));
@@ -1390,4 +1398,4 @@ export function MessageRow({
       )}
     </>
   );
-}
+});

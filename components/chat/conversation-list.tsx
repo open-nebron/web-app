@@ -298,9 +298,6 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
                   <UserPlus className="w-4 h-4" />
                   Start a chat
                 </Button>
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/find-friends">Find friends</Link>
-                </Button>
               </div>
             )}
           </div>

@@ -94,6 +94,7 @@ import { VoiceChannelPanel } from './voice-channel-panel';
 import { SpaceInviteDialog } from './invite-dialog';
 import { SpaceSettingsDialog } from './space-settings-dialog';
 import { ChannelSettingsDialog } from './channel-settings-dialog';
+import { ChannelIconPicker } from './channel-icon';
 
 interface ChannelSidebarProps {
   spaceId: string;
@@ -141,6 +142,8 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const [newChannelName, setNewChannelName] = useState('');
   const [newChannelKind, setNewChannelKind] = useState<SpaceChannelKind>('text');
   const [newChannelCategoryId, setNewChannelCategoryId] = useState<string>('none');
+  const [newChannelIcon, setNewChannelIcon] = useState<string | null>(null);
+  const [newChannelIconColor, setNewChannelIconColor] = useState<string | null>(null);
 
   const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -353,6 +356,8 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     setNewChannelCategoryId(categoryId || 'none');
     setNewChannelName('');
     setNewChannelKind('text');
+    setNewChannelIcon(null);
+    setNewChannelIconColor(null);
     setCreateChannelOpen(true);
   };
 
@@ -365,6 +370,8 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         name: cleaned,
         kind: newChannelKind,
         categoryId: newChannelCategoryId === 'none' ? null : newChannelCategoryId,
+        icon: newChannelIcon,
+        iconColor: newChannelIconColor,
       });
       setCreateChannelOpen(false);
       setNewChannelName('');
@@ -703,6 +710,19 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                 placeholder={newChannelKind === 'text' ? 'announcements' : 'Lounge'}
                 maxLength={100}
                 required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Icon &amp; Color</Label>
+              <ChannelIconPicker
+                icon={newChannelIcon}
+                iconColor={newChannelIconColor}
+                kind={newChannelKind}
+                onChange={({ icon, iconColor }) => {
+                  setNewChannelIcon(icon);
+                  setNewChannelIconColor(iconColor);
+                }}
               />
             </div>
 

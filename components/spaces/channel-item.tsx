@@ -23,6 +23,7 @@ import { useUser } from '@/hooks/use-user';
 import { UserPopover } from '@/components/users/user-popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { MuteDurationPopover } from './mute-duration-popover';
+import { ChannelIcon } from './channel-icon';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
 function VoiceParticipantMiniRow({
@@ -244,20 +245,12 @@ export function ChannelItem({
               data-testid={`channel-item-${channel.name}`}
               className="flex items-center gap-2 min-w-0 flex-1 text-left"
             >
-              {channel.kind === 'announcement' ? (
-                <Megaphone className="w-4 h-4 shrink-0 text-amber-500" />
-              ) : channel.kind === 'forum' ? (
-                <MessageSquareText className="w-4 h-4 shrink-0 text-sky-500" />
-              ) : channel.kind === 'text' ? (
-                <Hash className="w-4 h-4 shrink-0 text-muted-foreground" />
-              ) : (
-                <Volume2
-                  className={cn(
-                    'w-4 h-4 shrink-0',
-                    isVoiceConnectedHere ? 'text-emerald-500' : 'text-muted-foreground'
-                  )}
-                />
-              )}
+              <ChannelIcon
+                icon={channel.icon}
+                iconColor={channel.iconColor}
+                kind={channel.kind}
+                isVoiceActive={isVoiceConnectedHere}
+              />
               <span className="truncate">{channel.name}</span>
               {isMuted && (
                 <BellOff className="w-3 h-3 shrink-0 text-muted-foreground/70" aria-label="Muted" />
