@@ -27,6 +27,8 @@ export default function DesktopSettingsPage() {
   const [saving, setSaving] = React.useState(false);
   const [checking, setChecking] = React.useState(false);
   const [statusMsg, setStatusMsg] = React.useState<string | null>(null);
+  const [cacheEntries, setCacheEntries] = React.useState<number | null>(null);
+  const [clearingCache, setClearingCache] = React.useState(false);
   const [updateInfo, setUpdateInfo] = React.useState<{ available: boolean; version?: string } | null>(null);
 
   React.useEffect(() => {
@@ -35,6 +37,9 @@ export default function DesktopSettingsPage() {
     if (b) {
       b.getSettings()
         .then((s) => setSettings(s))
+        .catch(() => undefined);
+      b.getCacheStats?.()
+        .then((st) => setCacheEntries(st.entries))
         .catch(() => undefined);
     }
   }, []);
@@ -279,6 +284,38 @@ export default function DesktopSettingsPage() {
                 />
               </label>
             </div>
+
+            {bridge.clearCache && (
+              <div className="rounded-xl border bg-card p-4 flex items-center justify-between gap-4 text-xs">
+                <div>
+                  <p className="font-semibold">Local Asset Cache</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {cacheEntries === null
+                      ? 'Caches static scripts, fonts, and avatars locally for instant launches.'
+                      : `${cacheEntries} cached assets stored on disk for instant loading.`}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={clearingCache}
+                  onClick={() => {
+                    setClearingCache(true);
+                    void bridge
+                      .clearCache?.()
+                      .then(() => {
+                        setCacheEntries(0);
+                        setStatusMsg('Local asset cache cleared. Reloading…');
+                        setTimeout(() => window.location.reload(), 500);
+                      })
+                      .finally(() => setClearingCache(false));
+                  }}
+                >
+                  {clearingCache ? 'Clearing…' : 'Clear Cache'}
+                </Button>
+              </div>
+            )}
 
             {statusMsg && (
               <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
