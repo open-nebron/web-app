@@ -9,6 +9,8 @@ import {
   Loader2,
   LogIn,
   Menu,
+  Shield,
+  UserPlus,
   Users,
   Volume2,
   X,
@@ -21,6 +23,40 @@ import {
 } from '@/lib/spaces-api';
 import { ChannelIcon } from '@/components/spaces/channel-icon';
 import { cn } from '@/lib/utils';
+
+interface ParsedBotCard {
+  title?: string;
+  description?: string;
+  color?: string;
+  timestamp?: string;
+  thumbnail?: { url?: string };
+  image?: { url?: string };
+  fields?: Array<{ name?: string; value?: string; inline?: boolean }>;
+  footer?: { text?: string };
+}
+
+interface ParsedBotPanelComponent {
+  type?: string;
+  label?: string;
+  style?: string;
+  url?: string;
+  emoji?: string;
+}
+
+interface ParsedBotMessage {
+  type: 'bot_message';
+  text?: string;
+  cards?: ParsedBotCard[];
+  panels?: Array<{ components?: ParsedBotPanelComponent[] }>;
+  isBot?: boolean;
+  botName?: string;
+  botAvatarUrl?: string;
+}
+
+interface ParsedSystemMessage {
+  type: 'role_changed' | 'member_joined' | 'member_left' | 'channel_created' | string;
+  data?: Record<string, unknown>;
+}
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
@@ -40,27 +76,210 @@ function getInitials(name?: string | null): string {
   return name.slice(0, 2).toUpperCase();
 }
 
-function renderMessageBody(body: string | null) {
+function tryParseJson(body: string | null): Record<string, unknown> | null {
   if (!body) return null;
   const trimmed = body.trim();
-  // Try parsing sticker JSON gracefully
-  if (trimmed.startsWith('{"stickerId":')) {
-    try {
-      const parsed = JSON.parse(trimmed) as { fileUrl?: string };
-      if (parsed.fileUrl) {
-        return (
-          <img
-            src={parsed.fileUrl}
-            alt="Sticker"
-            className="mt-1 max-h-40 rounded-lg object-contain"
-          />
-        );
-      }
-    } catch {
-      // fall through to text
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
     }
+  } catch {
+    return null;
   }
-  return <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-zinc-200">{body}</p>;
+  return null;
+}
+
+/** Lightweight safe inline markdown renderer (**bold**, *italic*, `code`, @mentions, URLs). */
+function InlineMarkdown({ text }: { text: string }) {
+  const tokenRegex =
+    /(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+|@[a-zA-Z0-9_.-]+|\*[^*\n]+\*)/g;
+  const parts = text.split(tokenRegex);
+
+  return (
+    <>
+      {parts.map((part, idx) => {
+        if (!part) return null;
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+          return (
+            <strong key={idx} className="font-semibold text-zinc-100">
+              {part.slice(2, -2)}
+            </strong>
+          );
+        }
+        if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+          return (
+            <code
+              key={idx}
+              className="rounded bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[12px] text-indigo-200"
+            >
+              {part.slice(1, -1)}
+            </code>
+          );
+        }
+        if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+          return (
+            <em key={idx} className="italic text-zinc-200">
+              {part.slice(1, -1)}
+            </em>
+          );
+        }
+        if (part.startsWith('http://') || part.startsWith('https://')) {
+          return (
+            <a
+              key={idx}
+              href={part}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-indigo-400 hover:underline break-all"
+            >
+              {part}
+            </a>
+          );
+        }
+        if (part.startsWith('@') && part.length > 1) {
+          return (
+            <span
+              key={idx}
+              className="rounded bg-indigo-500/20 px-1 text-indigo-300 font-medium"
+            >
+              {part}
+            </span>
+          );
+        }
+        return <React.Fragment key={idx}>{part}</React.Fragment>;
+      })}
+    </>
+  );
+}
+
+function renderSystemLine(sys: ParsedSystemMessage, createdAt: string) {
+  const data = sys.data ?? {};
+  const name = typeof data.name === 'string' ? data.name : 'Someone';
+  const roleName = typeof data.roleName === 'string' ? data.roleName : 'a role';
+  const channelName = typeof data.channelName === 'string' ? data.channelName : '';
+
+  let label = '';
+  let icon = <Shield className="h-3.5 w-3.5 text-zinc-500 shrink-0" />;
+
+  switch (sys.type) {
+    case 'role_changed':
+      label = `${name} was given the @${roleName} role.`;
+      break;
+    case 'member_joined':
+      label = `${name} joined the community.`;
+      icon = <UserPlus className="h-3.5 w-3.5 text-emerald-400 shrink-0" />;
+      break;
+    case 'member_left':
+      label = `${name} left the community.`;
+      break;
+    case 'channel_created':
+      label = channelName ? `${name} created #${channelName}.` : `${name} created a channel.`;
+      break;
+    default:
+      return null;
+  }
+
+  return (
+    <div className="flex items-center gap-2 py-0.5 pl-1 text-xs text-zinc-400">
+      {icon}
+      <span>
+        <span className="font-medium text-zinc-300">{label}</span>
+      </span>
+      <span className="text-[11px] text-zinc-600">{formatTime(createdAt)}</span>
+    </div>
+  );
+}
+
+function BotCardView({ card }: { card: ParsedBotCard }) {
+  const accent = card.color && /^#[0-9a-fA-F]{3,8}$/.test(card.color) ? card.color : '#6366f1';
+
+  return (
+    <div
+      className="mt-2 max-w-lg rounded-lg border border-zinc-800 bg-[#121216] p-3.5 space-y-2.5"
+      style={{ borderLeftWidth: 4, borderLeftColor: accent }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          {card.title && (
+            <h4 className="text-sm font-semibold text-zinc-100 leading-snug">
+              <InlineMarkdown text={card.title} />
+            </h4>
+          )}
+          {card.description && (
+            <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-zinc-300">
+              <InlineMarkdown text={card.description} />
+            </p>
+          )}
+        </div>
+        {card.thumbnail?.url && (
+          <img
+            src={card.thumbnail.url}
+            alt=""
+            className="h-16 w-16 shrink-0 rounded-lg object-cover border border-zinc-800"
+          />
+        )}
+      </div>
+
+      {card.fields && card.fields.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+          {card.fields.map((f, i) => (
+            <div
+              key={i}
+              className={cn('min-w-0', !f.inline && 'sm:col-span-2')}
+            >
+              {f.name && (
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                  {f.name}
+                </div>
+              )}
+              {f.value && (
+                <div className="text-xs text-zinc-200 break-words">
+                  <InlineMarkdown text={f.value} />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {card.image?.url && (
+        <img
+          src={card.image.url}
+          alt=""
+          className="max-h-72 w-full rounded-lg border border-zinc-800 object-contain"
+        />
+      )}
+
+      {(card.footer?.text || card.timestamp) && (
+        <div className="flex items-center gap-1.5 pt-1 text-[11px] text-zinc-500">
+          {card.footer?.text && <span>{card.footer.text}</span>}
+          {card.footer?.text && card.timestamp && <span>•</span>}
+          {card.timestamp && <span>{formatTime(card.timestamp)}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function renderMessageContent(body: string | null) {
+  if (!body) return null;
+  const parsed = tryParseJson(body);
+  if (parsed?.stickerId && typeof parsed.fileUrl === 'string') {
+    return (
+      <img
+        src={parsed.fileUrl}
+        alt="Sticker"
+        className="mt-1 max-h-40 rounded-lg object-contain"
+      />
+    );
+  }
+  return (
+    <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-zinc-200">
+      <InlineMarkdown text={body} />
+    </p>
+  );
 }
 
 export function OpenCommunityViewer({
@@ -323,7 +542,11 @@ export function OpenCommunityViewer({
 
         <div className="border-t border-zinc-800/80 p-3">
           <Link
-            href={detail.joined ? `/spaces/${spaceId}` : `/login?returnTo=${encodeURIComponent(`/spaces/${spaceId}`)}`}
+            href={
+              detail.joined
+                ? `/spaces/${spaceId}`
+                : `/login?returnTo=${encodeURIComponent(`/spaces/${spaceId}`)}`
+            }
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
           >
             <LogIn className="h-3.5 w-3.5" />
@@ -402,20 +625,52 @@ export function OpenCommunityViewer({
               )}
 
               {messages.map((msg) => {
-                const displayName = msg.sender?.name || msg.sender?.username || 'Member';
+                const parsed = tryParseJson(msg.body);
+
+                // System events (role_changed, member_joined, etc.)
+                if (
+                  msg.kind === 'system' ||
+                  (parsed &&
+                    typeof parsed.type === 'string' &&
+                    ['role_changed', 'member_joined', 'member_left', 'channel_created'].includes(
+                      parsed.type
+                    ))
+                ) {
+                  const rendered = parsed
+                    ? renderSystemLine(parsed as unknown as ParsedSystemMessage, msg.createdAt)
+                    : null;
+                  if (rendered) {
+                    return <React.Fragment key={msg.id}>{rendered}</React.Fragment>;
+                  }
+                }
+
+                // Bot messages with embeds/cards/panels
+                const botMsg =
+                  parsed && parsed.type === 'bot_message'
+                    ? (parsed as unknown as ParsedBotMessage)
+                    : null;
+
+                const isBot = Boolean(botMsg?.isBot || botMsg?.botName);
+                const displayName =
+                  botMsg?.botName ||
+                  msg.sender?.name ||
+                  msg.sender?.username ||
+                  'Member';
+                const avatarUrl = botMsg?.botAvatarUrl || msg.sender?.avatarUrl || null;
                 const isImage = msg.mimeType?.startsWith('image/');
                 const isVideo = msg.mimeType?.startsWith('video/');
                 const isAudio = msg.mimeType?.startsWith('audio/');
                 const mediaSrc =
-                  msg.fileKey && (msg.fileKey.startsWith('http://') || msg.fileKey.startsWith('https://'))
+                  msg.fileKey &&
+                  (msg.fileKey.startsWith('http://') || msg.fileKey.startsWith('https://'))
                     ? msg.fileKey
                     : null;
 
                 return (
                   <div key={msg.id} className="flex items-start gap-3">
-                    {msg.sender?.avatarUrl ? (
+                    {avatarUrl ? (
                       <img
-                        src={msg.sender.avatarUrl}
+                        src={avatarUrl}
                         alt={displayName}
                         className="h-9 w-9 shrink-0 rounded-full object-cover border border-zinc-800"
                       />
@@ -427,10 +682,17 @@ export function OpenCommunityViewer({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-semibold text-zinc-100">{displayName}</span>
-                        {msg.sender?.verified && (
+                        {isBot && (
+                          <span className="rounded bg-indigo-500/20 border border-indigo-500/30 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-indigo-300">
+                            BOT
+                          </span>
+                        )}
+                        {!isBot && msg.sender?.verified && (
                           <CheckCircle2 className="h-3.5 w-3.5 text-indigo-400" />
                         )}
-                        <span className="text-[11px] text-zinc-500">{formatTime(msg.createdAt)}</span>
+                        <span className="text-[11px] text-zinc-500">
+                          {formatTime(msg.createdAt)}
+                        </span>
                         {msg.editedAt && (
                           <span className="text-[10px] text-zinc-600">(edited)</span>
                         )}
@@ -446,9 +708,43 @@ export function OpenCommunityViewer({
 
                       {msg.deleted ? (
                         <p className="text-xs italic text-zinc-600">Message deleted</p>
+                      ) : botMsg ? (
+                        <>
+                          {botMsg.text && (
+                            <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-zinc-200">
+                              <InlineMarkdown text={botMsg.text} />
+                            </p>
+                          )}
+                          {botMsg.cards?.map((card, i) => (
+                            <BotCardView key={i} card={card} />
+                          ))}
+                          {botMsg.panels && botMsg.panels.length > 0 && (
+                            <div className="mt-2 flex flex-col gap-1.5">
+                              {botMsg.panels.map((panel, pi) => (
+                                <div key={pi} className="flex flex-wrap gap-2">
+                                  {panel.components?.map((comp, ci) => (
+                                    <span
+                                      key={ci}
+                                      className={cn(
+                                        'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium select-none',
+                                        comp.style === 'Primary'
+                                          ? 'border-indigo-500/40 bg-indigo-600/80 text-white opacity-90'
+                                          : 'border-zinc-700 bg-zinc-800 text-zinc-200 opacity-90'
+                                      )}
+                                      title="Sign in to interact"
+                                    >
+                                      {comp.emoji && <span>{comp.emoji}</span>}
+                                      {comp.label || 'Action'}
+                                    </span>
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <>
-                          {renderMessageBody(msg.body)}
+                          {renderMessageContent(msg.body)}
                           {mediaSrc && isImage && (
                             <img
                               src={mediaSrc}
@@ -465,7 +761,12 @@ export function OpenCommunityViewer({
                             />
                           )}
                           {mediaSrc && isAudio && (
-                            <audio src={mediaSrc} controls preload="none" className="mt-2 w-full max-w-sm" />
+                            <audio
+                              src={mediaSrc}
+                              controls
+                              preload="none"
+                              className="mt-2 w-full max-w-sm"
+                            />
                           )}
                         </>
                       )}
@@ -496,10 +797,15 @@ export function OpenCommunityViewer({
         <div className="shrink-0 border-t border-zinc-800/80 bg-[#0d0d10] px-4 py-3">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 flex-wrap">
             <p className="text-xs text-zinc-400">
-              Viewing <span className="font-medium text-zinc-200">{detail.space.name}</span> — no login or join required to read channels.
+              Viewing <span className="font-medium text-zinc-200">{detail.space.name}</span> — no
+              login or join required to read channels.
             </p>
             <Link
-              href={detail.joined ? `/spaces/${spaceId}` : `/login?returnTo=${encodeURIComponent(`/spaces/${spaceId}`)}`}
+              href={
+                detail.joined
+                  ? `/spaces/${spaceId}`
+                  : `/login?returnTo=${encodeURIComponent(`/spaces/${spaceId}`)}`
+              }
               className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
             >
               {detail.joined ? 'Open in App' : 'Sign in to chat'}
