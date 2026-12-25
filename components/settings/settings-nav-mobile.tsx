@@ -14,6 +14,7 @@ import {
   ChevronRight,
   CalendarClock,
   Mic,
+  Monitor,
   Lock,
   HardDrive,
   Keyboard,
@@ -88,6 +89,12 @@ export function SettingsNavMobile() {
       label: 'Voice & Audio',
       description: 'Push-to-talk mode and AFK behavior',
       icon: Mic,
+    },
+    {
+      href: '/settings/desktop',
+      label: 'Desktop App',
+      description: 'Tray, global hotkeys, startup & downloads',
+      icon: Monitor,
     },
     {
       href: '/settings/sessions',

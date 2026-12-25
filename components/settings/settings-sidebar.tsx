@@ -16,6 +16,7 @@ import {
   CalendarClock,
   Hash,
   Mic,
+  Monitor,
   UserPlus,
   Sticker,
   Lock,
@@ -111,6 +112,11 @@ export function SettingsSidebar() {
       href: '/settings/voice',
       label: 'Voice & Audio',
       icon: Mic,
+    },
+    {
+      href: '/settings/desktop',
+      label: 'Desktop App',
+      icon: Monitor,
     },
     {
       href: '/settings/sessions',
