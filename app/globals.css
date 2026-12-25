@@ -130,3 +130,35 @@
     font-size: 16px !important;
   }
 }
+
+/* Nebron Desktop frameless titlebar: keep sticky sidebars, rails, headers & panels pinned below the 34px bar */
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .top-0:not(#nebron-titlebar),
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .md\:top-0 {
+  top: 34px !important;
+}
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .md\:top-14 {
+  top: calc(34px + 3.5rem) !important;
+}
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .top-16 {
+  top: calc(34px + 4rem) !important;
+}
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .top-4 {
+  top: calc(34px + 1rem) !important;
+}
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .top-6 {
+  top: calc(34px + 1.5rem) !important;
+}
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) aside.sticky.top-0,
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) nav.sticky.top-0,
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .h-screen.sticky {
+  top: 34px !important;
+  height: calc(100vh - 34px) !important;
+}
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .fixed.inset-0:not(#nebron-titlebar) {
+  top: 34px !important;
+}
+/* Also ensure bottom rail/dock stays cleanly aligned when titlebar is visible */
+html[data-nebron-desktop="true"] header#nebron-titlebar,
+html[data-nebron-desktop="true"] div#nebron-titlebar {
+  top: 0 !important;
+}
