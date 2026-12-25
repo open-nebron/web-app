@@ -40,6 +40,7 @@ import {
   getActiveSpaceVoiceRoom,
   leaveSpaceVoice,
   toggleSpaceVoiceCamera,
+  toggleSpaceVoiceDeafen,
   toggleSpaceVoiceMic,
   toggleSpaceVoiceScreenShare,
 } from './voice-channel-panel';
@@ -768,7 +769,7 @@ export function VoiceStage({
             variant={isDeafened || serverDeafened ? 'destructive' : 'outline'}
             size="icon"
             disabled={serverDeafened}
-            onClick={() => setDeafened(!isDeafened)}
+            onClick={() => void toggleSpaceVoiceDeafen()}
             className="w-11 h-11 rounded-full"
             aria-label={isDeafened ? 'Undeafen audio' : 'Deafen audio'}
             title={serverDeafened ? 'Server deafened by moderator' : isDeafened ? 'Undeafen' : 'Deafen'}

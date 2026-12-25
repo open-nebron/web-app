@@ -144,6 +144,9 @@ export function CallControls({ callId, className }: CallControlsProps) {
     setIsTogglingScreen(true);
     try {
       if (next) {
+        if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+          throw new Error('Screen sharing is not supported in this browser.');
+        }
         await ensureCallVideoPermissions(callId);
       }
       await enableScreenShareSafely(localParticipant, next);

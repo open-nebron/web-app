@@ -5,6 +5,7 @@ import '@livekit/components-styles';
 import {
   LiveKitRoom,
   RoomAudioRenderer,
+  StartAudio,
   useConnectionState,
   useParticipants,
   useSpeakingParticipants,
@@ -65,6 +66,9 @@ function GroupCallMediaInitializer({ mode }: { mode: 'audio' | 'video' }) {
   const setMuted = useCallStore((s) => s.setMuted);
   const micInitRef = useRef(false);
   const camInitRef = useRef(false);
+  // Capture initial join mode once so screen-share or remote video upgrade
+  // NEVER auto-enables camera on participants.
+  const initialModeRef = useRef(mode);
 
   useEffect(() => {
     if (connectionState !== ConnectionState.Connected || !room) return;
@@ -77,13 +81,15 @@ function GroupCallMediaInitializer({ mode }: { mode: 'audio' | 'video' }) {
         .catch(() => setMuted(true));
     }
 
-    if (mode === 'video' && !camInitRef.current) {
+    if (!camInitRef.current) {
       camInitRef.current = true;
-      room.localParticipant.setCameraEnabled(true).catch(() => {
-        // Gracefully allow joining without camera hardware
-      });
+      if (initialModeRef.current === 'video') {
+        room.localParticipant.setCameraEnabled(true).catch(() => {
+          // Gracefully allow joining without camera hardware
+        });
+      }
     }
-  }, [connectionState, room, mode, setMuted]);
+  }, [connectionState, room, setMuted]);
 
   return null;
 }
@@ -618,6 +624,7 @@ export function GroupCallScreen({
         className="w-full h-full flex flex-col"
       >
         <GroupCallMediaInitializer mode={mode} />
+        <StartAudio label="Click to enable call audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
         <RoomAudioRenderer muted={isDeafened} volume={isDeafened ? 0 : 1} />
         <GroupCallContent
           callId={callId}

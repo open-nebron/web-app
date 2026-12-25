@@ -81,6 +81,7 @@ interface SpacesStoreState {
   setDockAlign: (align: DockAlign) => void;
 
   setActiveVoice: (session: ActiveSpaceVoiceSession | null) => void;
+  updateActiveVoiceToken: (patch: Partial<ActiveSpaceVoiceSession>) => void;
   setVoiceConnectionState: (state: 'disconnected' | 'connecting' | 'connected') => void;
   setMuted: (muted: boolean) => void;
   setDeafened: (deafened: boolean) => void;
@@ -145,11 +146,25 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
       isScreenShareEnabled: false,
     })),
 
+  updateActiveVoiceToken: (patch) =>
+    set((state) => {
+      if (!state.activeVoice) return state;
+      const nextVoice = { ...state.activeVoice, ...patch };
+      return {
+        activeVoice: nextVoice,
+        serverMuted: Boolean(nextVoice.serverMuted),
+        serverDeafened: Boolean(nextVoice.serverDeafened),
+        videoLimitReached: Boolean(nextVoice.videoLimitReached),
+        isMuted: nextVoice.serverMuted || nextVoice.isAfkChannel ? true : state.isMuted,
+        isDeafened: nextVoice.serverDeafened ? true : state.isDeafened,
+      };
+    }),
+
   setVoiceConnectionState: (voiceConnectionState) => set({ voiceConnectionState }),
 
   setMuted: (isMuted) =>
     set((state) => ({
-      isMuted: state.serverMuted ? true : isMuted,
+      isMuted: state.serverMuted || state.serverDeafened ? true : isMuted,
     })),
 
   setDeafened: (isDeafened) =>
@@ -163,11 +178,12 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
       const nextServerMuted = serverMuted !== undefined ? serverMuted : state.serverMuted;
       const nextServerDeafened =
         serverDeafened !== undefined ? serverDeafened : state.serverDeafened;
+      const liftedDeafen = state.serverDeafened && !nextServerDeafened;
       return {
         serverMuted: nextServerMuted,
         serverDeafened: nextServerDeafened,
-        isMuted: nextServerMuted ? true : state.isMuted,
-        isDeafened: nextServerDeafened ? true : state.isDeafened,
+        isMuted: nextServerMuted || nextServerDeafened ? true : state.isMuted,
+        isDeafened: nextServerDeafened ? true : liftedDeafen ? false : state.isDeafened,
       };
     }),
 

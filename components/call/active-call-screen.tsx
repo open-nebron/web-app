@@ -5,6 +5,7 @@ import '@livekit/components-styles';
 import {
   LiveKitRoom,
   RoomAudioRenderer,
+  StartAudio,
   VideoTrack,
   useConnectionState,
   useRemoteParticipants,
@@ -48,6 +49,9 @@ function CallMediaInitializer({
   const setMuted = useCallStore((s) => s.setMuted);
   const micInitializedRef = useRef(false);
   const camInitializedRef = useRef(false);
+  // Capture initial join mode once so remote/screen-share `call.mode_changed`
+  // NEVER auto-enables the local camera mid-call.
+  const initialModeRef = useRef(mode);
 
   useEffect(() => {
     if (connectionState !== ConnectionState.Connected || !room) return;
@@ -63,19 +67,21 @@ function CallMediaInitializer({
         });
     }
 
-    if (mode === 'video' && !camInitializedRef.current) {
+    if (!camInitializedRef.current) {
       camInitializedRef.current = true;
-      room.localParticipant.setCameraEnabled(true).catch((err) => {
-        const msg = err instanceof Error ? err.message : '';
-        if (msg) {
-          toast({
-            title: 'Camera unavailable',
-            description: 'Continuing call without local camera. You can still share your screen.',
-          });
-        }
-      });
+      if (initialModeRef.current === 'video') {
+        room.localParticipant.setCameraEnabled(true).catch((err) => {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg) {
+            toast({
+              title: 'Camera unavailable',
+              description: 'Continuing call without local camera. You can still share your screen.',
+            });
+          }
+        });
+      }
     }
-  }, [connectionState, room, mode, setMuted]);
+  }, [connectionState, room, setMuted]);
 
   return null;
 }
@@ -503,6 +509,7 @@ export function ActiveCallScreen({
         className="w-full h-full flex flex-col items-center justify-center"
       >
         <CallMediaInitializer mode={mode} />
+        <StartAudio label="Click to enable call audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
         <RoomAudioRenderer muted={isDeafened} volume={isDeafened ? 0 : 1} />
         <CallStageUI
           callId={callId}

@@ -1,17 +1,19 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import '@livekit/components-styles';
 import {
   LiveKitRoom,
   RoomAudioRenderer,
+  StartAudio,
+  useConnectionState,
   useLocalParticipant,
   useParticipants,
   useRoomContext,
   useSpeakingParticipants,
 } from '@livekit/components-react';
-import { DisconnectReason, RoomEvent, Track, type Room } from 'livekit-client';
+import { ConnectionState, DisconnectReason, RoomEvent, Track, type Room, type RoomOptions } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX, Video, VideoOff, Radio } from 'lucide-react';
 import { spacesApi } from '@/lib/spaces-api';
 import { soundEffects } from '@/lib/sound-effects';
@@ -28,7 +30,14 @@ import { cn } from '@/lib/utils';
 // Shared controller so voice controls work anywhere (channel sidebar panel or voice room stage)
 let activeRoomInstance: Room | null = null;
 let intentionalVoiceLeave = false;
+let isTogglingSpaceScreen = false;
 export const ACTIVE_VOICE_SESSION_KEY = 'nebron:active-voice';
+
+const SPACE_VOICE_ROOM_OPTIONS: RoomOptions = {
+  adaptiveStream: true,
+  dynacast: true,
+  disconnectOnPageLeave: false,
+};
 
 export function saveActiveVoiceSession(v: {
   spaceId: string;
@@ -76,15 +85,52 @@ export async function toggleSpaceVoiceMic(): Promise<void> {
   }
 
   const nextMuted = !store.isMuted;
+  if (!nextMuted && store.serverDeafened) {
+    toast({
+      variant: 'destructive',
+      title: 'Server deafened',
+      description: 'A moderator has deafened you in this space.',
+    });
+    return;
+  }
   store.setMuted(nextMuted);
+  if (!nextMuted && store.isDeafened) {
+    store.setDeafened(false);
+  }
   soundEffects.play(nextMuted ? 'mute' : 'unmute');
 
   if (activeRoomInstance) {
     try {
       await activeRoomInstance.localParticipant.setMicrophoneEnabled(!nextMuted);
     } catch {
-      // Headless / blocked device fallback keeps UI state synced
+      // Revert optimistic state if mic permission/device fails
+      store.setMuted(!nextMuted);
+      toast({
+        variant: 'destructive',
+        title: 'Microphone unavailable',
+        description: 'Could not toggle microphone.',
+      });
     }
+  }
+}
+
+export async function toggleSpaceVoiceDeafen(): Promise<void> {
+  const store = useSpacesStore.getState();
+  if (!store.activeVoice) return;
+  if (store.serverDeafened) {
+    toast({
+      variant: 'destructive',
+      title: 'Server deafened',
+      description: 'A moderator has deafened you in this space.',
+    });
+    return;
+  }
+  const nextDeafened = !store.isDeafened;
+  store.setDeafened(nextDeafened);
+  soundEffects.play(nextDeafened ? 'mute' : 'unmute');
+
+  if (nextDeafened && activeRoomInstance) {
+    await activeRoomInstance.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
   }
 }
 
@@ -118,30 +164,41 @@ export async function toggleSpaceVoiceCamera(): Promise<void> {
 
 export async function toggleSpaceVoiceScreenShare(): Promise<void> {
   const store = useSpacesStore.getState();
-  if (!store.activeVoice) return;
-  if (!store.isScreenShareEnabled && store.videoLimitReached) {
+  if (!store.activeVoice || isTogglingSpaceScreen) return;
+  if (!activeRoomInstance) return;
+  const nextShare = !store.isScreenShareEnabled;
+  if (nextShare && store.videoLimitReached) {
     toast({
       variant: 'destructive',
       title: 'Video limit reached',
-      description: 'Maximum 25 simultaneous video streams reached.',
+      description: 'Maximum simultaneous video streams reached.',
     });
     return;
   }
-  const nextShare = !store.isScreenShareEnabled;
-  store.setScreenShareEnabled(nextShare);
-
-  if (activeRoomInstance) {
-    try {
-      await activeRoomInstance.localParticipant.setScreenShareEnabled(nextShare);
-      soundEffects.play(nextShare ? 'screen_share_on' : 'screen_share_off');
-    } catch (err: unknown) {
-      store.setScreenShareEnabled(false);
+  isTogglingSpaceScreen = true;
+  try {
+    if (nextShare) {
+      try {
+        await activeRoomInstance.localParticipant.setScreenShareEnabled(true, { audio: true });
+      } catch (err: any) {
+        if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') return;
+        await activeRoomInstance.localParticipant.setScreenShareEnabled(true, { audio: false });
+      }
+    } else {
+      await activeRoomInstance.localParticipant.setScreenShareEnabled(false);
+    }
+    store.setScreenShareEnabled(nextShare);
+    soundEffects.play(nextShare ? 'screen_share_on' : 'screen_share_off');
+  } catch (err: any) {
+    if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') {
       toast({
         variant: 'destructive',
-        title: 'Screen share cancelled',
+        title: 'Screen share unavailable',
         description: err instanceof Error ? err.message : 'Could not share screen.',
       });
     }
+  } finally {
+    isTogglingSpaceScreen = false;
   }
 }
 
@@ -180,6 +237,7 @@ function SpaceVoiceRoomBridge({
   canPublish: boolean;
 }) {
   const room = useRoomContext();
+  const connectionState = useConnectionState();
   const participants = useParticipants();
   const speaking = useSpeakingParticipants();
   const { isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
@@ -195,7 +253,9 @@ function SpaceVoiceRoomBridge({
   const pushToTalk = useSpacesStore((s) => s.pushToTalk);
   const pttKey = useSpacesStore((s) => s.pttKey);
   const serverMuted = useSpacesStore((s) => s.serverMuted);
+  const serverDeafened = useSpacesStore((s) => s.serverDeafened);
   const isAfkChannel = useSpacesStore((s) => Boolean(s.activeVoice?.isAfkChannel));
+  const didInitMicRef = useRef<Room | null>(null);
 
   useEffect(() => {
     activeRoomInstance = room;
@@ -206,12 +266,23 @@ function SpaceVoiceRoomBridge({
     };
   }, [room]);
 
+  // Only auto-enable mic ONCE upon initial connection; never auto-unmute when
+  // serverMuted clears or voicePrefs resolves after a manual mute/deafen.
   useEffect(() => {
-    const enableOnJoin = canPublish && !pushToTalk && !serverMuted && !isAfkChannel;
-    room.localParticipant.setMicrophoneEnabled(enableOnJoin).catch(() => {
-      // Gracefully ignore missing physical audio hardware
-    });
-  }, [room, canPublish, pushToTalk, serverMuted, isAfkChannel]);
+    if (connectionState !== ConnectionState.Connected) return;
+    const mustMute = !canPublish || pushToTalk || serverMuted || serverDeafened || isAfkChannel || isDeafened;
+    if (didInitMicRef.current !== room) {
+      didInitMicRef.current = room;
+      const enableOnJoin = !mustMute && !storeMuted;
+      room.localParticipant.setMicrophoneEnabled(enableOnJoin).catch(() => {
+        setMuted(true);
+      });
+      return;
+    }
+    if (mustMute) {
+      room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+    }
+  }, [room, connectionState, canPublish, pushToTalk, serverMuted, serverDeafened, isAfkChannel, isDeafened, storeMuted, setMuted]);
 
   // Push-to-talk keydown/keyup listeners (muted unless held)
   useEffect(() => {
@@ -408,14 +479,16 @@ export function SpaceVoiceHost() {
 
       if (!profile?.userId || payload.userId !== profile.userId) return;
 
-      if (
-        payload.action === 'moved_afk' &&
-        payload.afkChannelId &&
-        activeVoice?.spaceId === payload.spaceId
-      ) {
-        try {
-          const res = await spacesApi.joinVoiceChannel(payload.spaceId, payload.afkChannelId);
-          setActiveVoice({
+        if (
+          payload.action === 'moved_afk' &&
+          payload.afkChannelId &&
+          activeVoice?.spaceId === payload.spaceId
+        ) {
+          try {
+            const res = await spacesApi.joinVoiceChannel(payload.spaceId, payload.afkChannelId);
+            // Guard against user leaving VC while AFK join request was in flight
+            if (useSpacesStore.getState().activeVoice?.spaceId !== payload.spaceId) return;
+            setActiveVoice({
             spaceId: payload.spaceId,
             spaceName: activeVoice.spaceName,
             channelId: payload.afkChannelId,
@@ -454,7 +527,7 @@ export function SpaceVoiceHost() {
           serverMuted: payload.serverMuted,
           serverDeafened: payload.serverDeafened,
         });
-        if (payload.serverMuted && activeRoomInstance) {
+        if ((payload.serverMuted || payload.serverDeafened) && activeRoomInstance) {
           activeRoomInstance.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
         }
         if (payload.serverMuted) {
@@ -492,6 +565,7 @@ export function SpaceVoiceHost() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [activeVoice]);
 
+  const serverDeafened = useSpacesStore((s) => s.serverDeafened);
   const reconnectAttemptsRef = useRef(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -502,6 +576,99 @@ export function SpaceVoiceHost() {
         reconnectTimerRef.current = null;
       }
     };
+  }, []);
+
+  const handleConnected = useCallback(() => {
+    intentionalVoiceLeave = false;
+    reconnectAttemptsRef.current = 0;
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    soundEffects.play('vc_join');
+    setVoiceConnectionState('connected');
+  }, [setVoiceConnectionState]);
+
+  const handleDisconnected = useCallback(
+    (reason?: DisconnectReason) => {
+      activeRoomInstance = null;
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+        intentionalVoiceLeave = false;
+        reconnectAttemptsRef.current = 0;
+        clearActiveVoiceSession();
+        toast({
+          title: 'Disconnected from voice',
+          description: 'You joined this voice channel from another tab or device.',
+        });
+        clearActiveVoice();
+        return;
+      }
+      if (
+        intentionalVoiceLeave ||
+        reason === DisconnectReason.CLIENT_INITIATED ||
+        reason === DisconnectReason.PARTICIPANT_REMOVED ||
+        reason === DisconnectReason.ROOM_DELETED
+      ) {
+        const wasIntentional = intentionalVoiceLeave;
+        intentionalVoiceLeave = false;
+        reconnectAttemptsRef.current = 0;
+        clearActiveVoiceSession();
+        if (!wasIntentional) {
+          soundEffects.play('vc_leave');
+        }
+        clearActiveVoice();
+        return;
+      }
+      // Transient drop — keep activeVoice and refresh token/rejoin with backoff
+      setVoiceConnectionState('connecting');
+      const current = useSpacesStore.getState().activeVoice;
+      if (current && reconnectAttemptsRef.current < 4 && !reconnectTimerRef.current) {
+        const attempt = reconnectAttemptsRef.current++;
+        const delayMs = Math.min(1000 * 2 ** attempt, 8000);
+        reconnectTimerRef.current = setTimeout(() => {
+          reconnectTimerRef.current = null;
+          if (intentionalVoiceLeave) return;
+          const latest = useSpacesStore.getState().activeVoice;
+          if (!latest) return;
+          spacesApi
+            .joinVoiceChannel(latest.spaceId, latest.channelId)
+            .then((res) => {
+              if (intentionalVoiceLeave) return;
+              useSpacesStore.getState().updateActiveVoiceToken({
+                roomName: res.roomName,
+                livekitUrl: res.livekitUrl,
+                token: res.token,
+                canPublish: res.canPublish,
+                canPublishVideo: res.canPublishVideo,
+                videoLimitReached: res.videoLimitReached,
+                serverMuted: res.serverMuted,
+                serverDeafened: res.serverDeafened,
+                isAfkChannel: res.isAfkChannel,
+              });
+            })
+            .catch(() => {
+              // Keep state as connecting so user can retry or leave manually
+            });
+        }, delayMs);
+      } else if (reconnectAttemptsRef.current >= 4) {
+        clearActiveVoiceSession();
+        setVoiceConnectionState('disconnected');
+        toast({
+          variant: 'destructive',
+          title: 'Voice disconnected',
+          description: 'Could not reconnect. Please rejoin the voice channel.',
+        });
+      }
+    },
+    [setVoiceConnectionState, clearActiveVoice]
+  );
+
+  const handleRoomError = useCallback((err: Error) => {
+    toast({
+      variant: 'destructive',
+      title: 'Voice connection issue',
+      description: err.message,
+    });
   }, []);
 
   if (!activeVoice) {
@@ -517,79 +684,16 @@ export function SpaceVoiceHost() {
         connect={true}
         audio={false}
         video={false}
-        options={{
-          adaptiveStream: true,
-          dynacast: true,
-          disconnectOnPageLeave: false,
-        }}
-        onConnected={() => {
-          intentionalVoiceLeave = false;
-          reconnectAttemptsRef.current = 0;
-          if (reconnectTimerRef.current) {
-            clearTimeout(reconnectTimerRef.current);
-            reconnectTimerRef.current = null;
-          }
-          soundEffects.play('vc_join');
-          setVoiceConnectionState('connected');
-        }}
-        onDisconnected={(reason) => {
-          activeRoomInstance = null;
-          if (
-            intentionalVoiceLeave ||
-            reason === DisconnectReason.CLIENT_INITIATED ||
-            reason === DisconnectReason.PARTICIPANT_REMOVED ||
-            reason === DisconnectReason.ROOM_DELETED
-          ) {
-            intentionalVoiceLeave = false;
-            reconnectAttemptsRef.current = 0;
-            clearActiveVoiceSession();
-            soundEffects.play('vc_leave');
-            clearActiveVoice();
-          } else {
-            // Transient drop — keep activeVoice and refresh token/rejoin with backoff
-            setVoiceConnectionState('connecting');
-            const current = useSpacesStore.getState().activeVoice;
-            if (current && reconnectAttemptsRef.current < 4 && !reconnectTimerRef.current) {
-              const attempt = reconnectAttemptsRef.current++;
-              const delayMs = Math.min(1000 * 2 ** attempt, 8000);
-              reconnectTimerRef.current = setTimeout(() => {
-                reconnectTimerRef.current = null;
-                if (intentionalVoiceLeave) return;
-                const latest = useSpacesStore.getState().activeVoice;
-                if (!latest) return;
-                spacesApi
-                  .joinVoiceChannel(latest.spaceId, latest.channelId)
-                  .then((res) => {
-                    if (intentionalVoiceLeave) return;
-                    useSpacesStore.getState().setActiveVoice({
-                      ...latest,
-                      roomName: res.roomName,
-                      livekitUrl: res.livekitUrl,
-                      token: res.token,
-                      canPublish: res.canPublish,
-                      canPublishVideo: res.canPublishVideo,
-                      videoLimitReached: res.videoLimitReached,
-                      serverMuted: res.serverMuted,
-                      serverDeafened: res.serverDeafened,
-                      isAfkChannel: res.isAfkChannel,
-                    });
-                  })
-                  .catch(() => {
-                    // Leave state as connecting so user can retry or leave manually
-                  });
-              }, delayMs);
-            }
-          }
-        }}
-        onError={(err) => {
-          toast({
-            variant: 'destructive',
-            title: 'Voice connection issue',
-            description: err.message,
-          });
-        }}
+        options={SPACE_VOICE_ROOM_OPTIONS}
+        onConnected={handleConnected}
+        onDisconnected={handleDisconnected}
+        onError={handleRoomError}
       >
-        <RoomAudioRenderer muted={isDeafened} volume={isDeafened ? 0 : 1} />
+        <StartAudio label="Click to enable voice audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
+        <RoomAudioRenderer
+          muted={isDeafened || serverDeafened}
+          volume={isDeafened || serverDeafened ? 0 : 1}
+        />
         <SpaceVoiceRoomBridge
           channelId={activeVoice.channelId}
           canPublish={activeVoice.canPublish}
@@ -665,7 +769,7 @@ export function VoiceChannelPanel() {
           type="button"
           variant={isDeafened ? 'destructive' : 'outline'}
           size="icon"
-          onClick={() => setDeafened(!isDeafened)}
+          onClick={() => void toggleSpaceVoiceDeafen()}
           className="h-7 w-7 shrink-0"
           aria-label={isDeafened ? 'Undeafen audio' : 'Deafen audio'}
           title={isDeafened ? 'Undeafen' : 'Deafen'}

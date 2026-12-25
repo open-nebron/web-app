@@ -210,11 +210,11 @@ export function useCallEventHandlers() {
       queryClient.invalidateQueries({ queryKey: ['active-group-call', payload.conversationId] });
       queryClient.invalidateQueries({ queryKey: ['messages', payload.conversationId] });
     }
-    ringtone.stop();
-    setIncomingRingtonePlaying(false);
     const currentState = useCallStore.getState().state;
     if (currentState.kind !== 'idle') {
       if (!payload?.callId || ('callId' in currentState && currentState.callId === payload.callId)) {
+        ringtone.stop();
+        setIncomingRingtonePlaying(false);
         toast({
           title: 'Call ended',
           description: payload?.reason ? `Reason: ${payload.reason}` : undefined,
