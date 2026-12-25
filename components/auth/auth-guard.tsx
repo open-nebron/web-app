@@ -1,9 +1,62 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/auth-store';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  PublicPostView,
+  PublicProfileView,
+  PublicReelView,
+} from '@/components/public/public-content-shell';
+
+const RESERVED_APP_SEGMENTS = new Set([
+  'login',
+  'register',
+  'chat',
+  'settings',
+  'explore',
+  'spaces',
+  'calls',
+  'saved',
+  'starred',
+  'profile',
+  'analytics',
+  'admin',
+  'live',
+  'reels',
+  'posts',
+  'apps',
+  'find-friends',
+  'search',
+  'hashtag',
+  'stickers',
+  'stories',
+  'join',
+  'u',
+  'users',
+  'oauth',
+  'bots',
+  'community',
+]);
+
+function resolvePublicRoute(
+  pathname: string | null
+): { kind: 'reel'; id: string } | { kind: 'post'; id: string } | { kind: 'profile'; username: string } | null {
+  if (!pathname) return null;
+  const reelMatch = pathname.match(/^\/reels\/([0-9a-fA-F]{24})\/?$/);
+  if (reelMatch) return { kind: 'reel', id: reelMatch[1] };
+
+  const postMatch = pathname.match(/^\/posts\/([0-9a-fA-F]{24})\/?$/);
+  if (postMatch) return { kind: 'post', id: postMatch[1] };
+
+  const profileMatch = pathname.match(/^\/([a-zA-Z0-9_.-]+)\/?$/);
+  if (profileMatch && !RESERVED_APP_SEGMENTS.has(profileMatch[1].toLowerCase())) {
+    return { kind: 'profile', username: profileMatch[1] };
+  }
+
+  return null;
+}
 
 function FullScreenSkeleton() {
   return (
@@ -39,13 +92,21 @@ function FullScreenSkeleton() {
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const status = useAuthStore((s) => s.status);
+  const pathname = usePathname();
   const router = useRouter();
+  const publicRoute = resolvePublicRoute(pathname);
 
   React.useEffect(() => {
-    if (status === 'unauthenticated') {
+    if (status === 'unauthenticated' && !publicRoute) {
       router.replace('/login');
     }
-  }, [status, router]);
+  }, [status, publicRoute, router]);
+
+  if (status === 'unauthenticated' && publicRoute) {
+    if (publicRoute.kind === 'reel') return <PublicReelView id={publicRoute.id} />;
+    if (publicRoute.kind === 'post') return <PublicPostView id={publicRoute.id} />;
+    return <PublicProfileView username={publicRoute.username} />;
+  }
 
   if (status !== 'authenticated') {
     return <FullScreenSkeleton />;
@@ -53,4 +114,3 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   return <>{children}</>;
 }
-
