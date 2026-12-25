@@ -11,7 +11,7 @@ import {
   useRoomContext,
   useSpeakingParticipants,
 } from '@livekit/components-react';
-import { RoomEvent, Track, type Room } from 'livekit-client';
+import { DisconnectReason, RoomEvent, Track, type Room } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX, Video, VideoOff, Radio } from 'lucide-react';
 import { spacesApi } from '@/lib/spaces-api';
 import { soundEffects } from '@/lib/sound-effects';
@@ -27,6 +27,29 @@ import { cn } from '@/lib/utils';
 
 // Shared controller so voice controls work anywhere (channel sidebar panel or voice room stage)
 let activeRoomInstance: Room | null = null;
+let intentionalVoiceLeave = false;
+export const ACTIVE_VOICE_SESSION_KEY = 'nebron:active-voice';
+
+export function saveActiveVoiceSession(v: {
+  spaceId: string;
+  spaceName: string;
+  channelId: string;
+  channelName: string;
+}) {
+  try {
+    sessionStorage.setItem(ACTIVE_VOICE_SESSION_KEY, JSON.stringify(v));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearActiveVoiceSession() {
+  try {
+    sessionStorage.removeItem(ACTIVE_VOICE_SESSION_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getActiveSpaceVoiceRoom(): Room | null {
   return activeRoomInstance;
@@ -123,6 +146,8 @@ export async function toggleSpaceVoiceScreenShare(): Promise<void> {
 }
 
 export function leaveSpaceVoice(): void {
+  intentionalVoiceLeave = true;
+  clearActiveVoiceSession();
   const current = useSpacesStore.getState().activeVoice;
   if (current) {
     soundEffects.play('vc_leave');
@@ -442,9 +467,15 @@ export function SpaceVoiceHost() {
     }
   );
 
-  // Warn before page refresh/close while connected to a voice channel
+  // Warn before page refresh/close while connected to a voice channel & persist for auto-rejoin
   useEffect(() => {
     if (!activeVoice) return;
+    saveActiveVoiceSession({
+      spaceId: activeVoice.spaceId,
+      spaceName: activeVoice.spaceName,
+      channelId: activeVoice.channelId,
+      channelName: activeVoice.channelName,
+    });
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = 'You are currently in a voice channel. Are you sure you want to leave?';
@@ -468,13 +499,26 @@ export function SpaceVoiceHost() {
         audio={false}
         video={false}
         onConnected={() => {
+          intentionalVoiceLeave = false;
           soundEffects.play('vc_join');
           setVoiceConnectionState('connected');
         }}
-        onDisconnected={() => {
-          soundEffects.play('vc_leave');
+        onDisconnected={(reason) => {
           activeRoomInstance = null;
-          clearActiveVoice();
+          if (
+            intentionalVoiceLeave ||
+            reason === DisconnectReason.CLIENT_INITIATED ||
+            reason === DisconnectReason.PARTICIPANT_REMOVED ||
+            reason === DisconnectReason.ROOM_DELETED
+          ) {
+            intentionalVoiceLeave = false;
+            clearActiveVoiceSession();
+            soundEffects.play('vc_leave');
+            clearActiveVoice();
+          } else {
+            // Transient drop — keep activeVoice so LiveKit / session restore keeps the user in VC
+            setVoiceConnectionState('reconnecting');
+          }
         }}
         onError={(err) => {
           toast({

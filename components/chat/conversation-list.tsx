@@ -21,11 +21,13 @@ import {
 import { useConversations } from '@/hooks/use-conversations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
+import { spacesApi } from '@/lib/spaces-api';
+import { useSpacesStore } from '@/lib/spaces-store';
 import { useAuthStore } from '@/lib/auth-store';
 import { useChatStore } from '@/lib/chat-store';
 import { sortConversations } from '@/lib/chat-markdown';
 import type { PublicUser } from '@/lib/chat-types';
-import { MessageSquarePlus, UserPlus, Users, Search, Loader2 } from 'lucide-react';
+import { MessageSquarePlus, UserPlus, Users, Search, Loader2, Volume2 } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 
 interface ConversationListProps {
@@ -71,6 +73,62 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     staleTime: 10 * 1000,
     refetchInterval: 15 * 1000,
   });
+
+  const friendMeta = useMemo(() => {
+    const map = new Map<string, { name: string; avatarUrl: string | null }>();
+    for (const c of conversations) {
+      if (c.kind === 'direct' && c.peerProfile?.userId) {
+        map.set(c.peerProfile.userId, {
+          name: c.peerProfile.name || c.peerProfile.username || 'Friend',
+          avatarUrl: c.peerProfile.avatarUrl ?? null,
+        });
+      }
+    }
+    return map;
+  }, [conversations]);
+
+  const friendIds = useMemo(() => Array.from(friendMeta.keys()), [friendMeta]);
+
+  const { data: activeVcData } = useQuery({
+    queryKey: ['active-friends-vc', friendIds.join(',')],
+    queryFn: () => spacesApi.getActiveFriendsInVoice(friendIds),
+    enabled: Boolean(accessToken) && friendIds.length > 0,
+    staleTime: 15 * 1000,
+    refetchInterval: 20 * 1000,
+  });
+
+  const activeInVc = activeVcData?.active || [];
+  const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
+
+  const handleJoinFriendVc = async (entry: (typeof activeInVc)[number]) => {
+    if (!entry.spaceId || !entry.channelId) return;
+    try {
+      const res = await spacesApi.joinVoiceChannel(entry.spaceId, entry.channelId);
+      setActiveVoice({
+        spaceId: entry.spaceId,
+        spaceName: entry.spaceName || 'Space',
+        channelId: entry.channelId,
+        channelName: entry.channelName || 'Voice',
+        roomName: res.roomName,
+        livekitUrl: res.livekitUrl,
+        token: res.token,
+        canPublish: res.canPublish,
+        canPublishVideo: res.canPublishVideo,
+        videoLimitReached: res.videoLimitReached,
+        serverMuted: res.serverMuted,
+        serverDeafened: res.serverDeafened,
+        isAfkChannel: res.isAfkChannel,
+        joinedAt: new Date().toISOString(),
+      });
+      router.push(`/spaces/${entry.spaceId}/channels/${entry.channelId}`);
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Unable to join voice',
+        description: err instanceof Error ? err.message : 'Missing voice permission',
+      });
+    }
+  };
 
   // Sort unread first -> pinned -> latest, then filter by search query
   const filteredConversations = useMemo(() => {
@@ -229,6 +287,97 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
           })}
         </div>
       </div>
+
+      {/* Active in VC strip */}
+      {activeInVc.length > 0 && !searchQuery.trim() && (
+        <div className="px-3 pt-2 pb-1 space-y-1.5 border-b border-border/50">
+          <div className="flex items-center gap-1.5 px-1">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-500">
+              Active in VC · {activeInVc.length}
+            </span>
+          </div>
+          <div className="space-y-1.5 pb-2">
+            {activeInVc.map((entry) => {
+              const meta = friendMeta.get(entry.userId);
+              const displayName = meta?.name || 'Friend';
+              const others = entry.others || [];
+              const otherNames = others.map((o) => o.name || o.username).filter(Boolean);
+              const withText =
+                otherNames.length > 0
+                  ? `with ${otherNames.slice(0, 2).join(', ')}${otherNames.length > 2 ? ` +${otherNames.length - 2}` : ''}`
+                  : null;
+              return (
+                <div
+                  key={entry.userId}
+                  className="flex items-center gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-2"
+                >
+                  <div className="relative shrink-0">
+                    {meta?.avatarUrl ? (
+                      <img
+                        src={meta.avatarUrl}
+                        alt={displayName}
+                        className="h-8 w-8 rounded-full object-cover ring-2 ring-emerald-500"
+                      />
+                    ) : (
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold ring-2 ring-emerald-500">
+                        {displayName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-zinc-950">
+                      <Volume2 className="h-2 w-2" />
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-foreground">{displayName}</p>
+                    <p className="truncate text-[10px] text-emerald-400">
+                      {entry.canJoin
+                        ? `${entry.spaceName || 'Space'} · #${entry.channelName || 'Voice'}`
+                        : 'In a voice channel'}
+                    </p>
+                    {withText && (
+                      <div className="mt-0.5 flex items-center gap-1">
+                        <div className="flex -space-x-1.5">
+                          {others.slice(0, 3).map((o) =>
+                            o.avatarUrl ? (
+                              <img
+                                key={o.userId}
+                                src={o.avatarUrl}
+                                alt={o.name || o.username}
+                                className="h-3.5 w-3.5 rounded-full object-cover ring-1 ring-background"
+                              />
+                            ) : (
+                              <div
+                                key={o.userId}
+                                className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-muted text-[7px] font-bold ring-1 ring-background"
+                              >
+                                {(o.name || o.username || '?').slice(0, 1).toUpperCase()}
+                              </div>
+                            )
+                          )}
+                        </div>
+                        <span className="truncate text-[10px] text-muted-foreground">
+                          {withText}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {entry.canJoin && entry.spaceId && entry.channelId && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => handleJoinFriendVc(entry)}
+                      className="h-6 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[10px] font-bold px-2.5 shrink-0"
+                    >
+                      Join
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Message Requests Banner (if any pending) */}
       {pendingRequests.length > 0 && (

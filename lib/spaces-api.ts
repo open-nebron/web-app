@@ -1387,4 +1387,33 @@ export const spacesApi = {
     }
     return res.json();
   },
+
+  async getActiveFriendsInVoice(userIds: string[]): Promise<{ active: ActiveFriendVoice[] }> {
+    if (!userIds.length) return { active: [] };
+    return apiFetch('/api/spaces/voice/active-friends', {
+      method: 'POST',
+      body: JSON.stringify({ userIds }),
+    });
+  },
 };
+
+export interface ActiveFriendVoice {
+  userId: string;
+  isCommonSpace: boolean;
+  canJoin: boolean;
+  spaceId: string | null;
+  spaceName: string | null;
+  spaceIconUrl: string | null;
+  channelId: string | null;
+  channelName: string | null;
+  muted: boolean;
+  deafened: boolean;
+  joinedAt?: string;
+  totalCount?: number;
+  others?: Array<{
+    userId: string;
+    username: string;
+    name: string | null;
+    avatarUrl: string | null;
+  }>;
+}

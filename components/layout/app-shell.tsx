@@ -10,6 +10,7 @@ import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { SpaceRail } from '@/components/spaces/space-rail';
 import { ChannelSidebar } from '@/components/spaces/channel-sidebar';
+import { spacesApi } from '@/lib/spaces-api';
 import {
   DOCK_ALIGN_STORAGE_KEY,
   DOCK_EDGE_STORAGE_KEY,
@@ -25,6 +26,13 @@ const SpaceVoiceHost = dynamic(
   () =>
     import('@/components/spaces/voice-channel-panel').then(
       (m) => m.SpaceVoiceHost
+    ),
+  { ssr: false }
+);
+const VoiceChannelPanel = dynamic(
+  () =>
+    import('@/components/spaces/voice-channel-panel').then(
+      (m) => m.VoiceChannelPanel
     ),
   { ssr: false }
 );
@@ -57,6 +65,60 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [pathname]);
+
+  // Auto-rejoin space VC if a hard page refresh / RSC fallback occurred while connected
+  useEffect(() => {
+    if (useSpacesStore.getState().activeVoice) return;
+    let raw: string | null = null;
+    try {
+      raw = sessionStorage.getItem('nebron:active-voice');
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    try {
+      const saved = JSON.parse(raw) as {
+        spaceId?: string;
+        spaceName?: string;
+        channelId?: string;
+        channelName?: string;
+      };
+      if (!saved.spaceId || !saved.channelId) return;
+      spacesApi
+        .joinVoiceChannel(saved.spaceId, saved.channelId)
+        .then((res) => {
+          useSpacesStore.getState().setActiveVoice({
+            spaceId: saved.spaceId!,
+            spaceName: saved.spaceName || 'Space',
+            channelId: saved.channelId!,
+            channelName: saved.channelName || 'Voice',
+            roomName: res.roomName,
+            livekitUrl: res.livekitUrl,
+            token: res.token,
+            canPublish: res.canPublish,
+            canPublishVideo: res.canPublishVideo,
+            videoLimitReached: res.videoLimitReached,
+            serverMuted: res.serverMuted,
+            serverDeafened: res.serverDeafened,
+            isAfkChannel: res.isAfkChannel,
+            joinedAt: new Date().toISOString(),
+          });
+        })
+        .catch(() => {
+          try {
+            sessionStorage.removeItem('nebron:active-voice');
+          } catch {
+            // ignore
+          }
+        });
+    } catch {
+      try {
+        sessionStorage.removeItem('nebron:active-voice');
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
 
   const { spaceId, channelId } = useMemo(() => {
     const spaceMatch = pathname.match(/^\/spaces\/([0-9a-fA-F]{24})(?:\/|$)/);
@@ -229,6 +291,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Persistent LiveKit voice connection across channel transitions */}
       {activeVoice && <SpaceVoiceHost />}
+
+      {/* Floating voice dock when navigating outside the active voice space (e.g. DMs/Home) */}
+      {activeVoice && spaceId !== activeVoice.spaceId && (
+        <div className="fixed bottom-16 md:bottom-4 right-4 z-dropdown w-64 rounded-xl border border-emerald-500/30 bg-card/95 backdrop-blur shadow-2xl overflow-hidden">
+          <VoiceChannelPanel />
+        </div>
+      )}
     </div>
   );
 }
