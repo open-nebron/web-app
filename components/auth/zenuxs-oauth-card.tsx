@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
+import { getDesktopBridge } from '@/lib/desktop-bridge';
 import {
   Card,
   CardContent,
@@ -9,6 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+
+const DESKTOP_STATE_PREFIX = 'dsk.';
 
 function randomString(len = 48) {
   const arr = new Uint8Array(len);
@@ -29,7 +32,53 @@ async function sha256Base64Url(input: string) {
 
 export function ZenuxsOAuthCard() {
   const [loading, setLoading] = React.useState(false);
+  const [waitingForBrowser, setWaitingForBrowser] = React.useState(false);
+  const [browserUrl, setBrowserUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const autoStartedRef = React.useRef(false);
+
+  const launchBrowserHandoff = React.useCallback(async (state: string, codeChallenge: string) => {
+    const cfgRes = await fetch('/api/auth-cookie/zenuxs/config');
+    const cfg = (await cfgRes.json()) as {
+      enabled?: boolean;
+      authServer?: string;
+      clientId?: string;
+      scope?: string;
+      redirectPath?: string;
+    };
+    if (!cfg.enabled || !cfg.clientId || !cfg.authServer) {
+      throw new Error('Zenuxs OAuth is not configured.');
+    }
+
+    const redirectUri = `${window.location.origin}${cfg.redirectPath || '/oauth/callback'}`;
+    const qs = new URLSearchParams({
+      response_type: 'code',
+      client_id: cfg.clientId,
+      redirect_uri: redirectUri,
+      scope: cfg.scope || 'openid profile email',
+      state,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+    });
+    window.location.href = `${cfg.authServer.replace(/\/+$/, '')}/oauth/authorize?${qs.toString()}`;
+  }, []);
+
+  // When opened in the user's default browser from Nebron Desktop, jump straight to Zenuxs OAuth
+  React.useEffect(() => {
+    if (autoStartedRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('desktop_oauth') !== '1') return;
+    const extState = params.get('state') || '';
+    const extChallenge = params.get('code_challenge') || '';
+    if (!extState.startsWith(DESKTOP_STATE_PREFIX) || !extChallenge) return;
+
+    autoStartedRef.current = true;
+    setLoading(true);
+    launchBrowserHandoff(extState, extChallenge).catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Unable to start browser sign in');
+      setLoading(false);
+    });
+  }, [launchBrowserHandoff]);
 
   const startOAuth = async () => {
     setError(null);
@@ -47,7 +96,8 @@ export function ZenuxsOAuthCard() {
         throw new Error('Zenuxs OAuth is not configured.');
       }
 
-      const state = randomString(24);
+      const desktop = getDesktopBridge();
+      const state = desktop ? `${DESKTOP_STATE_PREFIX}${randomString(24)}` : randomString(24);
       const codeVerifier = randomString(48);
       const codeChallenge = await sha256Base64Url(codeVerifier);
       const redirectUri = `${window.location.origin}${cfg.redirectPath || '/oauth/callback'}`;
@@ -55,11 +105,28 @@ export function ZenuxsOAuthCard() {
       sessionStorage.setItem('nebron_oauth_state', state);
       sessionStorage.setItem('nebron_oauth_verifier', codeVerifier);
       sessionStorage.setItem('nebron_oauth_redirect', redirectUri);
+      localStorage.setItem('nebron_oauth_state', state);
+      localStorage.setItem('nebron_oauth_verifier', codeVerifier);
+      localStorage.setItem('nebron_oauth_redirect', redirectUri);
 
       const params = new URLSearchParams(window.location.search);
       const returnTo = params.get('returnTo');
       if (returnTo && returnTo.startsWith('/')) {
         sessionStorage.setItem('nebron_oauth_return', returnTo);
+        localStorage.setItem('nebron_oauth_return', returnTo);
+      }
+
+      if (desktop) {
+        const handoff = new URL('/login', window.location.origin);
+        handoff.searchParams.set('desktop_oauth', '1');
+        handoff.searchParams.set('state', state);
+        handoff.searchParams.set('code_challenge', codeChallenge);
+        const url = handoff.toString();
+        setBrowserUrl(url);
+        setWaitingForBrowser(true);
+        setLoading(false);
+        await desktop.openExternal(url);
+        return;
       }
 
       const qs = new URLSearchParams({
@@ -93,10 +160,12 @@ export function ZenuxsOAuthCard() {
           Welcome to Nebron
         </CardTitle>
         <CardDescription>
-          Sign in securely with your Zenuxs account
+          {waitingForBrowser
+            ? 'Finish signing in inside your default browser — Nebron will open automatically.'
+            : 'Sign in securely with your Zenuxs account'}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3">
         {error && (
           <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}
@@ -108,8 +177,17 @@ export function ZenuxsOAuthCard() {
           onClick={startOAuth}
           disabled={loading}
         >
-          {loading ? 'Redirecting to Zenuxs...' : 'Continue with Zenuxs'}
+          {loading
+            ? 'Opening sign-in...'
+            : waitingForBrowser
+              ? 'Open Browser Again'
+              : 'Continue with Zenuxs'}
         </Button>
+        {waitingForBrowser && browserUrl && (
+          <p className="text-center text-xs text-muted-foreground">
+            Browser didn&apos;t open? Click <strong>Open Browser Again</strong> above.
+          </p>
+        )}
       </CardContent>
     </Card>
   );

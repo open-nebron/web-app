@@ -4,11 +4,31 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { authApi } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
+import { getDesktopBridge } from '@/lib/desktop-bridge';
 import { Button } from '@/components/ui/button';
+
+const DESKTOP_STATE_PREFIX = 'dsk.';
+
+function readOAuthValue(key: string): string {
+  return sessionStorage.getItem(key) || localStorage.getItem(key) || '';
+}
+
+function clearOAuthValues() {
+  for (const key of [
+    'nebron_oauth_state',
+    'nebron_oauth_verifier',
+    'nebron_oauth_redirect',
+    'nebron_oauth_return',
+  ]) {
+    sessionStorage.removeItem(key);
+    localStorage.removeItem(key);
+  }
+}
 
 export default function OAuthCallbackPage() {
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
+  const [desktopDeepLink, setDesktopDeepLink] = React.useState<string | null>(null);
   const ranRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -22,20 +42,29 @@ export default function OAuthCallbackPage() {
         if (oauthError) throw new Error(oauthError);
 
         const code = params.get('code');
-        const state = params.get('state');
-        const savedState = sessionStorage.getItem('nebron_oauth_state');
-        const codeVerifier = sessionStorage.getItem('nebron_oauth_verifier') || '';
-        const redirectUri =
-          sessionStorage.getItem('nebron_oauth_redirect') ||
-          `${window.location.origin}/oauth/callback`;
-        const returnTo = sessionStorage.getItem('nebron_oauth_return') || '/';
-
-        sessionStorage.removeItem('nebron_oauth_state');
-        sessionStorage.removeItem('nebron_oauth_verifier');
-        sessionStorage.removeItem('nebron_oauth_redirect');
-        sessionStorage.removeItem('nebron_oauth_return');
-
+        const state = params.get('state') || '';
         if (!code) throw new Error('Missing authorization code from Zenuxs.');
+
+        // If this OAuth flow was started from Nebron Desktop and returned in the system browser,
+        // hand the single-use code straight back to the desktop app via nebron:///oauth/callback.
+        // Using three slashes ensures host="" and path="oauth/callback" on all desktop builds.
+        if (state.startsWith(DESKTOP_STATE_PREFIX) && !getDesktopBridge()) {
+          const qs = new URLSearchParams({ code, state });
+          const deepLink = `nebron:///oauth/callback?${qs.toString()}`;
+          setDesktopDeepLink(deepLink);
+          window.location.href = deepLink;
+          return;
+        }
+
+        const savedState = readOAuthValue('nebron_oauth_state');
+        const codeVerifier = readOAuthValue('nebron_oauth_verifier');
+        const redirectUri =
+          readOAuthValue('nebron_oauth_redirect') ||
+          `${window.location.origin}/oauth/callback`;
+        const returnTo = readOAuthValue('nebron_oauth_return') || '/';
+
+        clearOAuthValues();
+
         if (savedState && state !== savedState) {
           throw new Error('Invalid OAuth state. Please try signing in again.');
         }
@@ -85,13 +114,26 @@ export default function OAuthCallbackPage() {
           className="mx-auto h-12 w-12 rounded-xl object-cover ring-1 ring-white/10"
         />
         <h1 className="text-xl font-semibold">
-          {error ? 'Sign-in failed' : 'Signing you in with Zenuxs...'}
+          {error
+            ? 'Sign-in failed'
+            : desktopDeepLink
+              ? 'Opening Nebron Desktop...'
+              : 'Signing you in with Zenuxs...'}
         </h1>
         {error ? (
           <>
             <p className="text-sm text-destructive">{error}</p>
             <Button onClick={() => router.replace('/login')} className="w-full">
               Back to Sign In
+            </Button>
+          </>
+        ) : desktopDeepLink ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              You&apos;re signed in! Return to Nebron Desktop, or click the button below if it didn&apos;t open automatically.
+            </p>
+            <Button asChild className="w-full">
+              <a href={desktopDeepLink}>Open Nebron Desktop</a>
             </Button>
           </>
         ) : (

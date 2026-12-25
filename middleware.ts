@@ -15,8 +15,11 @@ export function middleware(request: NextRequest) {
     pathname.startsWith('/starred') ||
     pathname.startsWith('/join');
 
+  const isDesktopOAuth = request.nextUrl.searchParams.get('desktop_oauth') === '1';
+
   // If user has refresh_token cookie and tries to access login or register, send to root
-  if (isAuthPage && refreshToken) {
+  // (allow desktop_oauth=1 through so an already-signed-in browser can authorize Nebron Desktop)
+  if (isAuthPage && refreshToken && !isDesktopOAuth) {
     return NextResponse.redirect(new URL('/', request.url));
   }
 
