@@ -9,10 +9,12 @@ import {
   Loader2,
   LogIn,
   Menu,
+  MicOff,
   Shield,
   UserPlus,
   Users,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -510,29 +512,70 @@ export function OpenCommunityViewer({
               <div className="space-y-0.5">
                 {group.channels.map((ch) => {
                   const isActive = ch.id === activeChannelId;
+                  const vcParticipants =
+                    ch.kind === 'voice' ? detail.voiceStates?.[ch.id] ?? [] : [];
                   return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveChannelId(ch.id);
-                        setSidebarOpen(false);
-                      }}
-                      className={cn(
-                        'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
-                        isActive
-                          ? 'bg-zinc-800/90 text-white font-medium'
-                          : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                    <div key={ch.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveChannelId(ch.id);
+                          setSidebarOpen(false);
+                        }}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
+                          isActive
+                            ? 'bg-zinc-800/90 text-white font-medium'
+                            : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                        )}
+                      >
+                        <ChannelIcon
+                          icon={ch.icon}
+                          iconColor={ch.iconColor}
+                          kind={ch.kind}
+                          isVoiceActive={vcParticipants.length > 0}
+                          className="h-4 w-4 shrink-0"
+                        />
+                        <span className="truncate flex-1">{ch.name}</span>
+                        {vcParticipants.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                            {vcParticipants.length}
+                          </span>
+                        )}
+                      </button>
+                      {vcParticipants.length > 0 && (
+                        <div className="ml-6 mt-0.5 mb-1.5 space-y-1">
+                          {vcParticipants.map((p) => {
+                            const pName = p.name || p.username || 'Member';
+                            return (
+                              <div
+                                key={p.userId}
+                                className="flex items-center gap-2 rounded-md px-2 py-1 text-xs text-zinc-300"
+                              >
+                                {p.avatarUrl ? (
+                                  <img
+                                    src={p.avatarUrl}
+                                    alt={pName}
+                                    className="h-5 w-5 shrink-0 rounded-full object-cover border border-emerald-500/40"
+                                  />
+                                ) : (
+                                  <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-[9px] font-semibold text-zinc-300">
+                                    {getInitials(pName)}
+                                  </div>
+                                )}
+                                <span className="truncate flex-1">{pName}</span>
+                                {p.deafened ? (
+                                  <VolumeX className="h-3 w-3 text-rose-400 shrink-0" />
+                                ) : p.muted ? (
+                                  <MicOff className="h-3 w-3 text-zinc-500 shrink-0" />
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
-                    >
-                      <ChannelIcon
-                        icon={ch.icon}
-                        iconColor={ch.iconColor}
-                        kind={ch.kind}
-                        className="h-4 w-4 shrink-0"
-                      />
-                      <span className="truncate">{ch.name}</span>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -592,15 +635,76 @@ export function OpenCommunityViewer({
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-4 py-4">
-          {activeChannel?.kind === 'voice' ? (
-            <div className="flex h-full flex-col items-center justify-center text-center gap-3 text-zinc-400">
-              <Volume2 className="h-10 w-10 text-zinc-600" />
-              <p className="text-sm font-medium text-zinc-200">{activeChannel.name}</p>
-              <p className="max-w-sm text-xs text-zinc-500">
-                Sign in and join this community to participate in voice channels.
-              </p>
-            </div>
-          ) : msgLoading ? (
+          {activeChannel?.kind === 'voice' ? (() => {
+            const participants = detail.voiceStates?.[activeChannel.id] ?? [];
+            return (
+              <div className="flex h-full flex-col items-center justify-center text-center gap-5 px-4">
+                <div className="flex flex-col items-center gap-2">
+                  <Volume2 className="h-10 w-10 text-emerald-400" />
+                  <p className="text-base font-semibold text-zinc-100">{activeChannel.name}</p>
+                  <p className="text-xs text-zinc-400">
+                    {participants.length > 0
+                      ? `${participants.length} ${participants.length === 1 ? 'person' : 'people'} currently in voice`
+                      : 'No one is in this voice channel right now.'}
+                  </p>
+                </div>
+
+                {participants.length > 0 && (
+                  <div className="grid w-full max-w-2xl grid-cols-2 sm:grid-cols-3 gap-3">
+                    {participants.map((p) => {
+                      const pName = p.name || p.username || 'Member';
+                      return (
+                        <div
+                          key={p.userId}
+                          className="flex flex-col items-center gap-2 rounded-xl border border-zinc-800 bg-[#121216] p-4"
+                        >
+                          {p.avatarUrl ? (
+                            <img
+                              src={p.avatarUrl}
+                              alt={pName}
+                              className="h-14 w-14 rounded-full object-cover border-2 border-emerald-500/50"
+                            />
+                          ) : (
+                            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-zinc-800 text-sm font-semibold text-zinc-200 border-2 border-zinc-700">
+                              {getInitials(pName)}
+                            </div>
+                          )}
+                          <div className="min-w-0 max-w-full">
+                            <p className="truncate text-sm font-medium text-zinc-100">{pName}</p>
+                            <p className="truncate text-[11px] text-zinc-500">@{p.username}</p>
+                          </div>
+                          {(p.muted || p.deafened) && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
+                              {p.deafened ? (
+                                <>
+                                  <VolumeX className="h-3 w-3 text-rose-400" /> Deafened
+                                </>
+                              ) : (
+                                <>
+                                  <MicOff className="h-3 w-3 text-zinc-400" /> Muted
+                                </>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <Link
+                  href={
+                    detail.joined
+                      ? `/spaces/${spaceId}/channels/${activeChannel.id}`
+                      : `/login?returnTo=${encodeURIComponent(`/spaces/${spaceId}/channels/${activeChannel.id}`)}`
+                  }
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
+                >
+                  {detail.joined ? 'Join Voice Channel' : 'Sign in to Join Voice'}
+                </Link>
+              </div>
+            );
+          })() : msgLoading ? (
             <div className="flex h-full items-center justify-center text-zinc-500 gap-2 text-sm">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading messages...
             </div>

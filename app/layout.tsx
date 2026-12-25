@@ -14,12 +14,31 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   weight: ['500', '600', '700'],
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://app.nebron.live';
+
 export const metadata: Metadata = {
-  title: 'Nebron',
-  description: 'The foundation for next-generation AI and collaborative experiences.',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: 'Nebron',
+    template: '%s · Nebron',
+  },
+  description: 'Communities, chat, voice, and reels — powered by Zenuxs.',
   icons: {
     icon: '/logo-icon.jpg',
     apple: '/logo-icon.jpg',
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'Nebron',
+    title: 'Nebron',
+    description: 'Communities, chat, voice, and reels — powered by Zenuxs.',
+    images: [{ url: '/logo-icon.jpg', width: 512, height: 512, alt: 'Nebron' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Nebron',
+    description: 'Communities, chat, voice, and reels — powered by Zenuxs.',
+    images: ['/logo-icon.jpg'],
   },
 };
 

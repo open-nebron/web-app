@@ -94,6 +94,15 @@ export interface OpenChannelMessage {
   components: Array<Record<string, unknown>> | null;
 }
 
+export interface OpenVoiceParticipant {
+  userId: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+  muted?: boolean;
+  deafened?: boolean;
+}
+
 export interface OpenSpaceDetail {
   space: {
     id: string;
@@ -109,6 +118,7 @@ export interface OpenSpaceDetail {
   };
   categories: SpaceCategory[];
   channels: SpaceChannel[];
+  voiceStates?: Record<string, OpenVoiceParticipant[]>;
   joined: boolean;
 }
 export type SpaceTemplateId = 'gaming' | 'community' | 'study' | 'team';
