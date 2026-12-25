@@ -292,9 +292,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Persistent LiveKit voice connection across channel transitions */}
       {activeVoice && <SpaceVoiceHost />}
 
-      {/* Floating voice dock when navigating outside the active voice space (e.g. DMs/Home) */}
+      {/* Floating voice dock on mobile web when the sidebar drawer is closed (desktop already renders it in AppSidebar/ChannelSidebar) */}
       {activeVoice && spaceId !== activeVoice.spaceId && (
-        <div className="fixed bottom-16 md:bottom-4 right-4 z-dropdown w-64 rounded-xl border border-emerald-500/30 bg-card/95 backdrop-blur shadow-2xl overflow-hidden">
+        <div className="fixed bottom-16 right-4 z-dropdown w-64 rounded-xl border border-emerald-500/30 bg-card/95 backdrop-blur shadow-2xl overflow-hidden md:hidden">
           <VoiceChannelPanel />
         </div>
       )}
