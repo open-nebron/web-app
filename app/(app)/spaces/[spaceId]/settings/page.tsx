@@ -351,11 +351,20 @@ export default function SpaceSettingsPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="open">Open Community (No Login / Join to View)</SelectItem>
                           <SelectItem value="public">Public (Listed in Directory)</SelectItem>
                           <SelectItem value="unlisted">Unlisted (Invite Link Only)</SelectItem>
                           <SelectItem value="private">Private (Invite or Approval)</SelectItem>
                         </SelectContent>
                       </Select>
+                      {visibility === 'open' && (
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-300 space-y-1">
+                          <p className="font-medium">Anyone can view all channels without logging in or joining.</p>
+                          <p className="font-mono text-[11px] text-muted-foreground break-all">
+                            {typeof window !== 'undefined' ? window.location.origin : 'https://app.nebron.live'}/community/{spaceId}
+                          </p>
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label>Category</Label>

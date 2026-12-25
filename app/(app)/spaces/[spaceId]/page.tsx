@@ -94,8 +94,23 @@ export default function SpaceIndexPage() {
             <p className="text-sm text-muted-foreground">
               {preview.description || 'You are not a member of this space yet.'}
             </p>
-            <div className="flex items-center gap-2">
-              {preview.visibility === 'public' ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              {preview.visibility === 'open' ? (
+                <>
+                  <Button
+                    type="button"
+                    disabled={requestJoinMutation.isPending}
+                    onClick={handleRequestOrJoin}
+                    data-testid="space-preview-join-btn"
+                  >
+                    {requestJoinMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    Join Community
+                  </Button>
+                  <Button variant="secondary" asChild>
+                    <Link href={`/community/${spaceId}`}>Browse Channels</Link>
+                  </Button>
+                </>
+              ) : preview.visibility === 'public' ? (
                 <Button
                   type="button"
                   disabled={requestJoinMutation.isPending}

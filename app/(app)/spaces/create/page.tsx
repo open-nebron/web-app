@@ -207,6 +207,7 @@ export default function CreateSpacePage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="open">Open Community (No Login / Join to View)</SelectItem>
                     <SelectItem value="unlisted">Unlisted (Invite only)</SelectItem>
                     <SelectItem value="public">Public (Visible in Discover directory)</SelectItem>
                     <SelectItem value="private">Private (Join requests / invite only)</SelectItem>

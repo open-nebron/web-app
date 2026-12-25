@@ -62,7 +62,55 @@ export interface WelcomeScreenConfig {
   questions: string[];
 }
 
-export type SpaceVisibility = 'public' | 'unlisted' | 'private';
+export type SpaceVisibility = 'public' | 'unlisted' | 'private' | 'open';
+
+export interface OpenChannelMessage {
+  id: string;
+  conversationId: string;
+  senderId: string | null;
+  sender: {
+    userId: string;
+    username: string;
+    name: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+  } | null;
+  body: string | null;
+  kind?: string | null;
+  deleted: boolean;
+  createdAt: string;
+  editedAt: string | null;
+  replyToId: string | null;
+  replyPreview: {
+    id: string;
+    senderId: string;
+    body: string | null;
+    deleted: boolean;
+  } | null;
+  fileKey: string | null;
+  fileSize: number | null;
+  mimeType: string | null;
+  reactions: Array<{ emoji: string; count: number; userIds?: string[] }>;
+  components: Array<Record<string, unknown>> | null;
+}
+
+export interface OpenSpaceDetail {
+  space: {
+    id: string;
+    name: string;
+    description: string | null;
+    iconUrl: string | null;
+    bannerUrl: string | null;
+    memberCount: number;
+    onlineCount: number;
+    verified: boolean;
+    category: string | null;
+    visibility: 'open';
+  };
+  categories: SpaceCategory[];
+  channels: SpaceChannel[];
+  joined: boolean;
+}
 export type SpaceTemplateId = 'gaming' | 'community' | 'study' | 'team';
 
 export interface SpaceTemplatePreview {
@@ -1293,5 +1341,40 @@ export const spacesApi = {
       `/api/spaces/spaces/${spaceId}/emojis`
     );
     return res.emojis || [];
+  },
+
+  async getOpenSpace(spaceId: string): Promise<OpenSpaceDetail> {
+    const res = await fetch(`/api/spaces/spaces/${encodeURIComponent(spaceId)}/open`, {
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(
+        errData?.error?.message || errData?.message || `Failed to load community (${res.status})`
+      );
+    }
+    return res.json();
+  },
+
+  async getOpenChannelMessages(
+    spaceId: string,
+    channelId: string,
+    params?: { limit?: number; before?: string }
+  ): Promise<{ data: OpenChannelMessage[]; hasMore: boolean; nextCursor: string | null }> {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.before) qs.set('before', params.before);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await fetch(
+      `/api/spaces/spaces/${encodeURIComponent(spaceId)}/open/channels/${encodeURIComponent(channelId)}/messages${suffix}`,
+      { credentials: 'include' }
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(
+        errData?.error?.message || errData?.message || `Failed to load messages (${res.status})`
+      );
+    }
+    return res.json();
   },
 };
