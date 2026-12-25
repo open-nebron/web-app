@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:20-slim AS builder
 WORKDIR /app
 COPY package*.json ./
@@ -36,7 +37,7 @@ ENV NEXT_PUBLIC_POSTHOG_KEY=$NEXT_PUBLIC_POSTHOG_KEY
 ENV NEXT_PUBLIC_POSTHOG_HOST=$NEXT_PUBLIC_POSTHOG_HOST
 ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN npm run build
+RUN --mount=type=cache,target=/app/.next/cache npm run build
 
 FROM node:20-slim AS runner
 WORKDIR /app
