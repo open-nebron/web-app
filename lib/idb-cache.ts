@@ -6,8 +6,9 @@ const DB_NAME = 'nebron-rq-cache-v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'entries';
 const MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
-const MAX_MESSAGE_THREADS = 30;
-const DEBOUNCE_MS = 1200;
+const MAX_MESSAGE_THREADS = 20;
+const DEBOUNCE_MS = 2500;
+const TRIM_EVERY_N_FLUSHES = 25;
 
 const PERSIST_PREFIXES = new Set([
   'conversations',
@@ -32,11 +33,14 @@ interface CachedRecord {
   dataUpdatedAt: number;
 }
 
+let cachedDbPromise: Promise<IDBDatabase | null> | null = null;
+
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof window === 'undefined' || typeof indexedDB === 'undefined') {
     return Promise.resolve(null);
   }
-  return new Promise((resolve) => {
+  if (cachedDbPromise) return cachedDbPromise;
+  cachedDbPromise = new Promise((resolve) => {
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
@@ -47,11 +51,16 @@ function openDb(): Promise<IDBDatabase | null> {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onerror = () => {
+        cachedDbPromise = null;
+        resolve(null);
+      };
     } catch {
+      cachedDbPromise = null;
       resolve(null);
     }
   });
+  return cachedDbPromise;
 }
 
 function shouldPersist(queryKey: readonly unknown[]): boolean {
@@ -68,7 +77,7 @@ function compactData(queryKey: readonly unknown[], data: unknown): unknown {
     if (Array.isArray(inf.pages) && inf.pages.length > 0) {
       const firstPage = inf.pages[0];
       const trimmed = Array.isArray(firstPage?.data)
-        ? firstPage.data.slice(0, 60)
+        ? firstPage.data.slice(0, 40)
         : [];
       return {
         pages: [{ ...firstPage, data: trimmed }],
@@ -132,6 +141,7 @@ export function attachIdbQueryPersister(
 ): () => void {
   const pending = new Map<string, CachedRecord>();
   let flushTimer: number | null = null;
+  let flushCount = 0;
   let disposed = false;
 
   const flush = async () => {
@@ -154,9 +164,10 @@ export function attachIdbQueryPersister(
         }
       }
 
-      // Trim oldest message threads beyond MAX_MESSAGE_THREADS
+      // Trim oldest message threads infrequently so normal message updates never trigger full IDB scans
+      flushCount += 1;
       const hasMsg = batch.some((r) => r.queryKey[0] === 'messages');
-      if (hasMsg) {
+      if (hasMsg && flushCount % TRIM_EVERY_N_FLUSHES === 0) {
         const idx = store.index('by_user');
         const allReq = idx.getAll(IDBKeyRange.only(userId));
         allReq.onsuccess = () => {
