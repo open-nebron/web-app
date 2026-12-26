@@ -176,7 +176,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   const mainSection = (
-    <div className="flex-1 flex flex-col min-w-0">
+    <div
+      className={cn(
+        'flex-1 flex flex-col min-w-0',
+        (isTopDocked || isImmersive) && 'md:min-h-0 md:h-full'
+      )}
+    >
       <div className="flex md:hidden items-center justify-between gap-2 px-3 py-1.5 border-b bg-card sticky top-0 z-sticky">
         <div className="flex items-center gap-2 min-w-0">
           <Button
@@ -210,9 +215,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         tabIndex={-1}
         className={cn(
           'flex-1 min-w-0 pb-16 outline-none',
-          isTopDocked
+          isImmersive
+            ? 'md:overflow-hidden md:min-h-0 md:pb-0'
+            : isTopDocked
             ? 'md:overflow-y-auto md:pb-6'
-            : dockEdge === 'bottom' && !isImmersive
+            : dockEdge === 'bottom'
             ? 'md:pb-24'
             : 'md:pb-0'
         )}
@@ -228,6 +235,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         'bg-background',
         isTopDocked
           ? 'flex flex-col min-h-screen md:h-screen md:overflow-hidden'
+          : isImmersive
+          ? 'flex min-h-screen md:h-screen md:overflow-hidden'
           : 'flex min-h-screen'
       )}
       onTouchStart={handleTouchStart}
