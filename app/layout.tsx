@@ -40,6 +40,11 @@ export const metadata: Metadata = {
     description: 'Communities, chat, voice, and reels — powered by Zenuxs.',
     images: ['/logo-icon.jpg'],
   },
+  verification: {
+    other: {
+      'kadam-verification': 'kadame20c421a39f2b57e49d831ac60d6b271',
+    },
+  },
 };
 
 export default function RootLayout({
