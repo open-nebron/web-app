@@ -6,7 +6,8 @@ import { useAuthStore } from '@/lib/auth-store';
 import { useChatStore } from '@/lib/chat-store';
 import { cn } from '@/lib/utils';
 
-const WS_INITIAL_GRACE_MS = 3500;
+const WS_INITIAL_GRACE_MS = 15_000;
+const WS_RECONNECT_GRACE_MS = 2_500;
 
 function formatCountdown(secs: number): string {
   if (secs < 60) return `${secs}s`;
@@ -79,11 +80,12 @@ export function NetworkStatusBanner() {
       return;
     }
 
+    const delay = everConnected ? WS_RECONNECT_GRACE_MS : WS_INITIAL_GRACE_MS;
     const timer = setTimeout(() => {
       setWsTimedOut(true);
-    }, WS_INITIAL_GRACE_MS);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [authStatus, wsStatus]);
+  }, [authStatus, wsStatus, everConnected]);
 
   React.useEffect(() => {
     if (rateLimitSecs === null || rateLimitSecs <= 0) {
@@ -118,7 +120,14 @@ export function NetworkStatusBanner() {
           description: 'Session could not authenticate. Try signing in again.',
         };
       }
-      if (wsStatus !== 'connected' && (everConnected || wsTimedOut)) {
+      if (wsStatus !== 'connected' && wsTimedOut) {
+        if (!everConnected) {
+          return {
+            key: `ws-initial-${wsStatus}`,
+            title: 'Still connecting',
+            description: 'Establishing real-time connection...',
+          };
+        }
         return {
           key: `ws-${wsStatus}`,
           title: wsStatus === 'disconnected' ? 'Disconnected' : 'Unable to connect',
