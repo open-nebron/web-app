@@ -18,10 +18,11 @@ export function StoryBar() {
   const { data: profile } = useProfile();
   const { groups, isLoading } = useStories();
   const { data: liveStreams = [] } = useQuery({
-    queryKey: ['live-streams', 'story-bar'],
+    queryKey: ['live-streams', 'live'],
     queryFn: () => liveApi.listStreams({ status: 'live', limit: 20 }),
-    staleTime: 15_000,
-    refetchInterval: 20_000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const [pullY, setPullY] = React.useState(0);
@@ -57,7 +58,7 @@ export function StoryBar() {
     try {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['stories'] }),
-        queryClient.invalidateQueries({ queryKey: ['live-streams', 'story-bar'] }),
+        queryClient.invalidateQueries({ queryKey: ['live-streams', 'live'] }),
       ]);
     } finally {
       setRefreshing(false);

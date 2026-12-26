@@ -48,14 +48,18 @@ export default function LiveDirectoryPage() {
         category: selectedCategory,
         limit,
       }),
-    refetchInterval: 15_000,
+    staleTime: 25_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const { data: myStreams = [], refetch: refetchMyStreams } = useQuery({
     queryKey: ['live-streams', 'mine', currentUserId],
     queryFn: () => liveApi.listUserStreams(currentUserId!, 5),
     enabled: Boolean(currentUserId),
-    refetchInterval: 15_000,
+    staleTime: 25_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const myLiveStream = useMemo(

@@ -211,8 +211,9 @@ export default function ConversationPage() {
     queryKey: ['active-group-call', conversationId],
     queryFn: () => voiceApi.getConversationCall(conversationId, 'active'),
     enabled: isValidId && Boolean(accessToken) && activeConversation.kind === 'group',
-    staleTime: 5000,
-    refetchInterval: 10000,
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const activeGroupCall = activeCallData?.call;

@@ -162,3 +162,24 @@ html[data-nebron-desktop="true"] header#nebron-titlebar,
 html[data-nebron-desktop="true"] div#nebron-titlebar {
   top: 0 !important;
 }
+/* Lock full-height workspaces below the 34px desktop titlebar (fixes full-section chat scroll) */
+html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .h-dvh {
+  height: calc(100vh - 34px) !important;
+}
+@media (min-width: 768px) {
+  html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .md\:h-screen,
+  html[data-nebron-desktop="true"]:not([data-nebron-fullscreen="true"]) .md\:h-dvh {
+    height: calc(100vh - 34px) !important;
+  }
+}
+/* Eliminate WebKitGTK 54–110% CPU burn from backdrop-blur & continuous hover transitions */
+html[data-nebron-desktop="true"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-nebron-desktop="true"] :is(button, a, [role="button"], [role="tab"], [role="menuitem"]) {
+  transition-duration: 75ms !important;
+}
+html[data-nebron-desktop="true"] .animate-pulse:not([data-slot="skeleton"]) {
+  animation: none !important;
+}

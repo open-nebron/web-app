@@ -37,10 +37,11 @@ export function MobileBottomNav() {
   const clearUnreadLive = useLiveStore((s) => s.clearUnreadLive);
 
   const { data: liveStreams = [] } = useQuery({
-    queryKey: ['live-streams', 'mobile-nav'],
-    queryFn: () => liveApi.listStreams({ status: 'live', limit: 6 }),
-    refetchInterval: 20_000,
-    staleTime: 15_000,
+    queryKey: ['live-streams', 'live'],
+    queryFn: () => liveApi.listStreams({ status: 'live', limit: 20 }),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    staleTime: 60_000,
   });
 
   const showLiveItem = liveStreams.length > 0 || activeFollowedStreams.length > 0 || pathname.startsWith('/live');

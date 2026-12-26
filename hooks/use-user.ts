@@ -12,7 +12,10 @@ export function useUser(userId?: string | null) {
       return chatApi.getUserById(userId);
     },
     enabled: Boolean(userId),
-    staleTime: 5 * 60 * 1000, // 5 minutes cache
+    staleTime: 15 * 60 * 1000, // 15 minutes cache
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
   });
 }
 
@@ -24,6 +27,9 @@ export function useUserByUsername(username?: string | null) {
       return chatApi.getUserByUsername(username);
     },
     enabled: Boolean(username),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 15 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
   });
 }

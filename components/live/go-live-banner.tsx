@@ -14,10 +14,11 @@ export function GoLiveBanner() {
   const activeFollowedStreams = useLiveStore((s) => s.activeFollowedStreams);
 
   const { data: streams = [] } = useQuery<LiveStreamDTO[]>({
-    queryKey: ['live-streams', 'banner'],
-    queryFn: () => liveApi.listStreams({ status: 'live', limit: 12 }),
-    refetchInterval: 20_000,
-    staleTime: 10_000,
+    queryKey: ['live-streams', 'live'],
+    queryFn: () => liveApi.listStreams({ status: 'live', limit: 20 }),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    staleTime: 60_000,
   });
 
   const followedStream = streams.find((s) => s.isFollowingHost) || null;

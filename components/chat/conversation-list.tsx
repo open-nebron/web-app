@@ -71,7 +71,8 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     queryFn: () => chatApi.listRequests(),
     enabled: Boolean(accessToken),
     staleTime: 60 * 1000,
-    refetchInterval: 45 * 1000,
+    refetchInterval: 60 * 1000,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   });
 
@@ -95,8 +96,9 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     queryKey: ['active-friends-vc', friendIdsKey],
     queryFn: () => spacesApi.getActiveFriendsInVoice(friendIds),
     enabled: Boolean(accessToken) && friendIds.length > 0,
-    staleTime: 25 * 1000,
-    refetchInterval: 30 * 1000,
+    staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   });
 

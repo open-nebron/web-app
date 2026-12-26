@@ -235,7 +235,7 @@ export default function SpaceChannelPage() {
     queryKey: ['space-bots', spaceId],
     queryFn: () => listSpaceBots(spaceId),
     enabled: Boolean(spaceId),
-    staleTime: 30_000,
+    staleTime: 2 * 60 * 1000,
   });
   const installedBots = useMemo(() => spaceBotsQuery.data ?? [], [spaceBotsQuery.data]);
   const installedBotIds = useMemo(
@@ -246,14 +246,16 @@ export default function SpaceChannelPage() {
     queryKey: ['bot-presences', installedBotIds.join(',')],
     queryFn: () => getBotPresences(installedBotIds),
     enabled: installedBotIds.length > 0,
-    refetchInterval: 15_000,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const activeConvIdForApps = detail?.channels?.find((c) => c.id === channelId)?.conversationId;
   const userContextQuery = useQuery({
     queryKey: ['channel-commands', activeConvIdForApps],
     queryFn: () => listChannelCommands(activeConvIdForApps!),
     enabled: Boolean(activeConvIdForApps),
-    staleTime: 30_000,
+    staleTime: 2 * 60 * 1000,
   });
   const userContextCommands = useMemo(
     () => (userContextQuery.data ?? []).filter((c) => c.type === 'user_context'),
