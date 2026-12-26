@@ -36,12 +36,26 @@ export function MobileBottomNav() {
   const unreadLiveCount = useLiveStore((s) => s.unreadLiveCount);
   const clearUnreadLive = useLiveStore((s) => s.clearUnreadLive);
 
+  const [isMobile, setIsMobile] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  // Only fetch /live/streams on mobile where this bottom nav is actually visible
+  // (WS events invalidate ['live-streams'] in real time — no polling needed!)
   const { data: liveStreams = [] } = useQuery({
     queryKey: ['live-streams', 'live'],
     queryFn: () => liveApi.listStreams({ status: 'live', limit: 20 }),
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-    staleTime: 60_000,
+    enabled: isMobile,
+    staleTime: 2 * 60 * 1000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
   });
 
   const showLiveItem = liveStreams.length > 0 || activeFollowedStreams.length > 0 || pathname.startsWith('/live');

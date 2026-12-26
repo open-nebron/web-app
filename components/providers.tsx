@@ -19,6 +19,11 @@ import { BanBanner } from '@/components/auth/ban-banner';
 import { NetworkStatusBanner } from '@/components/layout/network-status-banner';
 import { initAnalytics, identifyUser, resetUser } from '@/lib/analytics';
 import { initWebPushOnLogin } from '@/lib/notifications';
+import {
+  attachIdbQueryPersister,
+  clearIdbCache,
+  hydrateQueryCacheFromIdb,
+} from '@/lib/idb-cache';
 
 let initAuthPromise: Promise<void> | null = null;
 
@@ -54,12 +59,24 @@ function AuthInitializer({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (status === 'unauthenticated') {
       pushSubscribedUserRef.current = null;
+      void clearIdbCache();
       return;
     }
     if (status !== 'authenticated' || !user?.userId) return;
     if (pushSubscribedUserRef.current === user.userId) return;
     pushSubscribedUserRef.current = user.userId;
     initWebPushOnLogin().catch(() => {});
+  }, [status, user?.userId]);
+
+  // Persistent IndexedDB cache: hydrate chats, spaces, messages, profiles & feed instantly across restarts
+  React.useEffect(() => {
+    if (status !== 'authenticated' || !user?.userId) return;
+    const qc = getQueryClient();
+    void hydrateQueryCacheFromIdb(qc, user.userId);
+    const detach = attachIdbQueryPersister(qc, user.userId);
+    return () => {
+      detach();
+    };
   }, [status, user?.userId]);
 
   React.useEffect(() => {

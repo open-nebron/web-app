@@ -20,9 +20,9 @@ export function StoryBar() {
   const { data: liveStreams = [] } = useQuery({
     queryKey: ['live-streams', 'live'],
     queryFn: () => liveApi.listStreams({ status: 'live', limit: 20 }),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
+    staleTime: 2 * 60 * 1000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
   });
 
   const [pullY, setPullY] = React.useState(0);

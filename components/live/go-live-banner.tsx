@@ -16,9 +16,9 @@ export function GoLiveBanner() {
   const { data: streams = [] } = useQuery<LiveStreamDTO[]>({
     queryKey: ['live-streams', 'live'],
     queryFn: () => liveApi.listStreams({ status: 'live', limit: 20 }),
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-    staleTime: 60_000,
+    staleTime: 2 * 60 * 1000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
   });
 
   const followedStream = streams.find((s) => s.isFollowingHost) || null;
