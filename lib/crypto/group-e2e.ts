@@ -310,6 +310,25 @@ export async function decryptGroupChatMessages(params: {
   messages: ChatMessage[];
 }): Promise<ChatMessage[]> {
   const { client, chatApi, currentUserId, conversationId, messages } = params;
+
+  // Batch ALL local IndexedDB cache lookups in parallel
+  const cachedById = new Map<string, { body: string } | null>();
+  if (client) {
+    const needLookup = messages.filter(
+      (m) => m.encrypted && !m.deleted && !(m.fileKey && m.envelope?.type === 'media-aes-gcm')
+    );
+    await Promise.all(
+      needLookup.map(async (m) => {
+        try {
+          const cached = await client.loadLocalMessage(m.id);
+          cachedById.set(m.id, cached);
+        } catch {
+          cachedById.set(m.id, null);
+        }
+      })
+    );
+  }
+
   const out: ChatMessage[] = [];
   let syncedThisBatch = false;
 
@@ -345,14 +364,10 @@ export async function decryptGroupChatMessages(params: {
       continue;
     }
 
-    try {
-      const cached = await client.loadLocalMessage(msg.id);
-      if (cached) {
-        out.push({ ...msg, body: cached.body, decryptionError: false });
-        continue;
-      }
-    } catch {
-      // Fall through to Signal Sender Key decrypt
+    const cached = cachedById.get(msg.id);
+    if (cached) {
+      out.push({ ...msg, body: cached.body, decryptionError: false });
+      continue;
     }
 
     if (currentUserId && msg.senderId === currentUserId) {
@@ -393,7 +408,7 @@ export async function decryptGroupChatMessages(params: {
         senderUserId: msg.senderId,
         envelope: senderKeyEnv,
       });
-      await client
+      void client
         .storeLocalMessage({
           id: msg.id,
           conversationId: msg.conversationId,
@@ -419,7 +434,7 @@ export async function decryptGroupChatMessages(params: {
             senderUserId: msg.senderId,
             envelope: senderKeyEnv,
           });
-          await client
+          void client
             .storeLocalMessage({
               id: msg.id,
               conversationId: msg.conversationId,

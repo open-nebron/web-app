@@ -376,8 +376,26 @@ export async function decryptDmMessages(params: {
   messages: ChatMessage[];
 }): Promise<ChatMessage[]> {
   const { client, currentUserId, currentDeviceId, messages } = params;
-  const out: ChatMessage[] = [];
 
+  // 1. Batch ALL local IndexedDB cache lookups in parallel (30 sequential RPCs -> 1 parallel batch!)
+  const cachedById = new Map<string, LocalMessagePlaintext | null>();
+  if (client) {
+    const needLookup = messages.filter(
+      (m) => m.encrypted && !m.deleted && !(m.fileKey && m.envelope?.type === 'media-aes-gcm')
+    );
+    await Promise.all(
+      needLookup.map(async (m) => {
+        try {
+          const cached = await client.loadLocalMessage(m.id);
+          cachedById.set(m.id, cached);
+        } catch {
+          cachedById.set(m.id, null);
+        }
+      })
+    );
+  }
+
+  const out: ChatMessage[] = [];
   for (const msg of messages) {
     if (!msg.encrypted || msg.deleted) {
       out.push(msg);
@@ -397,19 +415,14 @@ export async function decryptDmMessages(params: {
       continue;
     }
 
-    // 1. Check local encrypted IndexedDB cache (covers both own sent messages and previously decrypted incoming messages)
-    try {
-      const cached = await client.loadLocalMessage(msg.id);
-      if (cached) {
-        out.push({
-          ...msg,
-          body: cached.body,
-          decryptionError: false,
-        });
-        continue;
-      }
-    } catch {
-      // Fall through to Signal session decrypt
+    const cached = cachedById.get(msg.id);
+    if (cached) {
+      out.push({
+        ...msg,
+        body: cached.body,
+        decryptionError: false,
+      });
+      continue;
     }
 
     // 2. Select matching device envelope (supports both multi-device `envelopes` array and single `envelope`)
@@ -445,7 +458,7 @@ export async function decryptDmMessages(params: {
       continue;
     }
 
-    // 3. Decrypt incoming envelope via Signal worker and cache plaintext locally
+    // 3. Decrypt incoming envelope via Signal worker and write cache non-blocking in the background
     const env = targetEnv;
     if (
       !env ||
@@ -473,7 +486,8 @@ export async function decryptDmMessages(params: {
           senderDeviceId: env.senderDeviceId,
         },
       });
-      await client
+      // Fire-and-forget cache write so chat renders immediately without waiting on IndexedDB commits
+      void client
         .storeLocalMessage({
           id: msg.id,
           conversationId: msg.conversationId,

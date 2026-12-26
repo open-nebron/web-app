@@ -101,39 +101,14 @@ async function bootstrapE2EForUser(
       return;
     }
 
-    let spkCreatedAt = initRes.signedPreKeyCreatedAt;
-    let otpCount = initRes.oneTimePreKeyCount;
-
-    // Ensure this local device bundle is actually registered on the key server (handles retry if first publish failed offline/CORS)
-    const ownDevicesRes = await keysApi.getMyDevices().catch(() => null);
-    const isRegisteredOnServer = Boolean(
-      ownDevicesRes?.devices?.some((d) => d.deviceId === initRes.deviceId)
-    );
-    if (!isRegisteredOnServer) {
-      const bundle = await client.exportPublicBundle();
-      await keysApi.publishKeys(bundle);
-    }
+    const spkCreatedAt = initRes.signedPreKeyCreatedAt;
+    const otpCount = initRes.oneTimePreKeyCount;
 
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(E2E_INITIALIZED_KEY, 'true');
     }
 
-    if (initRes.needsSignedPreKeyRotation) {
-      const rotated = await client.rotateSignedPreKey();
-      if (rotated.rotated && rotated.publishPayload) {
-        await keysApi.publishKeys(rotated.publishPayload);
-        spkCreatedAt = Date.now();
-      }
-    }
-
-    if (initRes.needsPreKeyReplenishment) {
-      const rep = await client.replenishPreKeys();
-      if (rep.replenished && rep.payload) {
-        await keysApi.replenishPreKeys(rep.payload);
-        otpCount += rep.payload.oneTimePreKeys.length;
-      }
-    }
-
+    // Mark crypto ready IMMEDIATELY so chats open in 0ms without blocking on key-server network checks!
     useCryptoStore.getState().setState({
       status: 'ready',
       userId,
@@ -144,6 +119,40 @@ async function bootstrapE2EForUser(
       oneTimePreKeyCount: otpCount,
       error: null,
     });
+
+    // Run device registration, signed prekey rotation, and OTP replenishment non-blocking in the background
+    void (async () => {
+      try {
+        const ownDevicesRes = await keysApi.getMyDevices().catch(() => null);
+        const isRegisteredOnServer = Boolean(
+          ownDevicesRes?.devices?.some((d) => d.deviceId === initRes.deviceId)
+        );
+        if (!isRegisteredOnServer) {
+          const bundle = await client.exportPublicBundle();
+          await keysApi.publishKeys(bundle);
+        }
+
+        if (initRes.needsSignedPreKeyRotation) {
+          const rotated = await client.rotateSignedPreKey();
+          if (rotated.rotated && rotated.publishPayload) {
+            await keysApi.publishKeys(rotated.publishPayload);
+            useCryptoStore.getState().setState({ signedPreKeyCreatedAt: Date.now() });
+          }
+        }
+
+        if (initRes.needsPreKeyReplenishment) {
+          const rep = await client.replenishPreKeys();
+          if (rep.replenished && rep.payload) {
+            await keysApi.replenishPreKeys(rep.payload);
+            useCryptoStore
+              .getState()
+              .setState({ oneTimePreKeyCount: otpCount + rep.payload.oneTimePreKeys.length });
+          }
+        }
+      } catch {
+        // Non-blocking background maintenance — retry on next boot
+      }
+    })();
   } catch (err) {
     useCryptoStore.getState().setState({
       status: 'error',
