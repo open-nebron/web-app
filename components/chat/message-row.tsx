@@ -566,7 +566,18 @@ export const MessageRow = React.memo(function MessageRow({
         {/* Avatar column (40px, left for peers/channels, right for own DMs) */}
         <div className="w-10 shrink-0">
           {showAvatar ? (
-            <UserPopover userId={message.senderId}>
+            <UserPopover
+              userId={message.senderId}
+              botProfile={
+                message.isBot || message.kind === 'bot' || message.senderId?.startsWith('bot:')
+                  ? {
+                      botId: message.senderId.replace(/^bot:/, ''),
+                      name: senderName,
+                      avatarUrl: senderAvatar ?? null,
+                    }
+                  : undefined
+              }
+            >
               <Avatar className="w-10 h-10 mt-0.5 cursor-pointer hover:opacity-85 transition-opacity">
                 <AvatarImage
                   src={senderAvatar ? normalizeStorageUrl(senderAvatar) : undefined}
@@ -828,7 +839,18 @@ export const MessageRow = React.memo(function MessageRow({
                 !isChannel && isSelf && 'flex-row-reverse'
               )}
             >
-              <UserPopover userId={message.senderId}>
+              <UserPopover
+                userId={message.senderId}
+                botProfile={
+                  message.isBot || message.kind === 'bot' || message.senderId?.startsWith('bot:')
+                    ? {
+                        botId: message.senderId.replace(/^bot:/, ''),
+                        name: senderName,
+                        avatarUrl: senderAvatar ?? null,
+                      }
+                    : undefined
+                }
+              >
                 <span
                   className={cn(
                     'text-sm font-semibold cursor-pointer hover:underline inline-flex items-center gap-1',

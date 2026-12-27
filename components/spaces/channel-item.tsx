@@ -54,13 +54,25 @@ function VoiceParticipantMiniRow({
   serverMuted?: boolean;
   serverDeafened?: boolean;
 }) {
-  const { data: user } = useUser(name || username ? undefined : userId);
+  const isBot = userId.startsWith('bot:');
+  const { data: user } = useUser(isBot || name || username ? undefined : userId);
   const label = name || user?.name || username || user?.username || userId.slice(0, 8);
   const resolvedAvatar = avatarUrl ?? user?.avatarUrl;
   const initial = (label[0] || 'U').toUpperCase();
 
   return (
-    <UserPopover userId={userId}>
+    <UserPopover
+      userId={userId}
+      botProfile={
+        isBot
+          ? {
+              botId: userId.slice(4),
+              name: label,
+              avatarUrl: resolvedAvatar ?? null,
+            }
+          : undefined
+      }
+    >
       <button
         type="button"
         className="w-full flex items-center gap-2 pl-6 pr-2 py-0.5 text-xs text-muted-foreground hover:bg-accent/40 rounded text-left"
