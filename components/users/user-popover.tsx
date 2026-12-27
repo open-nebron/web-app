@@ -21,7 +21,15 @@ import { toast } from '@/components/ui/use-toast';
 import { MessageSquare, QrCode, ShieldAlert, VolumeX, UserCheck } from 'lucide-react';
 import { FollowButton } from '@/components/social/FollowButton';
 import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
+import { normalizeStorageUrl } from '@/lib/utils';
 import { BlockUserMenu } from './block-user-menu';
+
+export interface UserPopoverBotProfile {
+  botId?: string | null;
+  name?: string | null;
+  avatarUrl?: string | null;
+  description?: string | null;
+}
 
 export interface UserPopoverSpaceContext {
   spaceId: string;
@@ -37,17 +45,19 @@ interface UserPopoverProps {
   userId: string;
   children: React.ReactNode;
   spaceContext?: UserPopoverSpaceContext;
+  botProfile?: UserPopoverBotProfile;
 }
 
-export function UserPopover({ userId, children, spaceContext }: UserPopoverProps) {
+export function UserPopover({ userId, children, spaceContext, botProfile }: UserPopoverProps) {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.user?.userId);
   const [open, setOpen] = useState(false);
-  const { data: user, isLoading } = useUser(open ? userId : undefined);
-  const presence = usePresence(open ? userId : undefined);
+  const isBot = Boolean(botProfile || userId.startsWith('bot:'));
+  const { data: user, isLoading } = useUser(open && !isBot ? userId : undefined);
+  const presence = usePresence(open && !isBot ? userId : undefined);
   const [isStartingChat, setIsStartingChat] = useState(false);
 
-  const isSelf = currentUserId === userId;
+  const isSelf = !isBot && currentUserId === userId;
 
   const handleStartChat = async () => {
     if (isSelf) return;
@@ -70,14 +80,48 @@ export function UserPopover({ userId, children, spaceContext }: UserPopoverProps
     }
   };
 
-  const displayName = user?.name || user?.username || 'User';
-  const initial = (displayName[0] || 'U').toUpperCase();
+  const botDisplayName =
+    botProfile?.name?.trim() ||
+    userId.replace(/^bot:/, '').slice(0, 8) ||
+    'Bot';
+  const displayName = isBot ? botDisplayName : user?.name || user?.username || 'User';
+  const initial = (displayName[0] || (isBot ? 'B' : 'U')).toUpperCase();
+  const resolvedBotAvatar = botProfile?.avatarUrl
+    ? normalizeStorageUrl(botProfile.avatarUrl)
+    : undefined;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent className="w-80 p-4 shadow-xl" align="start">
-        {isLoading ? (
+        {isBot ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Avatar className="w-14 h-14 border border-border">
+                  {resolvedBotAvatar && (
+                    <AvatarImage src={resolvedBotAvatar} alt={displayName} />
+                  )}
+                  <AvatarFallback className="font-semibold text-lg">{initial}</AvatarFallback>
+                </Avatar>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-base truncate">{displayName}</span>
+                  <span className="inline-flex items-center rounded bg-blue-600 text-white px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide shrink-0">
+                    BOT
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">Nebron Application</p>
+              </div>
+            </div>
+            {botProfile?.description && (
+              <p className="text-xs text-foreground/80 line-clamp-3 leading-relaxed">
+                {botProfile.description}
+              </p>
+            )}
+          </div>
+        ) : isLoading ? (
           <div className="flex items-center gap-3 animate-pulse">
             <div className="w-12 h-12 rounded-full bg-muted" />
             <div className="space-y-2 flex-1">
