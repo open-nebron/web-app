@@ -242,11 +242,21 @@ export default function SpaceChannelPage() {
     enabled: Boolean(spaceId),
     staleTime: 2 * 60 * 1000,
   });
-  const installedBots = useMemo(() => spaceBotsQuery.data ?? [], [spaceBotsQuery.data]);
+  const installedBots = useMemo(() => {
+    const seen = new Set<string>();
+    const unique: typeof spaceBotsQuery.data = [];
+    for (const bot of spaceBotsQuery.data ?? []) {
+      if (!bot?.botId || seen.has(bot.botId)) continue;
+      seen.add(bot.botId);
+      unique.push(bot);
+    }
+    return unique;
+  }, [spaceBotsQuery.data]);
   const installedBotIds = useMemo(
     () => installedBots.map((b) => b.botId).filter(Boolean),
     [installedBots]
   );
+  const installedBotIdSet = useMemo(() => new Set(installedBotIds), [installedBotIds]);
   const botPresencesQuery = useQuery<Record<string, BotPresenceEntry>>({
     queryKey: ['bot-presences', installedBotIds.join(',')],
     queryFn: () => getBotPresences(installedBotIds),
@@ -482,7 +492,19 @@ export default function SpaceChannelPage() {
   );
 
   const groupedMembers = useMemo(() => {
-    const members = membersData?.members || [];
+    // Bots are rendered in their own dedicated "BOTS" section below with live
+    // presence & avatars — exclude them here so they never appear twice.
+    const rawMembers = membersData?.members || [];
+    const seenUserIds = new Set<string>();
+    const members = rawMembers.filter((m) => {
+      const uid = m.userId || '';
+      if (!uid || seenUserIds.has(uid)) return false;
+      if (uid.startsWith('bot:') || installedBotIdSet.has(uid) || installedBotIdSet.has(uid.replace(/^bot:/, ''))) {
+        return false;
+      }
+      seenUserIds.add(uid);
+      return true;
+    });
     if (!hasMemberPresence) {
       return {
         hasPresence: false,
@@ -498,7 +520,7 @@ export default function SpaceChannelPage() {
       else offline.push(m);
     }
     return { hasPresence: true, all: members, online, offline };
-  }, [membersData?.members, hasMemberPresence]);
+  }, [membersData?.members, hasMemberPresence, installedBotIdSet]);
 
   const handlePinToggle = React.useCallback(async (msg: ChatMessage) => {
     if (!conversationId || !msg.id) return;
