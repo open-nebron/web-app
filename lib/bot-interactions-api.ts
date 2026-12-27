@@ -389,7 +389,7 @@ export async function getDirectoryAppDetail(botId: string): Promise<{
 export async function installBotInSpace(
   botId: string,
   spaceId: string,
-  permissions: string = '22273'
+  permissions: string = '120577'
 ): Promise<{ spaceEncryptionEnabled?: boolean }> {
   return apiFetch<{ spaceEncryptionEnabled?: boolean }>(
     `/api/bots/bots/${encodeURIComponent(botId)}/install`,
