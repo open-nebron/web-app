@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { SpaceLink } from './space-link';
 import {
   Tooltip,
   TooltipContent,
@@ -114,8 +114,8 @@ export function SpaceIcon({
                   />
                 )}
 
-                <Link
-                  href={`/spaces/${space.id}`}
+                <SpaceLink
+                  spaceId={space.id}
                   draggable={false}
                   data-testid={`space-rail-item-${space.id}`}
                   className={cn(
@@ -144,7 +144,7 @@ export function SpaceIcon({
                       <span className="sr-only"> {space.name}</span>
                     </>
                   )}
-                </Link>
+                </SpaceLink>
 
                 {mentionCount > 0 ? (
                   <span

@@ -7,29 +7,14 @@ import { CreateSpaceDialog } from '@/components/spaces/create-space-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useQueryClient } from '@tanstack/react-query';
-import { spacesQueryKeys, useMySpaces } from '@/hooks/useSpaces';
-import { spacesApi } from '@/lib/spaces-api';
+import { useMySpaces } from '@/hooks/useSpaces';
+import { SpaceLink } from '@/components/spaces/space-link';
 import { normalizeStorageUrl } from '@/lib/utils';
 import { ArrowRight, Compass, Layers, Plus } from 'lucide-react';
 
 export default function SpacesIndexPage() {
-  const queryClient = useQueryClient();
   const { data: spaces = [], isLoading } = useMySpaces();
   const [dialogOpen, setDialogOpen] = useState(false);
-
-  const handlePrefetchSpace = (spaceId: string) => {
-    void queryClient.prefetchQuery({
-      queryKey: spacesQueryKeys.detail(spaceId),
-      queryFn: () => spacesApi.getSpaceDetail(spaceId),
-      staleTime: 2 * 60 * 1000,
-    });
-    void queryClient.prefetchQuery({
-      queryKey: spacesQueryKeys.members(spaceId),
-      queryFn: () => spacesApi.listMembers(spaceId, { limit: 100 }),
-      staleTime: 2 * 60 * 1000,
-    });
-  };
 
   return (
     <div>
@@ -91,10 +76,9 @@ export default function SpacesIndexPage() {
                 .toUpperCase();
 
               return (
-                <Link
+                <SpaceLink
                   key={space.id}
-                  href={`/spaces/${space.id}`}
-                  onMouseEnter={() => handlePrefetchSpace(space.id)}
+                  spaceId={space.id}
                   data-testid={`spaces-directory-card-${space.id}`}
                   className="group block rounded-xl border bg-card p-4 hover:border-primary/50 transition-colors shadow-sm"
                 >
@@ -123,7 +107,7 @@ export default function SpacesIndexPage() {
                     </div>
                     <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary shrink-0 mt-1 transition-colors" />
                   </div>
-                </Link>
+                </SpaceLink>
               );
             })}
           </div>

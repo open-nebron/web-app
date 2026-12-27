@@ -88,7 +88,8 @@ export function ConversationHeader({
   const queryClient = useQueryClient();
   const openSearch = useSearchStore((state) => state.openSearch);
   const currentCallState = useCallStore((s) => s.state);
-  const { pinnedConversationIds, togglePinConversation } = useChatStore();
+  const pinnedConversationIds = useChatStore((s) => s.pinnedConversationIds);
+  const togglePinConversation = useChatStore((s) => s.togglePinConversation);
   const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
   const [startGroupCallOpen, setStartGroupCallOpen] = useState(false);
   const [showBlockDialog, setShowBlockDialog] = useState(false);

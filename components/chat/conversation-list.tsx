@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -46,14 +45,14 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
   const [isStartingDirect, setIsStartingDirect] = useState(false);
 
   const queryClient = useQueryClient();
+  const pinnedConversationIds = useChatStore((s) => s.pinnedConversationIds);
+  const locallyUnreadConversationIds = useChatStore((s) => s.locallyUnreadConversationIds);
   const {
-    pinnedConversationIds,
-    locallyUnreadConversationIds,
     hydrateChatPreferences,
     togglePinConversation,
     toggleLocallyUnreadConversation,
     clearLocallyUnreadConversation,
-  } = useChatStore();
+  } = useChatStore.getState();
 
   useEffect(() => {
     hydrateChatPreferences();
@@ -152,26 +151,26 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     });
   }, [conversations, pinnedConversationIds, locallyUnreadConversationIds, searchQuery]);
 
-  const handleSelect = (conversationId: string) => {
+  const handleSelect = React.useCallback((conversationId: string) => {
     clearLocallyUnreadConversation(conversationId);
     if (onSelect) {
       onSelect(conversationId);
     } else {
       router.push(`/chat/${conversationId}`);
     }
-  };
+  }, [clearLocallyUnreadConversation, onSelect, router]);
 
-  const handleTogglePin = (conversationId: string) => {
+  const handleTogglePin = React.useCallback((conversationId: string) => {
     const pinned = togglePinConversation(conversationId);
     toast({ title: pinned ? 'Conversation pinned' : 'Conversation unpinned' });
-  };
+  }, [togglePinConversation]);
 
-  const handleToggleUnread = (conversationId: string) => {
+  const handleToggleUnread = React.useCallback((conversationId: string) => {
     const markedUnread = toggleLocallyUnreadConversation(conversationId);
     toast({ title: markedUnread ? 'Marked as unread' : 'Marked as read' });
-  };
+  }, [toggleLocallyUnreadConversation]);
 
-  const handleMutePeer = async (peerUserId?: string, peerName?: string) => {
+  const handleMutePeer = React.useCallback(async (peerUserId?: string, peerName?: string) => {
     if (!peerUserId) return;
     try {
       await chatApi.muteUser(peerUserId, { messages: true, calls: false });
@@ -184,7 +183,7 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
         description: err instanceof Error ? err.message : 'Action failed',
       });
     }
-  };
+  }, [queryClient]);
 
   const handleDirectUserSelect = async (users: PublicUser[]) => {
     if (users.length === 0) return;
@@ -464,12 +463,12 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
             isActive={convo.id === activeId}
             isPinned={pinnedConversationIds.includes(convo.id)}
             isLocallyUnread={locallyUnreadConversationIds.includes(convo.id)}
-            onClick={() => handleSelect(convo.id)}
-            onTogglePin={() => handleTogglePin(convo.id)}
-            onToggleUnread={() => handleToggleUnread(convo.id)}
+            onClick={handleSelect}
+            onTogglePin={handleTogglePin}
+            onToggleUnread={handleToggleUnread}
             onMute={
               convo.kind === 'direct' && convo.peerUserId
-                ? () => handleMutePeer(convo.peerUserId, convo.peerProfile?.name || convo.peerProfile?.username)
+                ? handleMutePeer
                 : undefined
             }
           />
@@ -502,10 +501,9 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
       </Dialog>
 
       {/* Create Group Dialog */}
-      <CreateGroupDialog
-        open={createGroupOpen}
-        onOpenChange={setCreateGroupOpen}
-      />
+      {createGroupOpen && (
+        <CreateGroupDialog open={createGroupOpen} onOpenChange={setCreateGroupOpen} />
+      )}
     </div>
   );
 }

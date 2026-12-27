@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { ConversationList } from '@/components/chat/conversation-list';
 import { ConversationHeader } from '@/components/chat/conversation-header';
 import { InThreadSearchBar } from '@/components/chat/in-thread-search-bar';
 import { MessageList } from '@/components/chat/message-list';
@@ -12,8 +11,6 @@ import { useConversations } from '@/hooks/use-conversations';
 import { useMessages } from '@/hooks/use-messages';
 import { useSendMessage } from '@/hooks/use-send-message';
 import { useAuthStore } from '@/lib/auth-store';
-import { getDesktopWorkspaceHeightClass, useSpacesStore } from '@/lib/spaces-store';
-import { cn } from '@/lib/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatApi, isValidConversationId } from '@/lib/chat-api';
 import { useWsClient } from '@/hooks/use-ws';
@@ -43,7 +40,6 @@ export default function ConversationPage() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const { subscribeChannel, status: wsStatus } = useWsClient();
   const setActiveConversation = useChatStore((s) => s.setActiveConversation);
-  const dockEdge = useSpacesStore((s) => s.dockEdge);
   const queryClient = useQueryClient();
   const [isAcceptedLocally, setIsAcceptedLocally] = React.useState(false);
   const [isActingOnRequest, setIsActingOnRequest] = React.useState(false);
@@ -183,7 +179,7 @@ export default function ConversationPage() {
     peerUserId: activeConversation.peerUserId,
     conversationKind: isGroup ? 'group' : 'direct',
     memberUserIds: isGroup ? groupMemberIds : undefined,
-    onEncryptFailure: (failure) => setPendingEncryptFailure(failure),
+    onEncryptFailure: setPendingEncryptFailure,
   });
   const { data: relationship } = useQuery({
     queryKey: ['relationship', activeConversation.peerUserId],
@@ -301,11 +297,11 @@ export default function ConversationPage() {
   }, [messageIdParam, messages]);
 
   // Handle retry
-  const handleRetry = (msg: ChatMessage) => {
+  const handleRetry = React.useCallback((msg: ChatMessage) => {
     if (msg.body) {
       sendMessage(msg.body);
     }
-  };
+  }, [sendMessage]);
 
   const handleAcceptRequest = async () => {
     try {
@@ -395,17 +391,7 @@ export default function ConversationPage() {
   }
 
   return (
-    <div
-      className={cn(
-        'flex h-[calc(100dvh-3.5rem)] w-full overflow-hidden bg-background',
-        getDesktopWorkspaceHeightClass(dockEdge, 'dvh')
-      )}
-    >
-      {/* Desktop Conversation Sidebar */}
-      <div className="hidden md:block w-80 lg:w-96 shrink-0 h-full border-r">
-        <ConversationList activeId={conversationId} />
-      </div>
-
+    <div className="flex flex-1 min-w-0">
       {/* Main Chat Thread */}
       <div className="flex-1 flex flex-col h-full min-w-0 bg-background">
         <ConversationHeader
@@ -539,9 +525,9 @@ export default function ConversationPage() {
             searchQuery={threadSearchOpen ? threadSearchQuery : undefined}
             isLoadingMore={isFetchingNextPage}
             hasMore={Boolean(hasNextPage)}
-            onLoadMore={() => fetchNextPage()}
+            onLoadMore={fetchNextPage}
             onRetry={handleRetry}
-            onMarkRead={(msgId) => markAsRead(msgId)}
+            onMarkRead={markAsRead}
             onDelete={deleteMessage}
           />
         )}

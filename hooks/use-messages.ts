@@ -7,6 +7,7 @@ import type { ChatMessage, Conversation, WSMessageNewPayload, WSMessageReadPaylo
 import { useWsEvent, useWsClient } from '@/hooks/use-ws';
 import { useAuthStore } from '@/lib/auth-store';
 import { useChatStore } from '@/lib/chat-store';
+import { loadMessages } from '@/lib/message-prefetch';
 import { soundEffects } from '@/lib/sound-effects';
 import { useCrypto, waitForCryptoReady } from '@/hooks/use-crypto';
 import {
@@ -104,10 +105,7 @@ export function useMessages(
   const query = useInfiniteQuery({
     queryKey,
     queryFn: async ({ pageParam }) => {
-      const res = await chatApi.listMessages(conversationId, {
-        before: pageParam as string | undefined,
-        limit: 30,
-      });
+      const res = await loadMessages(queryClient, conversationId, pageParam);
       const decryptedData = await decryptBatch(res.data || []);
       if (decryptedData.length > 0) {
         const byId = new Map(decryptedData.map((m) => [m.id, m]));

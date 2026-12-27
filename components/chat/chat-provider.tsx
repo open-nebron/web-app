@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect } from 'react';
 import { useChatStore } from '@/lib/chat-store';
 import { useAuthStore } from '@/lib/auth-store';
+import { useConversationEvents } from '@/hooks/use-conversations';
 
 interface ChatContextType {
   activeConversationId: string | null;
@@ -20,7 +21,9 @@ export function ChatProvider({
   activeConversationId?: string | null;
 }) {
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
-  const { activeConversationId, setActiveConversation } = useChatStore();
+  useConversationEvents();
+  const activeConversationId = useChatStore((s) => s.activeConversationId);
+  const setActiveConversation = useChatStore((s) => s.setActiveConversation);
 
   useEffect(() => {
     if (initialActiveId !== undefined) {
@@ -28,14 +31,14 @@ export function ChatProvider({
     }
   }, [initialActiveId, setActiveConversation]);
 
+  const value = React.useMemo(() => ({
+    activeConversationId,
+    setActiveConversationId: setActiveConversation,
+    currentUserId,
+  }), [activeConversationId, setActiveConversation, currentUserId]);
+
   return (
-    <ChatContext.Provider
-      value={{
-        activeConversationId,
-        setActiveConversationId: setActiveConversation,
-        currentUserId,
-      }}
-    >
+    <ChatContext.Provider value={value}>
       {children}
     </ChatContext.Provider>
   );

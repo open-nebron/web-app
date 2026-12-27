@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import { NavLink } from '@/components/layout/nav-link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Home, Search, Play, MessageSquare, Radio, User } from 'lucide-react';
@@ -36,23 +36,11 @@ export function MobileBottomNav() {
   const unreadLiveCount = useLiveStore((s) => s.unreadLiveCount);
   const clearUnreadLive = useLiveStore((s) => s.clearUnreadLive);
 
-  const [isMobile, setIsMobile] = React.useState(false);
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(max-width: 767px)');
-    const sync = () => setIsMobile(mq.matches);
-    sync();
-    mq.addEventListener?.('change', sync);
-    return () => mq.removeEventListener?.('change', sync);
-  }, []);
-
   // Only fetch /live/streams on mobile where this bottom nav is actually visible
   // (WS events invalidate ['live-streams'] in real time — no polling needed!)
   const { data: liveStreams = [] } = useQuery({
     queryKey: ['live-streams', 'live'],
     queryFn: () => liveApi.listStreams({ status: 'live', limit: 20 }),
-    enabled: isMobile,
     staleTime: 2 * 60 * 1000,
     refetchInterval: false,
     refetchOnWindowFocus: false,
@@ -82,10 +70,9 @@ export function MobileBottomNav() {
           const isChat = href === '/chat';
           const isLive = href === '/live';
           return (
-            <Link
+            <NavLink
               key={href}
               href={href}
-              prefetch
               onClick={isLive ? () => clearUnreadLive() : undefined}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
@@ -121,7 +108,7 @@ export function MobileBottomNav() {
                 )}
               </div>
               <span>{label}</span>
-            </Link>
+            </NavLink>
           );
         })}
       </div>

@@ -74,12 +74,12 @@ export function useMySpaces() {
   });
 }
 
-export function useSpaceDetail(spaceId: string | undefined) {
+export function spaceDetailOptions(spaceId: string) {
   const cacheKey = spaceId ? `nebron:space-detail-cache:${spaceId}` : null;
 
   type SpaceDetailData = Awaited<ReturnType<typeof spacesApi.getSpaceDetail>>;
-  return useQuery<SpaceDetailData>({
-    queryKey: spacesQueryKeys.detail(spaceId || ''),
+  return {
+    queryKey: spacesQueryKeys.detail(spaceId),
     initialData: () => {
       if (!cacheKey || typeof window === 'undefined') return undefined;
       try {
@@ -92,7 +92,7 @@ export function useSpaceDetail(spaceId: string | undefined) {
     },
     initialDataUpdatedAt: 0,
     queryFn: async () => {
-      const detail = await spacesApi.getSpaceDetail(spaceId!);
+      const detail = await spacesApi.getSpaceDetail(spaceId);
       if (cacheKey && typeof window !== 'undefined') {
         try {
           localStorage.setItem(cacheKey, JSON.stringify(detail));
@@ -102,9 +102,15 @@ export function useSpaceDetail(spaceId: string | undefined) {
       }
       return detail;
     },
-    enabled: Boolean(spaceId),
     staleTime: 2 * 60 * 1000,
     gcTime: 20 * 60 * 1000,
+  };
+}
+
+export function useSpaceDetail(spaceId: string | undefined) {
+  return useQuery({
+    ...spaceDetailOptions(spaceId || ''),
+    enabled: Boolean(spaceId),
     refetchOnWindowFocus: false,
   });
 }

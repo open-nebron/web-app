@@ -42,9 +42,9 @@ interface UserPopoverProps {
 export function UserPopover({ userId, children, spaceContext }: UserPopoverProps) {
   const router = useRouter();
   const currentUserId = useAuthStore((s) => s.user?.userId);
-  const { data: user, isLoading } = useUser(userId);
-  const presence = usePresence(userId);
   const [open, setOpen] = useState(false);
+  const { data: user, isLoading } = useUser(open ? userId : undefined);
+  const presence = usePresence(open ? userId : undefined);
   const [isStartingChat, setIsStartingChat] = useState(false);
 
   const isSelf = currentUserId === userId;

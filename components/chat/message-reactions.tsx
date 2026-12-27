@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import React, { useState } from 'react';
 import type { ReactionSummary } from '@/lib/chat-types';
 import { useAuthStore } from '@/lib/auth-store';
@@ -10,10 +12,11 @@ import { toast } from '@/components/ui/use-toast';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { EmojiPicker } from './emoji-picker';
-import { StickerPicker } from '@/components/stickers/sticker-picker';
 import type { StickerItem } from '@/lib/stickers-api';
 import { cn } from '@/lib/utils';
 import { Plus, Sticker } from 'lucide-react';
+
+const StickerPicker = dynamic(() => import('@/components/stickers/sticker-picker').then((m) => m.StickerPicker), { ssr: false });
 
 interface MessageReactionsProps {
   conversationId: string;
@@ -212,13 +215,15 @@ export function MessageReactions({
             >
               <Sticker className="w-3.5 h-3.5" />
             </button>
-            <StickerPicker
-              open={stickerPickerOpen}
-              onOpenChange={setStickerPickerOpen}
-              onSelectSticker={handleAddStickerReaction}
-              spaceId={spaceId}
-              title="React with Sticker"
-            />
+            {stickerPickerOpen && (
+              <StickerPicker
+                open={stickerPickerOpen}
+                onOpenChange={setStickerPickerOpen}
+                onSelectSticker={handleAddStickerReaction}
+                spaceId={spaceId}
+                title="React with Sticker"
+              />
+            )}
           </>
         )}
       </div>

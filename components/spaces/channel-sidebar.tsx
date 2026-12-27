@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -90,23 +92,89 @@ import { cn } from '@/lib/utils';
 import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
 import { CategoryGroup } from './category-group';
 import { ChannelItem } from './channel-item';
-import { VoiceChannelPanel } from './voice-channel-panel';
-import { SpaceInviteDialog } from './invite-dialog';
-import { SpaceSettingsDialog } from './space-settings-dialog';
-import { ChannelSettingsDialog } from './channel-settings-dialog';
 import { ChannelIconPicker } from './channel-icon';
+
+const VoiceChannelPanel = dynamic(() => import('./voice-channel-panel').then((m) => m.VoiceChannelPanel), { ssr: false });
+const SpaceInviteDialog = dynamic(() => import('./invite-dialog').then((m) => m.SpaceInviteDialog), { ssr: false });
+const SpaceSettingsDialog = dynamic(() => import('./space-settings-dialog').then((m) => m.SpaceSettingsDialog), { ssr: false });
+const ChannelSettingsDialog = dynamic(() => import('./channel-settings-dialog').then((m) => m.ChannelSettingsDialog), { ssr: false });
 
 interface ChannelSidebarProps {
   spaceId: string;
   activeChannelId?: string;
 }
 
-export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps) {
-  const router = useRouter();
+// Keep unread tracking alive when the mobile drawer is closed.
+export function ChannelEvents({ spaceId, activeChannelId }: ChannelSidebarProps) {
   const queryClient = useQueryClient();
-  const { data: detail, isLoading, isError } = useSpaceDetail(spaceId);
+  const { data: detail } = useSpaceDetail(spaceId);
   const { data: profile } = useProfile();
   const { subscribeChannel, status: wsStatus } = useWsClient();
+  const { data: unreadData } = useSpaceUnread(spaceId);
+  const setSpaceUnreadSnapshot = useSpacesStore((s) => s.setSpaceUnreadSnapshot);
+  const incrementUnread = useSpacesStore((s) => s.incrementUnread);
+  const clearChannelUnread = useSpacesStore((s) => s.clearChannelUnread);
+
+  // Subscribe to all visible text/announcement/forum channel conversations for unread tracking
+  useEffect(() => {
+    if (!detail?.channels || wsStatus !== 'connected') return;
+    detail.channels.forEach((ch) => {
+      if (ch.kind !== 'voice' && ch.conversationId) {
+        subscribeChannel(ch.conversationId);
+      }
+    });
+  }, [detail?.channels, wsStatus, subscribeChannel]);
+
+  // Hydrate persistent per-channel unread counts from server
+  useEffect(() => {
+    if (!unreadData?.channels) return;
+    setSpaceUnreadSnapshot(
+      spaceId,
+      unreadData.channels.map((c) =>
+        c.channelId === activeChannelId
+          ? { channelId: c.channelId, unreadCount: 0, hasMention: false }
+          : c
+      )
+    );
+  }, [spaceId, activeChannelId, unreadData?.channels, setSpaceUnreadSnapshot]);
+
+  // Clear unread when navigating to active channel
+  useEffect(() => {
+    if (spaceId && activeChannelId) {
+      clearChannelUnread(spaceId, activeChannelId);
+    }
+  }, [spaceId, activeChannelId, clearChannelUnread]);
+
+  // Increment unread badge for background channel messages (even if muted; toast suppressed)
+  useWsEvent('message.new', (payload: WSMessageNewPayload) => {
+    const convId = payload?.message?.conversationId;
+    if (!convId || !detail?.channels) return;
+    if (payload.message.senderId === profile?.userId || payload.message.kind === 'system') return;
+    const targetCh = detail.channels.find((c) => c.conversationId === convId);
+    if (targetCh && targetCh.id !== activeChannelId) {
+      incrementUnread(spaceId, targetCh.id);
+    }
+  });
+
+  useWsEvent('space.voice_state', (payload: { spaceId?: string; channelId?: string; afkChannelId?: string }) => {
+    if (!payload?.spaceId || payload.spaceId !== spaceId || !payload.channelId) return;
+    queryClient.invalidateQueries({
+      queryKey: spacesQueryKeys.voiceState(spaceId, payload.channelId),
+    });
+    if (payload.afkChannelId) {
+      queryClient.invalidateQueries({
+        queryKey: spacesQueryKeys.voiceState(spaceId, payload.afkChannelId),
+      });
+    }
+  });
+
+  return null;
+}
+
+export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps) {
+  const router = useRouter();
+  const { data: detail, isLoading, isError } = useSpaceDetail(spaceId);
+  const { data: profile } = useProfile();
   const dockEdge = useSpacesStore((s) => s.dockEdge);
 
   const createChannelMutation = useCreateChannel(spaceId);
@@ -117,7 +185,6 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const muteSpaceMutation = useMuteSpace(spaceId);
   const muteChannelMutation = useMuteChannel(spaceId);
   const updateNicknameMutation = useUpdateMyNickname(spaceId);
-  const { data: unreadData } = useSpaceUnread(spaceId);
   const { data: mutesData } = useSpaceMutes(spaceId);
 
   const dndSensors = useSensors(
@@ -126,8 +193,6 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
 
   const unreadByChannel = useSpacesStore((s) => s.unreadByChannel);
   const mentionsByChannel = useSpacesStore((s) => s.mentionsByChannel);
-  const setSpaceUnreadSnapshot = useSpacesStore((s) => s.setSpaceUnreadSnapshot);
-  const incrementUnread = useSpacesStore((s) => s.incrementUnread);
   const clearChannelUnread = useSpacesStore((s) => s.clearChannelUnread);
   const activeVoice = useSpacesStore((s) => s.activeVoice);
   const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
@@ -161,29 +226,6 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const permsCanManageRoles = isOwner || canManageRoles(myPerms);
   const permsCanManageSpace = isOwner || canManageSpace(myPerms);
   const permsCanCreateInvites = isOwner || canCreateInvites(myPerms);
-
-  // Subscribe to all visible text/announcement/forum channel conversations for unread tracking
-  useEffect(() => {
-    if (!detail?.channels || wsStatus !== 'connected') return;
-    detail.channels.forEach((ch) => {
-      if (ch.kind !== 'voice' && ch.conversationId) {
-        subscribeChannel(ch.conversationId);
-      }
-    });
-  }, [detail?.channels, wsStatus, subscribeChannel]);
-
-  // Hydrate persistent per-channel unread counts from server
-  useEffect(() => {
-    if (!unreadData?.channels) return;
-    setSpaceUnreadSnapshot(
-      spaceId,
-      unreadData.channels.map((c) =>
-        c.channelId === activeChannelId
-          ? { channelId: c.channelId, unreadCount: 0, hasMention: false }
-          : c
-      )
-    );
-  }, [spaceId, activeChannelId, unreadData?.channels, setSpaceUnreadSnapshot]);
 
   const mutedChannelIds = useMemo(
     () => new Set((mutesData?.channelMutes || []).map((m) => m.channelId)),
@@ -223,36 +265,6 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
       });
     }
   };
-
-  // Clear unread when navigating to active channel
-  useEffect(() => {
-    if (spaceId && activeChannelId) {
-      clearChannelUnread(spaceId, activeChannelId);
-    }
-  }, [spaceId, activeChannelId, clearChannelUnread]);
-
-  // Increment unread badge for background channel messages (even if muted; toast suppressed)
-  useWsEvent('message.new', (payload: WSMessageNewPayload) => {
-    const convId = payload?.message?.conversationId;
-    if (!convId || !detail?.channels) return;
-    if (payload.message.senderId === profile?.userId || payload.message.kind === 'system') return;
-    const targetCh = detail.channels.find((c) => c.conversationId === convId);
-    if (targetCh && targetCh.id !== activeChannelId) {
-      incrementUnread(spaceId, targetCh.id);
-    }
-  });
-
-  useWsEvent('space.voice_state', (payload: { spaceId?: string; channelId?: string; afkChannelId?: string }) => {
-    if (!payload?.spaceId || payload.spaceId !== spaceId || !payload.channelId) return;
-    queryClient.invalidateQueries({
-      queryKey: spacesQueryKeys.voiceState(spaceId, payload.channelId),
-    });
-    if (payload.afkChannelId) {
-      queryClient.invalidateQueries({
-        queryKey: spacesQueryKeys.voiceState(spaceId, payload.afkChannelId),
-      });
-    }
-  });
 
   const grouped = useMemo(() => {
     if (!detail) return { categorized: [], uncategorized: [] };
@@ -605,7 +617,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         </div>
 
         {/* Persistent Active Voice Channel Control Strip */}
-        <VoiceChannelPanel />
+        {activeVoice && <VoiceChannelPanel />}
 
         {/* Unified Bottom User Menu */}
         <SidebarUserMenu />
@@ -614,35 +626,41 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
       {/* Modals */}
       {detail && (
         <>
-          <SpaceInviteDialog
-            spaceId={spaceId}
-            spaceName={detail.space.name}
-            canViewAllInvites={permsCanManageSpace}
-            open={inviteOpen}
-            onOpenChange={setInviteOpen}
-          />
-          <SpaceSettingsDialog
-            space={detail.space}
-            open={quickSettingsOpen}
-            onOpenChange={setQuickSettingsOpen}
-          />
-          <ChannelSettingsDialog
-            spaceId={spaceId}
-            channel={settingsChannel}
-            categories={detail.categories}
-            roles={detail.roles}
-            canManageChannels={permsCanManageChannels}
-            canManageRoles={permsCanManageRoles}
-            open={Boolean(settingsChannel)}
-            onOpenChange={(open) => {
-              if (!open) setSettingsChannel(null);
-            }}
-            onDeleted={() => {
-              if (settingsChannel?.id === activeChannelId) {
-                router.push(`/spaces/${spaceId}`);
-              }
-            }}
-          />
+          {inviteOpen && (
+            <SpaceInviteDialog
+              spaceId={spaceId}
+              spaceName={detail.space.name}
+              canViewAllInvites={permsCanManageSpace}
+              open={inviteOpen}
+              onOpenChange={setInviteOpen}
+            />
+          )}
+          {quickSettingsOpen && (
+            <SpaceSettingsDialog
+              space={detail.space}
+              open={quickSettingsOpen}
+              onOpenChange={setQuickSettingsOpen}
+            />
+          )}
+          {settingsChannel && (
+            <ChannelSettingsDialog
+              spaceId={spaceId}
+              channel={settingsChannel}
+              categories={detail.categories}
+              roles={detail.roles}
+              canManageChannels={permsCanManageChannels}
+              canManageRoles={permsCanManageRoles}
+              open={Boolean(settingsChannel)}
+              onOpenChange={(open) => {
+                if (!open) setSettingsChannel(null);
+              }}
+              onDeleted={() => {
+                if (settingsChannel?.id === activeChannelId) {
+                  router.push(`/spaces/${spaceId}`);
+                }
+              }}
+            />
+          )}
         </>
       )}
 

@@ -108,96 +108,100 @@ export function MessageList({
   }
 
   // Group messages by Day and consecutive sender (< 5 min)
-  const clusters: Array<
-    | { type: 'day'; date: Date; key: string }
-    | { type: 'unread'; key: string }
-    | { type: 'group'; group: ClusteredGroup; key: string }
-  > = [];
+  const unreadBoundaryId = unreadBoundaryIdRef.current;
+  const clusters = React.useMemo(() => {
+    const clusters: Array<
+      | { type: 'day'; date: Date; key: string }
+      | { type: 'unread'; key: string }
+      | { type: 'group'; group: ClusteredGroup; key: string }
+    > = [];
 
-  let currentCluster: ClusteredGroup | null = null;
-  let lastDate: Date | null = null;
-  let insertedUnread = false;
+    let currentCluster: ClusteredGroup | null = null;
+    let lastDate: Date | null = null;
+    let insertedUnread = false;
 
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
-    const msgDate = new Date(msg.createdAt);
-    const isSelf = Boolean(currentUserId && msg.senderId === currentUserId);
-    const isUnreadBoundary = Boolean(
-      !insertedUnread && unreadBoundaryIdRef.current && msg.id === unreadBoundaryIdRef.current
-    );
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      const msgDate = new Date(msg.createdAt);
+      const isSelf = Boolean(currentUserId && msg.senderId === currentUserId);
+      const isUnreadBoundary = Boolean(
+        !insertedUnread && unreadBoundaryId && msg.id === unreadBoundaryId
+      );
 
-    // Check if new day
-    if (!lastDate || !isSameDay(lastDate, msgDate)) {
-      if (currentCluster) {
+      // Check if new day
+      if (!lastDate || !isSameDay(lastDate, msgDate)) {
+        if (currentCluster) {
+          clusters.push({
+            type: 'group',
+            group: currentCluster,
+            key: `group-${currentCluster.messages[0].id || i}`,
+          });
+          currentCluster = null;
+        }
         clusters.push({
-          type: 'group',
-          group: currentCluster,
-          key: `group-${currentCluster.messages[0].id || i}`,
+          type: 'day',
+          date: msgDate,
+          key: `day-${msgDate.toISOString()}`,
         });
-        currentCluster = null;
+        lastDate = msgDate;
       }
+
+      if (isUnreadBoundary) {
+        if (currentCluster) {
+          clusters.push({
+            type: 'group',
+            group: currentCluster,
+            key: `group-${currentCluster.messages[0].id || i}`,
+          });
+          currentCluster = null;
+        }
+        clusters.push({ type: 'unread', key: `unread-${msg.id}` });
+        insertedUnread = true;
+      }
+
+      // Check if continuing same group: same non-system sender and within 5 min
+      const prevKind = currentCluster?.messages[0]?.kind;
+      const canGroup =
+        currentCluster &&
+        msg.kind !== 'system' &&
+        prevKind !== 'system' &&
+        currentCluster.senderId === msg.senderId &&
+        Math.abs(
+          msgDate.getTime() -
+            new Date(
+              currentCluster.messages[currentCluster.messages.length - 1].createdAt
+            ).getTime()
+        ) <
+          5 * 60 * 1000;
+
+      if (canGroup && currentCluster) {
+        currentCluster.messages.push(msg);
+      } else {
+        if (currentCluster) {
+          clusters.push({
+            type: 'group',
+            group: currentCluster,
+            key: `group-${currentCluster.messages[0].id || i}`,
+          });
+        }
+        currentCluster = {
+          date: msgDate,
+          senderId: msg.senderId,
+          isSelf,
+          messages: [msg],
+        };
+      }
+    }
+
+    if (currentCluster) {
       clusters.push({
-        type: 'day',
-        date: msgDate,
-        key: `day-${msgDate.toISOString()}`,
+        type: 'group',
+        group: currentCluster,
+        key: `group-${currentCluster.messages[0].id || 'last'}`,
       });
-      lastDate = msgDate;
     }
-
-    if (isUnreadBoundary) {
-      if (currentCluster) {
-        clusters.push({
-          type: 'group',
-          group: currentCluster,
-          key: `group-${currentCluster.messages[0].id || i}`,
-        });
-        currentCluster = null;
-      }
-      clusters.push({ type: 'unread', key: `unread-${msg.id}` });
-      insertedUnread = true;
-    }
-
-    // Check if continuing same group: same non-system sender and within 5 min
-    const prevKind = currentCluster?.messages[0]?.kind;
-    const canGroup =
-      currentCluster &&
-      msg.kind !== 'system' &&
-      prevKind !== 'system' &&
-      currentCluster.senderId === msg.senderId &&
-      Math.abs(
-        msgDate.getTime() -
-          new Date(
-            currentCluster.messages[currentCluster.messages.length - 1].createdAt
-          ).getTime()
-      ) <
-        5 * 60 * 1000;
-
-    if (canGroup && currentCluster) {
-      currentCluster.messages.push(msg);
-    } else {
-      if (currentCluster) {
-        clusters.push({
-          type: 'group',
-          group: currentCluster,
-          key: `group-${currentCluster.messages[0].id || i}`,
-        });
-      }
-      currentCluster = {
-        date: msgDate,
-        senderId: msg.senderId,
-        isSelf,
-        messages: [msg],
-      };
-    }
-  }
-
-  if (currentCluster) {
-    clusters.push({
-      type: 'group',
-      group: currentCluster,
-      key: `group-${currentCluster.messages[0].id || 'last'}`,
-    });
-  }
+    return clusters;
+  }, [messages, currentUserId, unreadBoundaryId]);
 
   // Scroll to bottom helper
   const scrollToBottom = React.useCallback((behavior: ScrollBehavior = 'smooth') => {

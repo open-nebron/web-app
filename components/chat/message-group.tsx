@@ -25,7 +25,7 @@ interface MessageGroupProps {
   onDelete?: (messageId: string) => Promise<void> | void;
 }
 
-export function MessageGroup({
+export const MessageGroup = React.memo(function MessageGroup({
   messages,
   isSelf,
   layout = 'bubble',
@@ -95,4 +95,4 @@ export function MessageGroup({
       })}
     </div>
   );
-}
+});

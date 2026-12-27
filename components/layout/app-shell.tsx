@@ -9,7 +9,8 @@ import { AppSidebar } from '@/components/layout/app-sidebar';
 import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { SpaceRail } from '@/components/spaces/space-rail';
-import { ChannelSidebar } from '@/components/spaces/channel-sidebar';
+import { useDesktop } from '@/hooks/use-desktop';
+import { ChannelEvents, ChannelSidebar } from '@/components/spaces/channel-sidebar';
 import { spacesApi } from '@/lib/spaces-api';
 import {
   DOCK_ALIGN_STORAGE_KEY,
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const dockEdge = useSpacesStore((s) => s.dockEdge);
   const setDockEdge = useSpacesStore((s) => s.setDockEdge);
   const setDockAlign = useSpacesStore((s) => s.setDockAlign);
+  const desktop = useDesktop();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
@@ -162,7 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isTopDocked = dockEdge === 'top';
   const isImmersive = isImmersiveDockRoute(pathname);
 
-  const desktopSidebar = (
+  const desktopSidebar = desktop && (
     <div className="hidden md:flex shrink-0">
       {dockEdge === 'left' && (
         <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />
@@ -242,7 +244,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {isTopDocked && (
+      {spaceId && <ChannelEvents spaceId={spaceId} activeChannelId={channelId} />}
+      {desktop && isTopDocked && (
         <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />
       )}
 
@@ -255,7 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <>
           {desktopSidebar}
           {mainSection}
-          {dockEdge === 'right' && (
+          {desktop && dockEdge === 'right' && (
             <div className="hidden md:flex shrink-0">
               <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />
             </div>
@@ -264,7 +267,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Mobile Navigation Drawer */}
-      {mobileNavOpen && (
+      {!desktop && mobileNavOpen && (
         <div className="fixed inset-0 z-modal flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <div
             className="fixed inset-0 bg-black/50"
@@ -292,20 +295,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Desktop macOS-style floating bottom dock */}
-      {dockEdge === 'bottom' && (
+      {desktop && dockEdge === 'bottom' && (
         <SpaceRail
           activeSpaceId={spaceId}
           sidebarInsetClass={sidebarInsetClass}
         />
       )}
 
-      <MobileBottomNav />
+      {!desktop && <MobileBottomNav />}
 
       {/* Persistent LiveKit voice connection across channel transitions */}
       {activeVoice && <SpaceVoiceHost />}
 
       {/* Floating voice dock on mobile web when the sidebar drawer is closed (desktop already renders it in AppSidebar/ChannelSidebar) */}
-      {activeVoice && spaceId !== activeVoice.spaceId && (
+      {!desktop && activeVoice && spaceId !== activeVoice.spaceId && (
         <div className="fixed bottom-16 right-4 z-dropdown w-64 rounded-xl border border-emerald-500/30 bg-card/95 backdrop-blur shadow-2xl overflow-hidden md:hidden">
           <VoiceChannelPanel />
         </div>

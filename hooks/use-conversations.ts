@@ -6,6 +6,8 @@ import type { Conversation, WSMessageNewPayload, WSMessageReadPayload } from '@/
 import { useWsEvent } from '@/hooks/use-ws';
 import { useChatStore } from '@/lib/chat-store';
 import { useAuthStore } from '@/lib/auth-store';
+import { discardPrefetch } from '@/lib/message-prefetch';
+import { getCryptoClient } from '@/lib/crypto/rpc';
 import { useCrypto } from '@/hooks/use-crypto';
 import { decryptDmMessages } from '@/lib/crypto/dm-e2e';
 
@@ -23,10 +25,9 @@ function markMessageCountedForUnread(messageId: string): boolean {
 
 export function useConversations(params: ListConversationsParams = {}) {
   const queryClient = useQueryClient();
-  const activeConversationId = useChatStore((s) => s.activeConversationId);
   const currentUserId = useAuthStore((s) => s.user?.userId);
   const accessToken = useAuthStore((s) => s.accessToken);
-  const { client: cryptoClient, deviceId: currentDeviceId } = useCrypto();
+  const cryptoClient = typeof Worker !== 'undefined' ? getCryptoClient() : null;
 
   const kind = params.kind || 'all';
   const queryKey = ['conversations', kind];
@@ -83,6 +84,39 @@ export function useConversations(params: ListConversationsParams = {}) {
     refetchOnWindowFocus: false,
   });
 
+  // Mutations
+  const createDirectMutation = useMutation({
+    mutationFn: (peerUserId: string) => chatApi.createDirect(peerUserId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
+  });
+
+  const createGroupMutation = useMutation({
+    mutationFn: ({ name, memberIds }: { name: string; memberIds: string[] }) =>
+      chatApi.createGroup(name, memberIds),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
+  });
+
+  return {
+    ...query,
+    conversations: query.data || [],
+    createDirect: createDirectMutation.mutateAsync,
+    createGroup: createGroupMutation.mutateAsync,
+    isCreatingDirect: createDirectMutation.isPending,
+    isCreatingGroup: createGroupMutation.isPending,
+  };
+}
+
+// A sidebar, mobile nav and open thread can all observe the same conversations.
+// Apply each socket event once, independently of how many lists are mounted.
+export function useConversationEvents() {
+  const queryClient = useQueryClient();
+  const currentUserId = useAuthStore((s) => s.user?.userId);
+  const { client: cryptoClient, deviceId: currentDeviceId } = useCrypto();
+
   useWsEvent('conversation.created', () => {
     queryClient.invalidateQueries({ queryKey: ['conversations'] });
   });
@@ -96,6 +130,7 @@ export function useConversations(params: ListConversationsParams = {}) {
   useWsEvent('message.new', (payload: WSMessageNewPayload) => {
     if (!payload?.message) return;
     const { conversationId, body, id, senderId, createdAt, kind, encrypted } = payload.message;
+    discardPrefetch(queryClient, conversationId);
     const previewBody =
       kind === 'location_live'
         ? '[Live Location]'
@@ -112,7 +147,7 @@ export function useConversations(params: ListConversationsParams = {}) {
           if (!Array.isArray(old)) return old;
 
           const existingIndex = old.findIndex((c) => c.id === conversationId);
-          const isActive = activeConversationId === conversationId;
+          const isActive = useChatStore.getState().activeConversationId === conversationId;
           const isFromSelf = senderId === currentUserId;
 
           if (existingIndex !== -1) {
@@ -190,6 +225,7 @@ export function useConversations(params: ListConversationsParams = {}) {
     const msgId = (data?.messageId || data?.id) as string | undefined;
     const body = data?.body as string | undefined;
     if (!msgId) return;
+    if (conversationId) discardPrefetch(queryClient, conversationId);
 
     queryClient.setQueriesData<Conversation[]>(
       { queryKey: ['conversations'] },
@@ -216,6 +252,7 @@ export function useConversations(params: ListConversationsParams = {}) {
     const { conversationId, messageId, id } = payload || {};
     const msgId = messageId || id;
     if (!msgId) return;
+    if (conversationId) discardPrefetch(queryClient, conversationId);
 
     queryClient.setQueriesData<Conversation[]>(
       { queryKey: ['conversations'] },
@@ -238,29 +275,4 @@ export function useConversations(params: ListConversationsParams = {}) {
       }
     );
   });
-
-  // Mutations
-  const createDirectMutation = useMutation({
-    mutationFn: (peerUserId: string) => chatApi.createDirect(peerUserId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    },
-  });
-
-  const createGroupMutation = useMutation({
-    mutationFn: ({ name, memberIds }: { name: string; memberIds: string[] }) =>
-      chatApi.createGroup(name, memberIds),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    },
-  });
-
-  return {
-    ...query,
-    conversations: query.data || [],
-    createDirect: createDirectMutation.mutateAsync,
-    createGroup: createGroupMutation.mutateAsync,
-    isCreatingDirect: createDirectMutation.isPending,
-    isCreatingGroup: createGroupMutation.isPending,
-  };
 }

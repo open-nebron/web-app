@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -66,6 +68,7 @@ import {
   getDesktopWorkspaceHeightClass,
   useSpacesStore,
 } from '@/lib/spaces-store';
+import { useDesktop } from '@/hooks/use-desktop';
 import { useUser } from '@/hooks/use-user';
 import { usePresence } from '@/hooks/use-presence';
 import { MessageList } from '@/components/chat/message-list';
@@ -77,10 +80,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
-import { VoiceStage } from '@/components/spaces/voice-stage';
-import { SpaceInviteDialog } from '@/components/spaces/invite-dialog';
-import { ChannelSettingsDialog } from '@/components/spaces/channel-settings-dialog';
-import { ThreadSidebar } from '@/components/spaces/thread-sidebar';
 import { ForumChannelView } from '@/components/spaces/forum-channel-view';
 import { WelcomeModal } from '@/components/spaces/welcome-modal';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
@@ -92,6 +91,11 @@ import {
   type BotCommandItem,
   type BotPresenceEntry,
 } from '@/lib/bot-interactions-api';
+
+const VoiceStage = dynamic(() => import('@/components/spaces/voice-stage').then((m) => m.VoiceStage), { ssr: false });
+const SpaceInviteDialog = dynamic(() => import('@/components/spaces/invite-dialog').then((m) => m.SpaceInviteDialog), { ssr: false });
+const ChannelSettingsDialog = dynamic(() => import('@/components/spaces/channel-settings-dialog').then((m) => m.ChannelSettingsDialog), { ssr: false });
+const ThreadSidebar = dynamic(() => import('@/components/spaces/thread-sidebar').then((m) => m.ThreadSidebar), { ssr: false });
 
 function CompactMemberEntry({
   member,
@@ -106,7 +110,7 @@ function CompactMemberEntry({
   userContextCommands?: BotCommandItem[];
   conversationId?: string;
 }) {
-  const { data: user } = useUser(member.userId);
+  const { data: user } = useUser(member.name || member.username ? undefined : member.userId);
   const presence = usePresence(member.userId);
   const [appsOpen, setAppsOpen] = useState(false);
   const baseName = member.name || user?.name || member.username || user?.username || member.userId.slice(0, 8);
@@ -269,6 +273,7 @@ export default function SpaceChannelPage() {
   const kickMemberMutation = useKickMember(spaceId);
   const updateMemberNicknameMutation = useUpdateMemberNickname(spaceId);
 
+  const desktop = useDesktop();
   const [showMemberList, setShowMemberList] = useState(true);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
   const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
@@ -342,16 +347,19 @@ export default function SpaceChannelPage() {
     skipE2E: true,
     conversationKind: 'channel',
     memberUserIds: spaceMemberIds,
-    onEncryptFailure: (failure) => setPendingEncryptFailure(failure),
-    onSlowMode: (retryAfter) => {
+    onEncryptFailure: setPendingEncryptFailure,
+    onSlowMode: React.useCallback((retryAfter: number) => {
       setCooldownSeconds(retryAfter);
       toast({
         variant: 'destructive',
         title: 'Slow mode active',
         description: `Please wait ${retryAfter}s before sending another message.`,
       });
-    },
+    }, []),
   });
+  const retryMessage = React.useCallback((msg: ChatMessage) => {
+    void sendMessage(msg.body, msg.replyToId || undefined);
+  }, [sendMessage]);
 
   const { data: pinnedData } = useQuery({
     queryKey: ['chat', 'pinned', conversationId],
@@ -489,7 +497,7 @@ export default function SpaceChannelPage() {
     return { hasPresence: true, all: members, online, offline };
   }, [membersData?.members, hasMemberPresence]);
 
-  const handlePinToggle = async (msg: ChatMessage) => {
+  const handlePinToggle = React.useCallback(async (msg: ChatMessage) => {
     if (!conversationId || !msg.id) return;
     try {
       if (msg.pinnedAt) {
@@ -508,9 +516,9 @@ export default function SpaceChannelPage() {
         description: err instanceof Error ? err.message : 'Unable to update pin',
       });
     }
-  };
+  }, [conversationId, queryClient]);
 
-  const handleOpenMessageThread = async (msg: ChatMessage) => {
+  const handleOpenMessageThread = React.useCallback(async (msg: ChatMessage) => {
     if (!conversationId || !msg.id) return;
     try {
       let thread: SpaceThread;
@@ -550,7 +558,7 @@ export default function SpaceChannelPage() {
         description: err instanceof Error ? err.message : 'Unable to start thread',
       });
     }
-  };
+  }, [conversationId, queryClient]);
 
   const handleOpenForumThread = (thread: SpaceThread) => {
     setActiveThread({
@@ -824,8 +832,8 @@ export default function SpaceChannelPage() {
                 onOpenThread={channel.kind === 'text' ? handleOpenMessageThread : undefined}
                 isLoadingMore={isFetchingNextPage}
                 hasMore={hasNextPage}
-                onLoadMore={() => fetchNextPage()}
-                onRetry={(msg) => sendMessage(msg.body, msg.replyToId || undefined)}
+                onLoadMore={fetchNextPage}
+                onRetry={retryMessage}
                 onDelete={deleteMessage}
               />
             )}
@@ -1024,7 +1032,7 @@ export default function SpaceChannelPage() {
       )}
 
       {/* Collapsible Right Member List Sidebar */}
-      {showMemberList && (
+      {desktop && showMemberList && (
         <aside
           aria-label="Space members sidebar"
           data-testid="space-member-sidebar"
@@ -1157,24 +1165,28 @@ export default function SpaceChannelPage() {
       )}
 
       {/* Dialogs */}
-      <SpaceInviteDialog
-        spaceId={spaceId}
-        spaceName={detail.space.name}
-        canViewAllInvites={permsCanManageSpace}
-        open={inviteOpen}
-        onOpenChange={setInviteOpen}
-      />
+      {inviteOpen && (
+        <SpaceInviteDialog
+          spaceId={spaceId}
+          spaceName={detail.space.name}
+          canViewAllInvites={permsCanManageSpace}
+          open={inviteOpen}
+          onOpenChange={setInviteOpen}
+        />
+      )}
 
-      <ChannelSettingsDialog
-        spaceId={spaceId}
-        channel={channel}
-        categories={detail.categories}
-        roles={detail.roles}
-        canManageChannels={permsCanManageChannels}
-        canManageRoles={permsCanManageRoles}
-        open={channelSettingsOpen}
-        onOpenChange={setChannelSettingsOpen}
-      />
+      {channelSettingsOpen && (
+        <ChannelSettingsDialog
+          spaceId={spaceId}
+          channel={channel}
+          categories={detail.categories}
+          roles={detail.roles}
+          canManageChannels={permsCanManageChannels}
+          canManageRoles={permsCanManageRoles}
+          open={channelSettingsOpen}
+          onOpenChange={setChannelSettingsOpen}
+        />
+      )}
 
       {detail.space.welcomeScreen && (
         <WelcomeModal

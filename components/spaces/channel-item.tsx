@@ -18,7 +18,8 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { MuteDuration, SpaceChannel } from '@/lib/spaces-api';
 import { useQueryClient } from '@tanstack/react-query';
-import { chatApi } from '@/lib/chat-api';
+import { prefetchMessages } from '@/lib/message-prefetch';
+import { useRouter } from 'next/navigation';
 import { useVoiceState } from '@/hooks/useSpaces';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
@@ -120,9 +121,10 @@ export function ChannelItem({
   onOpenSettings,
   onMuteChannel,
 }: ChannelItemProps) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const activeVoice = useSpacesStore((s) => s.activeVoice);
-  const liveParticipants = useSpacesStore((s) => s.participantsByChannel[channel.id] || []);
+  const liveParticipants = useSpacesStore((s) => s.participantsByChannel[channel.id]);
   const { data: remoteVoiceState } = useVoiceState(
     channel.spaceId,
     channel.id,
@@ -132,17 +134,9 @@ export function ChannelItem({
   const [muteMenuOpen, setMuteMenuOpen] = useState(false);
 
   const handlePrefetchChannel = () => {
-    if (!channel.conversationId || channel.kind === 'voice') return;
-    void queryClient.prefetchInfiniteQuery({
-      queryKey: ['messages', channel.conversationId],
-      queryFn: () => chatApi.listMessages(channel.conversationId!, { limit: 30 }),
-      initialPageParam: undefined as string | undefined,
-      getNextPageParam: (lastPage: { data?: { id: string }[]; hasMore?: boolean }) =>
-        !lastPage?.hasMore || !lastPage?.data?.length
-          ? undefined
-          : lastPage.data[lastPage.data.length - 1].id,
-      staleTime: 5 * 60 * 1000,
-    });
+    if (isActive || !channel.conversationId || channel.kind === 'voice') return;
+    router.prefetch(`/spaces/${channel.spaceId}/channels/${channel.id}`);
+    prefetchMessages(queryClient, channel.conversationId);
   };
 
   const mergedParticipants = useMemo(() => {
@@ -177,7 +171,7 @@ export function ChannelItem({
       });
     }
     if (isVoiceConnectedHere) {
-      for (const lp of liveParticipants) {
+      for (const lp of liveParticipants ?? []) {
         const prev = byId.get(lp.identity);
         byId.set(lp.identity, {
           userId: lp.identity,
@@ -259,6 +253,7 @@ export function ChannelItem({
             <button
               type="button"
               onMouseEnter={handlePrefetchChannel}
+              onFocus={handlePrefetchChannel}
               onClick={() => onSelect(channel)}
               data-testid={`channel-item-${channel.name}`}
               className="flex items-center gap-2 min-w-0 flex-1 text-left"

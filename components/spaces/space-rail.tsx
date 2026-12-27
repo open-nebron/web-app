@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import { SpaceLink } from './space-link';
+import { NavLink } from '@/components/layout/nav-link';
 import { usePathname } from 'next/navigation';
 import {
   DndContext,
@@ -805,7 +806,7 @@ export function SpaceRail({
                   )}
                 />
               )}
-              <Link
+              <NavLink
                 href={href}
                 draggable={false}
                 aria-label={label}
@@ -818,7 +819,7 @@ export function SpaceRail({
                 )}
               >
                 {icon}
-              </Link>
+              </NavLink>
               {badgeCount > 0 && (
                 <span
                   role="status"
@@ -940,13 +941,13 @@ export function SpaceRail({
                 {spaces.length}
               </span>
             </div>
-            <Link
+            <NavLink
               href="/spaces"
               onClick={() => setStackOpen(false)}
               className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               Directory
-            </Link>
+            </NavLink>
           </div>
 
           <div className="relative mb-2.5">
@@ -973,9 +974,9 @@ export function SpaceRail({
                 const mentions = mentionsBySpace[space.id] || 0;
                 const unread = unreadBySpace[space.id] || 0;
                 return (
-                  <Link
+                  <SpaceLink
                     key={space.id}
-                    href={`/spaces/${space.id}`}
+                    spaceId={space.id}
                     onClick={() => setStackOpen(false)}
                     className={cn(
                       'relative flex flex-col items-center gap-1.5 p-2 rounded-xl border text-center transition-colors',
@@ -1015,7 +1016,7 @@ export function SpaceRail({
                         {unread > 99 ? '99+' : unread}
                       </span>
                     ) : null}
-                  </Link>
+                  </SpaceLink>
                 );
               })}
             </div>

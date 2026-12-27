@@ -94,8 +94,8 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
   const userId = useAuthStore((s) => s.user?.userId ?? null);
   const clientRef = useRef<WsClient | null>(null);
 
+  const wsStatus = useChatStore((s) => s.wsStatus);
   const {
-    wsStatus,
     setWsStatus,
     addTyping,
     clearTyping,
@@ -105,7 +105,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     starMessageId,
     unstarMessageId,
     setStarredMessageIds,
-  } = useChatStore();
+  } = useChatStore.getState();
 
   if (!clientRef.current) {
     clientRef.current = new WsClient();
@@ -969,7 +969,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authStatus, userId, wsStatus, client]);
 
-  const value: WsContextType = {
+  const value = React.useMemo<WsContextType>(() => ({
     client,
     status: wsStatus,
     sendMessage: (convId, body, cId, replyToId, forwardOf, encryption) =>
@@ -982,7 +982,7 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
     unsubscribeLive: (streamId) => client.unsubscribeLive(streamId),
     sendLiveChat: (streamId, body) => client.sendLiveChat(streamId, body),
     sendLiveHeart: (streamId, count) => client.sendLiveHeart(streamId, count),
-  };
+  }), [client, wsStatus]);
 
   return (
     <WsContext.Provider value={value}>

@@ -15,6 +15,7 @@ import { stripChatMarkdown } from '@/lib/chat-markdown';
 import { Users, BellOff, Pin, MailOpen, Mail } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import { prefetchMessages } from '@/lib/message-prefetch';
 import { chatApi } from '@/lib/chat-api';
 import { cn } from '@/lib/utils';
 
@@ -23,10 +24,10 @@ interface ConversationItemProps {
   isActive: boolean;
   isPinned?: boolean;
   isLocallyUnread?: boolean;
-  onClick: () => void;
-  onTogglePin?: () => void;
-  onToggleUnread?: () => void;
-  onMute?: () => void;
+  onClick: (conversationId: string) => void;
+  onTogglePin?: (conversationId: string) => void;
+  onToggleUnread?: (conversationId: string) => void;
+  onMute?: (peerId?: string, name?: string) => void;
 }
 
 export const ConversationItem = React.memo(function ConversationItem({
@@ -74,17 +75,9 @@ export const ConversationItem = React.memo(function ConversationItem({
   });
 
   const handlePrefetch = () => {
+    if (isActive) return;
     router.prefetch(`/chat/${conversation.id}`);
-    void queryClient.prefetchInfiniteQuery({
-      queryKey: ['messages', conversation.id],
-      queryFn: () => chatApi.listMessages(conversation.id, { limit: 30 }),
-      initialPageParam: undefined as string | undefined,
-      getNextPageParam: (lastPage: { data?: { id: string }[]; hasMore?: boolean }) =>
-        !lastPage?.hasMore || !lastPage?.data?.length
-          ? undefined
-          : lastPage.data[lastPage.data.length - 1].id,
-      staleTime: 5 * 60 * 1000,
-    });
+    prefetchMessages(queryClient, conversation.id);
   };
 
   const muteState = relationship?.mute || relationship?.muted;
@@ -136,12 +129,13 @@ export const ConversationItem = React.memo(function ConversationItem({
       <PopoverAnchor asChild>
         <div
           onMouseEnter={handlePrefetch}
+          onFocus={handlePrefetch}
           onClick={() => {
             if (swipeSide) {
               setSwipeSide(null);
               return;
             }
-            onClick();
+            onClick(conversation.id);
           }}
           onContextMenu={(e) => {
             if (!onTogglePin && !onToggleUnread && !onMute) return;
@@ -190,7 +184,7 @@ export const ConversationItem = React.memo(function ConversationItem({
                   variant="secondary"
                   className="h-8 px-2 text-xs"
                   onClick={() => {
-                    onTogglePin();
+                    onTogglePin(conversation.id);
                     setSwipeSide(null);
                   }}
                 >
@@ -205,7 +199,7 @@ export const ConversationItem = React.memo(function ConversationItem({
                   variant="secondary"
                   className="h-8 px-2 text-xs"
                   onClick={() => {
-                    onToggleUnread();
+                    onToggleUnread(conversation.id);
                     setSwipeSide(null);
                   }}
                 >
@@ -309,7 +303,7 @@ export const ConversationItem = React.memo(function ConversationItem({
                 variant="outline"
                 className="h-8 px-2 text-xs"
                 onClick={() => {
-                  onMute();
+                  onMute(conversation.peerUserId, conversation.peerProfile?.name || conversation.peerProfile?.username);
                   setSwipeSide(null);
                 }}
               >
@@ -329,7 +323,7 @@ export const ConversationItem = React.memo(function ConversationItem({
               role="menuitem"
               onClick={() => {
                 setMenuOpen(false);
-                onTogglePin();
+                onTogglePin(conversation.id);
               }}
               className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
             >
@@ -343,7 +337,7 @@ export const ConversationItem = React.memo(function ConversationItem({
               role="menuitem"
               onClick={() => {
                 setMenuOpen(false);
-                onToggleUnread();
+                onToggleUnread(conversation.id);
               }}
               className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
             >
@@ -366,7 +360,7 @@ export const ConversationItem = React.memo(function ConversationItem({
               role="menuitem"
               onClick={() => {
                 setMenuOpen(false);
-                onMute();
+                onMute(conversation.peerUserId, conversation.peerProfile?.name || conversation.peerProfile?.username);
               }}
               className="w-full flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground text-left"
             >

@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useRef } from 'react';
-import { useChatStore } from '@/lib/chat-store';
+import { useChatStore, type TypingUser } from '@/lib/chat-store';
 import { useAuthStore } from '@/lib/auth-store';
 import { useWsClient } from '@/components/chat/ws-provider';
+
+const emptyTyping: TypingUser[] = [];
 
 export function useTyping(conversationId: string) {
   const currentUserId = useAuthStore((s) => s.user?.userId);
   const typingUsers = useChatStore(
-    (s) => s.typingByConversation[conversationId] || []
+    (s) => s.typingByConversation[conversationId] || emptyTyping
   );
 
   // Filter out self

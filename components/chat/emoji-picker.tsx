@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import data from '@emoji-mart/data';
 import { useTheme } from 'next-themes';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
@@ -33,7 +32,6 @@ interface EmojiPickerProps {
 }
 
 interface PickerComponentProps {
-  data: unknown;
   onEmojiSelect: (emoji: EmojiItem) => void;
   theme?: string;
   previewPosition?: string;
@@ -41,7 +39,15 @@ interface PickerComponentProps {
 }
 
 const DynamicPicker = dynamic<PickerComponentProps>(
-  () => import('@emoji-mart/react').then((mod) => mod.default),
+  async () => {
+    const [{ default: Picker }, { default: data }] = await Promise.all([
+      import('@emoji-mart/react'),
+      import('@emoji-mart/data'),
+    ]);
+    return function LoadedPicker(props: PickerComponentProps) {
+      return <Picker {...props} data={data} />;
+    };
+  },
   {
     ssr: false,
     loading: () => (
@@ -90,7 +96,7 @@ export function EmojiPicker({
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {
-    setRecentEmojis(getRecentEmojis());
+    if (open) setRecentEmojis(getRecentEmojis());
   }, [open]);
 
   const handleSelect = (emojiChar: string) => {
@@ -161,7 +167,6 @@ export function EmojiPicker({
           </div>
           {/* Full emoji picker */}
           <DynamicPicker
-            data={data}
             onEmojiSelect={(e: EmojiItem) => {
               const val = e.native || e.id || '';
               if (val) {

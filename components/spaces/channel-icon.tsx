@@ -1,11 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { fas } from '@fortawesome/free-solid-svg-icons';
-import { far } from '@fortawesome/free-regular-svg-icons';
-import { fab } from '@fortawesome/free-brands-svg-icons';
 import { Hash, Megaphone, MessageSquareText, RotateCcw, Search, Volume2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -35,66 +33,61 @@ export interface ChannelIconEntry {
   def: IconDefinition;
 }
 
-let cachedAllIcons: ChannelIconEntry[] | null = null;
-let cachedIconMap: Map<string, IconDefinition> | null = null;
+// Only custom channels need a pack. The full catalog is reserved for the picker.
+const packs = {
+  fas: () => import('@fortawesome/free-solid-svg-icons').then((m) => m.fas),
+  far: () => import('@fortawesome/free-regular-svg-icons').then((m) => m.far),
+  fab: () => import('@fortawesome/free-brands-svg-icons').then((m) => m.fab),
+};
+type Prefix = keyof typeof packs;
+const prefixes = Object.keys(packs) as Prefix[];
+const styles = { fas: 'solid', far: 'outline', fab: 'brands' } as const;
+const registries = new Map<Prefix, Promise<Map<string, ChannelIconEntry>>>();
 
-function buildIconRegistry(): {
-  all: ChannelIconEntry[];
-  map: Map<string, IconDefinition>;
-} {
-  if (cachedAllIcons && cachedIconMap) {
-    return { all: cachedAllIcons, map: cachedIconMap };
-  }
-
-  const all: ChannelIconEntry[] = [];
-  const map = new Map<string, IconDefinition>();
-  const seen = new Set<string>();
-
-  const registerPack = (
-    pack: Record<string, unknown>,
-    prefix: 'fas' | 'far' | 'fab',
-    style: 'solid' | 'outline' | 'brands'
-  ) => {
-    for (const raw of Object.values(pack)) {
-      if (!raw || typeof raw !== 'object') continue;
-      const def = raw as IconDefinition;
-      if (!def.iconName || !def.prefix || !Array.isArray(def.icon)) continue;
-      const key = `${prefix}:${def.iconName}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      map.set(key, def);
-      all.push({
-        key,
-        name: def.iconName,
-        style,
-        def,
-      });
+function loadPack(prefix: Prefix) {
+  const cached = registries.get(prefix);
+  if (cached) return cached;
+  const pending = packs[prefix]().then((pack) => {
+    const entries = new Map<string, ChannelIconEntry>();
+    for (const def of Object.values(pack)) {
+      const name = def.iconName;
+      entries.set(name, { key: prefix + ':' + name, name, style: styles[prefix], def });
     }
-  };
-
-  registerPack(fas as unknown as Record<string, unknown>, 'fas', 'solid');
-  registerPack(far as unknown as Record<string, unknown>, 'far', 'outline');
-  registerPack(fab as unknown as Record<string, unknown>, 'fab', 'brands');
-
-  cachedAllIcons = all;
-  cachedIconMap = map;
-  return { all, map };
+    return entries;
+  }).catch((error) => {
+    registries.delete(prefix);
+    throw error;
+  });
+  registries.set(prefix, pending);
+  return pending;
 }
 
-export function resolveChannelIconDef(iconKey?: string | null): IconDefinition | null {
-  if (!iconKey) return null;
-  const { map } = buildIconRegistry();
-  if (map.has(iconKey)) return map.get(iconKey)!;
-  // Support bare icon names if saved without prefix
-  if (!iconKey.includes(':')) {
-    return (
-      map.get(`fas:${iconKey}`) ??
-      map.get(`far:${iconKey}`) ??
-      map.get(`fab:${iconKey}`) ??
-      null
-    );
+async function resolveChannelIconDef(key: string) {
+  const separator = key.indexOf(':');
+  const name = key.slice(separator + 1);
+  for (const prefix of prefixes) {
+    if (separator >= 0 && prefix !== key.slice(0, separator)) continue;
+    const entry = (await loadPack(prefix)).get(name);
+    if (entry) return entry.def;
   }
   return null;
+}
+
+function CustomIcon({ icon, className, color, fallback }: {
+  icon: string;
+  className?: string;
+  color?: string | null;
+  fallback: React.ReactElement;
+}) {
+  const { data: def } = useQuery({
+    queryKey: ['channel-icon', icon],
+    queryFn: () => resolveChannelIconDef(icon),
+    staleTime: Infinity,
+  });
+  return def ? (
+    <FontAwesomeIcon icon={def} className={cn('w-4 h-4 shrink-0', className)}
+      style={color ? { color } : undefined} />
+  ) : fallback;
 }
 
 export function ChannelIcon({
@@ -110,14 +103,10 @@ export function ChannelIcon({
   isVoiceActive?: boolean;
   className?: string;
 }) {
-  const def = resolveChannelIconDef(icon);
-  if (def) {
+  if (icon) {
     return (
-      <FontAwesomeIcon
-        icon={def}
-        className={cn('w-4 h-4 shrink-0', className)}
-        style={iconColor ? { color: iconColor } : undefined}
-      />
+      <CustomIcon icon={icon} color={iconColor} className={className}
+        fallback={<ChannelIcon kind={kind} iconColor={iconColor} className={className} isVoiceActive={isVoiceActive} />} />
     );
   }
 
@@ -175,7 +164,12 @@ export function ChannelIconPicker({
   const [styleFilter, setStyleFilter] = useState<StyleFilter>('all');
   const [limit, setLimit] = useState(96);
 
-  const { all } = useMemo(() => buildIconRegistry(), []);
+  const { data: all = [], isLoading, isError } = useQuery({
+    queryKey: ['channel-icon-catalog'],
+    queryFn: async () => (await Promise.all(prefixes.map(loadPack))).flatMap((pack) => [...pack.values()]),
+    enabled: open,
+    staleTime: Infinity,
+  });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase().replace(/\s+/g, '-');
@@ -263,7 +257,7 @@ export function ChannelIconPicker({
               </button>
             ))}
             <span className="ml-auto text-[10px] text-muted-foreground">
-              {filtered.length} icons
+              {isLoading ? 'Loading…' : isError ? 'Could not load icons' : `${filtered.length} icons`}
             </span>
           </div>
 
@@ -324,7 +318,7 @@ export function ChannelIconPicker({
                 </button>
               );
             })}
-            {visible.length === 0 && (
+            {!isLoading && !isError && visible.length === 0 && (
               <div className="col-span-8 py-6 text-center text-xs text-muted-foreground">
                 No icons match &ldquo;{search}&rdquo;.
               </div>

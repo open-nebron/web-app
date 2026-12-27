@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Settings, AlertCircle, Lock, Globe, Users, Clock } from 'lucide-react';
 import { useRequestJoinSpace, useSpaceDetail, spacesQueryKeys } from '@/hooks/useSpaces';
-import { spacesApi } from '@/lib/spaces-api';
+import { firstSpaceChannel, spacesApi } from '@/lib/spaces-api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -31,10 +31,7 @@ export default function SpaceIndexPage() {
 
   useEffect(() => {
     if (!detail) return;
-    const firstText = detail.channels.find(
-      (c) => c.kind === 'text' || c.kind === 'announcement' || c.kind === 'forum'
-    );
-    const target = firstText || detail.channels[0];
+    const target = firstSpaceChannel(detail);
     if (target) {
       router.replace(
         `/spaces/${spaceId}/channels/${target.id}${welcomeFlag ? '?welcome=1' : ''}`

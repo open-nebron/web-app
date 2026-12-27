@@ -1,48 +1,41 @@
-import posthog from 'posthog-js';
+type Analytics = typeof import('posthog-js').default;
 
-let initialized = false;
+let pending: Promise<Analytics> | undefined;
+
+function withAnalytics(action?: (sdk: Analytics) => void): void {
+  const apiKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
+  if (typeof window === 'undefined' || !apiKey) return;
+
+  // Share one import and run calls in registration order, including early identity changes.
+  pending ??= import('posthog-js').then(({ default: sdk }) => {
+    sdk.init(apiKey, {
+      api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://app.posthog.com',
+      person_profiles: 'always',
+      capture_pageview: true,
+    });
+    return sdk;
+  }).catch((error) => {
+    pending = undefined;
+    throw error;
+  });
+
+  void pending.then(action).catch(() => {
+    // Analytics must never block the app.
+  });
+}
 
 export function initAnalytics(): void {
-  if (typeof window === 'undefined') return;
-  if (initialized) return;
-
-  const apiKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-  if (!apiKey) return;
-
-  posthog.init(apiKey, {
-    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://app.posthog.com',
-    person_profiles: 'always',
-    capture_pageview: true,
-  });
-  initialized = true;
+  withAnalytics();
 }
 
 export function identifyUser(userId: string, email?: string): void {
-  if (typeof window === 'undefined') return;
-  if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
-  try {
-    posthog.identify(userId, email ? { email } : undefined);
-  } catch {
-    // Non-blocking
-  }
+  withAnalytics((sdk) => sdk.identify(userId, email ? { email } : undefined));
 }
 
 export function resetUser(): void {
-  if (typeof window === 'undefined') return;
-  if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
-  try {
-    posthog.reset();
-  } catch {
-    // Non-blocking
-  }
+  withAnalytics((sdk) => sdk.reset());
 }
 
 export function captureAnalytics(event: string, properties?: Record<string, unknown>): void {
-  if (typeof window === 'undefined') return;
-  if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
-  try {
-    posthog.capture(event, properties);
-  } catch {
-    // Non-blocking
-  }
+  withAnalytics((sdk) => sdk.capture(event, properties));
 }

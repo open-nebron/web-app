@@ -1,7 +1,9 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import * as React from 'react';
-import Link from 'next/link';
+import { NavLink } from '@/components/layout/nav-link';
 import { usePathname } from 'next/navigation';
 import {
   MessageSquare,
@@ -32,9 +34,10 @@ import { chatApi } from '@/lib/chat-api';
 import { socialApi } from '@/lib/social-api';
 import { Badge } from '@/components/ui/badge';
 import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
-import { VoiceChannelPanel } from '@/components/spaces/voice-channel-panel';
 import { cn } from '@/lib/utils';
 import { canAccessCreatorStudio } from '@/lib/creator-studio';
+
+const VoiceChannelPanel = dynamic(() => import('@/components/spaces/voice-channel-panel').then((m) => m.VoiceChannelPanel), { ssr: false });
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -47,6 +50,7 @@ export function AppSidebar() {
   const activeFollowedStreams = useLiveStore((s) => s.activeFollowedStreams);
   const unreadLiveCount = useLiveStore((s) => s.unreadLiveCount);
   const clearUnreadLive = useLiveStore((s) => s.clearUnreadLive);
+  const inVoice = useSpacesStore((s) => Boolean(s.activeVoice));
   const dockEdge = useSpacesStore((s) => s.dockEdge);
   const hasFollowedLive = activeFollowedStreams.length > 0 || unreadLiveCount > 0;
   const pendingFollowRequestsCount = useChatStore(
@@ -157,8 +161,7 @@ export function AppSidebar() {
                 </kbd>
               </button>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname === '/'
@@ -168,10 +171,9 @@ export function AppSidebar() {
               >
                 <Home className="h-4 w-4" />
                 <span>Home</span>
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/reels"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/reels')
@@ -181,10 +183,9 @@ export function AppSidebar() {
               >
                 <Play className="h-4 w-4" />
                 <span>Reels</span>
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/live"
                 onClick={() => clearUnreadLive()}
                 data-testid="sidebar-live-nav"
@@ -214,10 +215,9 @@ export function AppSidebar() {
                     {unreadLiveCount > 9 ? '9+' : unreadLiveCount}
                   </span>
                 )}
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/saved"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/saved')
@@ -227,10 +227,9 @@ export function AppSidebar() {
               >
                 <Bookmark className="h-4 w-4" />
                 <span>Saved</span>
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/explore"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/explore')
@@ -240,10 +239,9 @@ export function AppSidebar() {
               >
                 <Compass className="h-4 w-4" />
                 <span>Explore</span>
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/spaces"
                 data-testid="sidebar-nav-spaces"
                 className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -264,10 +262,9 @@ export function AppSidebar() {
                     {mySpaces.length}
                   </Badge>
                 )}
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/apps"
                 data-testid="sidebar-nav-apps"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -278,10 +275,9 @@ export function AppSidebar() {
               >
                 <Bot className="h-4 w-4" />
                 <span>App Directory</span>
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/chat"
                 className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   isChatActive
@@ -301,9 +297,9 @@ export function AppSidebar() {
                     {totalUnread > 99 ? '99+' : totalUnread}
                   </Badge>
                 )}
-              </Link>
+              </NavLink>
 
-              <Link
+              <NavLink
                 href="/chat/mentions"
                 className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/chat/mentions')
@@ -323,9 +319,9 @@ export function AppSidebar() {
                     {unreadMentionsCount > 99 ? '99+' : unreadMentionsCount}
                   </Badge>
                 )}
-              </Link>
+              </NavLink>
 
-              <Link
+              <NavLink
                 href="/starred"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/starred')
@@ -335,9 +331,9 @@ export function AppSidebar() {
               >
                 <Star className="h-4 w-4" />
                 <span>Starred messages</span>
-              </Link>
+              </NavLink>
 
-              <Link
+              <NavLink
                 href="/calls"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/calls')
@@ -347,10 +343,9 @@ export function AppSidebar() {
               >
                 <Phone className="h-4 w-4" />
                 <span>Calls</span>
-              </Link>
+              </NavLink>
 
-              <Link
-                prefetch
+              <NavLink
                 href="/profile"
                 className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/profile')
@@ -360,10 +355,10 @@ export function AppSidebar() {
               >
                 <User className="h-4 w-4" />
                 <span>Profile</span>
-              </Link>
+              </NavLink>
 
               {canAccessCreatorStudio(profile) && (
-                <Link
+                <NavLink
                   href="/analytics"
                   data-testid="sidebar-creator-studio-link"
                   className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -374,11 +369,10 @@ export function AppSidebar() {
                 >
                   <BarChart3 className="h-4 w-4" />
                   <span>Creator Studio</span>
-                </Link>
+                </NavLink>
               )}
 
-              <Link
-                prefetch
+              <NavLink
                 href="/settings"
                 className={`flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                   pathname.startsWith('/settings')
@@ -398,10 +392,10 @@ export function AppSidebar() {
                     {pendingFollowRequestsCount > 99 ? '99+' : pendingFollowRequestsCount}
                   </Badge>
                 )}
-              </Link>
+              </NavLink>
 
               {profile?.isAdmin && (
-                <Link
+                <NavLink
                   href="/admin"
                   className={`flex items-center space-x-3 px-2.5 py-2 rounded-md text-sm font-medium transition-colors ${
                     pathname.startsWith('/admin')
@@ -411,14 +405,14 @@ export function AppSidebar() {
                 >
                   <ShieldAlert className="h-4 w-4" />
                   <span>Admin Dashboard</span>
-                </Link>
+                </NavLink>
               )}
             </nav>
           </div>
         </div>
       </div>
 
-      <VoiceChannelPanel />
+      {inVoice && <VoiceChannelPanel />}
       <SidebarUserMenu />
     </aside>
   );

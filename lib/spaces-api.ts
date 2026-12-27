@@ -390,6 +390,10 @@ export interface SpaceDetailResponse {
   isOwner: boolean;
 }
 
+export function firstSpaceChannel({ channels }: SpaceDetailResponse) {
+  return channels.find((channel) => channel.kind !== 'voice') ?? channels[0];
+}
+
 export interface SpaceMembersResponse {
   data?: SpaceMember[];
   members: SpaceMember[];

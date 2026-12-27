@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -20,15 +22,14 @@ import {
 import { Button } from '@/components/ui/button';
 import { EmojiPicker } from './emoji-picker';
 import { VoiceNoteRecorder } from './voice-note-recorder';
-import { StickerPicker } from '@/components/stickers/sticker-picker';
-import { LocationPicker } from '@/components/location/location-picker';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useChatStore, readPersistedChatDraft } from '@/lib/chat-store';
+import { useChatDraft } from '@/hooks/use-chat-draft';
+import { useChatStore } from '@/lib/chat-store';
 import { useStartTyping } from '@/hooks/use-typing';
 import { chatApi } from '@/lib/chat-api';
 import { extractFirstUrl } from '@/lib/chat-markdown';
@@ -45,6 +46,9 @@ import {
   ComposerEncryptionLock,
   ComposerEncryptionWarning,
 } from './composer-encryption-status';
+
+const StickerPicker = dynamic(() => import('@/components/stickers/sticker-picker').then((m) => m.StickerPicker), { ssr: false });
+const LocationPicker = dynamic(() => import('@/components/location/location-picker').then((m) => m.LocationPicker), { ssr: false });
 
 interface MessageComposerProps {
   conversationId: string;
@@ -85,16 +89,13 @@ export function MessageComposer({
 }: MessageComposerProps) {
   const queryClient = useQueryClient();
   const prefersReducedMotion = useReducedMotion();
-  const drafts = useChatStore((s) => s.drafts);
-  const setDraft = useChatStore((s) => s.setDraft);
-  const clearDraft = useChatStore((s) => s.clearDraft);
+  const draft = useChatDraft(conversationId);
   const editingMessage = useChatStore((s) => s.editingMessage);
   const clearEditingMessage = useChatStore((s) => s.clearEditingMessage);
   const replyingTo = useChatStore((s) => s.replyingTo);
   const clearReplyingTo = useChatStore((s) => s.clearReplyingTo);
   const dockEdge = useSpacesStore((s) => s.dockEdge);
-  const initialDraft = drafts[conversationId] || '';
-  const [text, setText] = useState(initialDraft);
+  const [text, setText] = useState(draft.read);
   const [dismissedPreviewUrl, setDismissedPreviewUrl] = useState<string | null>(null);
   const [stickerPickerOpen, setStickerPickerOpen] = useState(false);
   const [pendingSticker, setPendingSticker] = useState<StickerItem | null>(null);
@@ -205,7 +206,7 @@ export function MessageComposer({
   const commandsQuery = useQuery({
     queryKey: ['channel-commands', conversationId],
     queryFn: () => listChannelCommands(conversationId),
-    enabled: Boolean(conversationId),
+    enabled: Boolean(conversationId) && slashPrefix !== null,
     staleTime: 30_000,
   });
 
@@ -231,14 +232,9 @@ export function MessageComposer({
         textareaRef.current?.focus();
       }, 0);
     } else {
-      const storeDraft = drafts[conversationId];
-      const persisted = storeDraft !== undefined ? storeDraft : readPersistedChatDraft(conversationId);
-      setText(persisted || '');
-      if (storeDraft === undefined && persisted) {
-        setDraft(conversationId, persisted);
-      }
+      setText(draft.read());
     }
-  }, [conversationId, drafts, editingMessage, setDraft]);
+  }, [conversationId, draft, editingMessage]);
 
   const detectedUrl = useMemo(() => extractFirstUrl(text), [text]);
   const showUrlPreview = Boolean(detectedUrl && detectedUrl !== dismissedPreviewUrl);
@@ -329,7 +325,7 @@ export function MessageComposer({
     const nextText = `${prefix}${insertion}${suffix}`;
     setText(nextText);
     if (!isEditing) {
-      setDraft(conversationId, nextText);
+      draft.update(nextText);
     }
     setMentionQuery(null);
     setMentionResults([]);
@@ -347,14 +343,14 @@ export function MessageComposer({
     setText(val);
     updateMentionTrigger(val, e.target.selectionStart);
     if (!isEditing) {
-      setDraft(conversationId, val);
+      draft.update(val);
       reportTyping();
     }
   };
 
   const handleCancelEdit = () => {
     clearEditingMessage();
-    setText(drafts[conversationId] || '');
+    setText(draft.read());
   };
 
   const handleSendSticker = async () => {
@@ -429,7 +425,7 @@ export function MessageComposer({
         setSelectedSlashCmd(null);
         setSlashOptionValues({});
         setText('');
-        clearDraft(conversationId);
+        draft.clear();
         stopTypingImmediately();
       } catch (err: any) {
         toast({
@@ -489,7 +485,7 @@ export function MessageComposer({
         clearReplyingTo();
         setText('');
         setDismissedPreviewUrl(null);
-        clearDraft(conversationId);
+        draft.clear();
         stopTypingImmediately();
         onSend(captionText, replyTargetId);
       } else if (!anyFailed && replyTargetId) {
@@ -505,7 +501,7 @@ export function MessageComposer({
       const msgId = editingMessage.id;
       clearEditingMessage();
       setText('');
-      clearDraft(conversationId);
+      draft.clear();
       stopTypingImmediately();
 
       try {
@@ -524,7 +520,7 @@ export function MessageComposer({
     clearReplyingTo();
     setText('');
     setDismissedPreviewUrl(null);
-    clearDraft(conversationId);
+    draft.clear();
     stopTypingImmediately();
     onSend(bodyToSend, replyTargetId);
 
@@ -989,17 +985,19 @@ export function MessageComposer({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <LocationPicker
-          open={locationPickerOpen}
-          onOpenChange={setLocationPickerOpen}
-          mode="chat"
-          conversationId={conversationId}
-          initialShareType={locationShareMode}
-          onChatShared={() => {
-            queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
-            queryClient.invalidateQueries({ queryKey: ['conversations'] });
-          }}
-        />
+        {locationPickerOpen && (
+          <LocationPicker
+            open={locationPickerOpen}
+            onOpenChange={setLocationPickerOpen}
+            mode="chat"
+            conversationId={conversationId}
+            initialShareType={locationShareMode}
+            onChatShared={() => {
+              queryClient.invalidateQueries({ queryKey: ['messages', conversationId] });
+              queryClient.invalidateQueries({ queryKey: ['conversations'] });
+            }}
+          />
+        )}
 
         {/* Textarea */}
         <TextareaAutosize
@@ -1033,12 +1031,14 @@ export function MessageComposer({
             >
               <Sticker className="w-4 h-4" />
             </Button>
-            <StickerPicker
-              open={stickerPickerOpen}
-              onOpenChange={setStickerPickerOpen}
-              spaceId={spaceId}
-              onSelectSticker={(sticker) => setPendingSticker(sticker)}
-            />
+            {stickerPickerOpen && (
+              <StickerPicker
+                open={stickerPickerOpen}
+                onOpenChange={setStickerPickerOpen}
+                spaceId={spaceId}
+                onSelectSticker={(sticker) => setPendingSticker(sticker)}
+              />
+            )}
           </>
         )}
 
@@ -1049,7 +1049,7 @@ export function MessageComposer({
               const insertion = `${text && !text.endsWith(' ') ? ' ' : ''}${val} `;
               const next = `${text}${insertion}`;
               setText(next);
-              if (!isEditing) setDraft(conversationId, next);
+              if (!isEditing) draft.update(next);
               setTimeout(() => textareaRef.current?.focus(), 0);
             }}
           >

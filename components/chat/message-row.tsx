@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import React, { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -35,18 +37,19 @@ import {
   type StickerMessagePayload,
 } from '@/lib/stickers-api';
 import { StickerMessage } from '@/components/stickers/sticker-message';
-import { StickerInspectDialog } from '@/components/stickers/sticker-inspect-dialog';
-import { StickerPicker } from '@/components/stickers/sticker-picker';
 import { LocationMessage } from '@/components/location/location-message';
 import { MessageReactions } from './message-reactions';
 import { EmojiPicker } from './emoji-picker';
-import { ForwardDialog } from './forward-dialog';
 import { CallInviteCard } from './call-invite-card';
 import { LiveStreamChatCard } from '@/components/live/live-stream-chat-card';
 import { MentionText } from './mention-text';
 import { MessageRichBody } from './MessageRichBody';
-import { ReportDialog } from '@/components/reports/ReportDialog';
 import { useAuthStore } from '@/lib/auth-store';
+
+const ForwardDialog = dynamic(() => import('./forward-dialog').then((m) => m.ForwardDialog), { ssr: false });
+const ReportDialog = dynamic(() => import('@/components/reports/ReportDialog').then((m) => m.ReportDialog), { ssr: false });
+const StickerPicker = dynamic(() => import('@/components/stickers/sticker-picker').then((m) => m.StickerPicker), { ssr: false });
+const StickerInspectDialog = dynamic(() => import('@/components/stickers/sticker-inspect-dialog').then((m) => m.StickerInspectDialog), { ssr: false });
 
 const REPLY_ACCENT_COLORS = [
   '#3b82f6',
@@ -243,12 +246,13 @@ export const MessageRow = React.memo(function MessageRow({
   const isSystem = message.kind === 'system';
   const isSticker = message.kind === 'sticker';
   const isLocation = message.kind === 'location_static' || message.kind === 'location_live';
-  const { data: sender } = useUser(!isSelf && !isSystem && message.senderId ? message.senderId : undefined);
+  const { data: sender } = useUser(!isSelf && !isSystem && !message.senderProfile && message.senderId ? message.senderId : undefined);
   const { data: myProfile } = useProfile();
   const [autoTranslateEnabled] = useAutoTranslatePreference();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showForwardDialog, setShowForwardDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
+  const [actionsMounted, setActionsMounted] = useState(false);
   const [stickerReactOpen, setStickerReactOpen] = useState(false);
   const [stickerInspectOpen, setStickerInspectOpen] = useState(false);
   const parsedSticker: StickerMessagePayload | null = isSticker
@@ -283,7 +287,7 @@ export const MessageRow = React.memo(function MessageRow({
     staleTime: 30_000,
   });
 
-  const contextMenuApps: BotCommandItem[] = isConversationEncrypted
+  const contextMenuApps: BotCommandItem[] = !contextMenuOpen || isConversationEncrypted
     ? []
     : (channelCommandsQuery.data ?? []).filter(
         (cmd) => cmd.type === 'message_context' || cmd.type === 'user_context'
@@ -350,12 +354,8 @@ export const MessageRow = React.memo(function MessageRow({
   const isStarredInStore = useChatStore((s) => s.starredMessageIds.has(message.id));
   const starMessageId = useChatStore((s) => s.starMessageId);
   const unstarMessageId = useChatStore((s) => s.unstarMessageId);
-  const starredMessageIds = React.useMemo(
-    () => (isStarredInStore ? new Set([message.id]) : new Set<string>()),
-    [isStarredInStore, message.id]
-  );
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
-  const isStarred = Boolean(message.id && starredMessageIds.has(message.id));
+  const isStarred = Boolean(message.id && isStarredInStore);
   const mentionsMe = Boolean(currentUserId && message.mentions?.includes(currentUserId));
 
   const resolvedReplyTo = React.useMemo(() => {
@@ -393,7 +393,7 @@ export const MessageRow = React.memo(function MessageRow({
   const useBubbleSelfStyle = false;
   const time = message.createdAt ? format(new Date(message.createdAt), 'h:mm a') : '';
   const compactTime = message.createdAt ? format(new Date(message.createdAt), 'h:mm') : '';
-  const senderProfile = isSelf ? myProfile : sender;
+  const senderProfile = isSelf ? myProfile : sender ?? message.senderProfile;
   const senderAvatar =
     senderProfile?.avatarUrl || message.senderProfile?.avatarUrl || undefined;
   const senderVerified = Boolean(senderProfile?.verified ?? message.senderProfile?.verified);
@@ -541,6 +541,11 @@ export const MessageRow = React.memo(function MessageRow({
     <>
       <div
         id={message.id ? `message-${message.id}` : undefined}
+        tabIndex={!message.deleted && message.id ? 0 : undefined}
+        onFocus={() => setActionsMounted(true)}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== 'touch') setActionsMounted(true);
+        }}
         data-testid={isChannel ? 'channel-message-row' : undefined}
         data-consecutive={isChannel ? String(isConsecutive) : undefined}
         className={cn(
@@ -585,10 +590,10 @@ export const MessageRow = React.memo(function MessageRow({
         </div>
 
         {/* Hover action bar (desktop hover; mobile uses long-press context menu) */}
-        {!message.deleted && message.id && (
+        {actionsMounted && !message.deleted && message.id && (
           <div
             className={cn(
-              'hidden md:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 absolute -top-3.5 z-20 rounded-full border border-border dark:border-white/10 bg-card dark:bg-[#1a1a1c] shadow-lg px-1.5 py-0.5',
+              'hidden md:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity items-center gap-0.5 absolute -top-3.5 z-20 rounded-full border border-border dark:border-white/10 bg-card dark:bg-[#1a1a1c] shadow-lg px-1.5 py-0.5',
               !isChannel && isSelf ? 'left-4' : 'right-4'
             )}
           >
@@ -617,24 +622,26 @@ export const MessageRow = React.memo(function MessageRow({
             >
               <Sticker className="w-3.5 h-3.5" />
             </Button>
-            <StickerPicker
-              open={stickerReactOpen}
-              onOpenChange={setStickerReactOpen}
-              spaceId={spaceId}
-              title="React with Sticker"
-              onSelectSticker={async (sticker) => {
-                if (!message.id || !message.conversationId) return;
-                try {
-                  await chatApi.addStickerReaction(message.conversationId, message.id, sticker.id);
-                } catch (err: unknown) {
-                  toast({
-                    variant: 'destructive',
-                    title: 'Could not add sticker reaction',
-                    description: err instanceof Error ? err.message : 'Action failed',
-                  });
-                }
-              }}
-            />
+            {stickerReactOpen && (
+              <StickerPicker
+                open={stickerReactOpen}
+                onOpenChange={setStickerReactOpen}
+                spaceId={spaceId}
+                title="React with Sticker"
+                onSelectSticker={async (sticker) => {
+                  if (!message.id || !message.conversationId) return;
+                  try {
+                    await chatApi.addStickerReaction(message.conversationId, message.id, sticker.id);
+                  } catch (err: unknown) {
+                    toast({
+                      variant: 'destructive',
+                      title: 'Could not add sticker reaction',
+                      description: err instanceof Error ? err.message : 'Action failed',
+                    });
+                  }
+                }}
+              />
+            )}
 
             {/* Reply */}
             <Button
@@ -935,7 +942,7 @@ export const MessageRow = React.memo(function MessageRow({
                 body={message.body}
                 isLiveHint={message.kind === 'location_live'}
                 isSelf={useBubbleSelfStyle}
-                senderLabel={isSelf ? 'You' : sender?.name || sender?.username || undefined}
+                senderLabel={isSelf ? 'You' : senderProfile?.name || senderProfile?.username || undefined}
               />
               <div
                 className={cn(
@@ -1317,52 +1324,58 @@ export const MessageRow = React.memo(function MessageRow({
       </div>
 
       {/* Delete confirmation dialog */}
-      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete message?</DialogTitle>
-            <DialogDescription>
-              This message will be deleted for everyone in this conversation. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              variant="outline"
-              onClick={() => setShowDeleteDialog(false)}
-              disabled={isDeleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={isDeleting}
-              className="gap-2"
-            >
-              {isDeleting && <Loader2 className="w-4 h-4 animate-spin" />}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {showDeleteDialog && (
+        <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete message?</DialogTitle>
+              <DialogDescription>
+                This message will be deleted for everyone in this conversation. This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                onClick={() => setShowDeleteDialog(false)}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="gap-2"
+              >
+                {isDeleting && <Loader2 className="w-4 h-4 animate-spin" />}
+                Delete
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* Forward message dialog */}
-      <ForwardDialog
-        open={showForwardDialog}
-        onOpenChange={setShowForwardDialog}
-        message={message}
-      />
+      {showForwardDialog && (
+        <ForwardDialog
+          open={showForwardDialog}
+          onOpenChange={setShowForwardDialog}
+          message={message}
+        />
+      )}
 
       {/* Report message dialog */}
-      <ReportDialog
-        open={showReportDialog}
-        onOpenChange={setShowReportDialog}
-        targetType="message"
-        targetId={`${message.conversationId}:${message.id}`}
-        targetTitle={message.body ? message.body.slice(0, 40) : 'message'}
-      />
+      {showReportDialog && (
+        <ReportDialog
+          open={showReportDialog}
+          onOpenChange={setShowReportDialog}
+          targetType="message"
+          targetId={`${message.conversationId}:${message.id}`}
+          targetTitle={message.body ? message.body.slice(0, 40) : 'message'}
+        />
+      )}
 
-      {parsedSticker && (
+      {parsedSticker && stickerInspectOpen && (
         <StickerInspectDialog
           open={stickerInspectOpen}
           onOpenChange={setStickerInspectOpen}
