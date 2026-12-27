@@ -806,6 +806,7 @@ export default function SpaceChannelPage() {
               </div>
             ) : (
               <MessageList
+                conversationKey={conversationId || channelId}
                 messages={messages}
                 currentUserId={profile?.userId || null}
                 layout="channel"

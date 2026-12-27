@@ -12,7 +12,7 @@ interface NewMessageButtonProps {
 
 export function NewMessageButton({ onClick, unreadCount = 0 }: NewMessageButtonProps) {
   return (
-    <div className="absolute bottom-20 right-6 z-20 animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div className="absolute bottom-4 right-5 z-20 animate-in fade-in slide-in-from-bottom-2 duration-150">
       <Button
         variant="secondary"
         size="sm"

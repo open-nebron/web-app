@@ -226,6 +226,7 @@ export function ThreadSidebar({
           </div>
         ) : (
           <MessageList
+            conversationKey={threadConvId}
             messages={messages}
             currentUserId={profile?.userId || null}
             isGroupChat={true}

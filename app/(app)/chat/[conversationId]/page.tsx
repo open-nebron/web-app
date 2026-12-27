@@ -530,6 +530,7 @@ export default function ConversationPage() {
           </div>
         ) : (
           <MessageList
+            conversationKey={conversationId}
             messages={messages}
             currentUserId={currentUserId}
             isGroupChat={activeConversation.kind === 'group'}

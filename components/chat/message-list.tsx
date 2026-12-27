@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 interface MessageListProps {
   messages: ChatMessage[];
   currentUserId: string | null;
+  conversationKey?: string | null;
   layout?: 'bubble' | 'channel';
   channelName?: string;
   channelTopic?: string | null;
@@ -49,6 +50,7 @@ interface ClusteredGroup {
 export function MessageList({
   messages,
   currentUserId,
+  conversationKey,
   layout = 'bubble',
   channelName,
   channelTopic,
@@ -73,15 +75,30 @@ export function MessageList({
   onDelete,
 }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const unreadRef = useRef<HTMLDivElement>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [unreadWhileScrolled, setUnreadWhileScrolled] = useState(0);
-  const prevMessagesLengthRef = useRef(messages.length);
+  const prevMessagesLengthRef = useRef(0);
+  const prevLastMessageIdRef = useRef<string | null>(null);
   const previousScrollHeightRef = useRef<number>(0);
+  const shouldStickToBottomRef = useRef(true);
+  const didInitialScrollForKeyRef = useRef<string | null>(null);
+  const activeKey = conversationKey || messages[0]?.conversationId || '__default__';
 
-  // Determine initial first unread message ID cleanly once on mount/messages ready
+  // Determine initial first unread message ID cleanly once per conversation
   const unreadBoundaryIdRef = useRef<string | null>(null);
+  const unreadBoundaryKeyRef = useRef<string | null>(null);
+  if (unreadBoundaryKeyRef.current !== activeKey) {
+    unreadBoundaryKeyRef.current = activeKey;
+    unreadBoundaryIdRef.current = null;
+    didInitialScrollForKeyRef.current = null;
+    shouldStickToBottomRef.current = true;
+    prevMessagesLengthRef.current = 0;
+    prevLastMessageIdRef.current = null;
+    previousScrollHeightRef.current = 0;
+  }
   if (!unreadBoundaryIdRef.current && initialUnreadCount > 0 && messages.length > 0) {
     const startIdx = Math.max(0, messages.length - initialUnreadCount);
     const candidate = messages[startIdx];
@@ -183,43 +200,107 @@ export function MessageList({
   }
 
   // Scroll to bottom helper
-  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
-    bottomRef.current?.scrollIntoView({ behavior });
+  const scrollToBottom = React.useCallback((behavior: ScrollBehavior = 'smooth') => {
+    const container = containerRef.current;
+    shouldStickToBottomRef.current = true;
     setShowScrollBottom(false);
     setUnreadWhileScrolled(0);
-  };
-
-  // Initial scroll to unread divider or bottom on mount
-  useEffect(() => {
-    if (unreadRef.current) {
-      unreadRef.current.scrollIntoView({ behavior: 'auto', block: 'center' });
+    if (!container) return;
+    if (behavior === 'auto') {
+      container.scrollTop = container.scrollHeight;
     } else {
-      bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+      container.scrollTo({ top: container.scrollHeight, behavior });
     }
   }, []);
 
-  // Handle new incoming messages
+  // Reset UI badges when switching conversations
   useEffect(() => {
-    if (messages.length > prevMessagesLengthRef.current) {
-      const container = containerRef.current;
-      if (!container) return;
+    setShowScrollBottom(false);
+    setUnreadWhileScrolled(0);
+  }, [activeKey]);
 
-      const isNearBottom =
-        container.scrollHeight - container.scrollTop - container.clientHeight < 200;
+  // Initial scroll: always start from the bottom (or unread divider) as soon as messages arrive
+  useLayoutEffect(() => {
+    if (messages.length === 0) return;
+    if (didInitialScrollForKeyRef.current === activeKey) return;
+    didInitialScrollForKeyRef.current = activeKey;
 
-      if (isNearBottom) {
-        scrollToBottom('smooth');
-        const latest = messages[messages.length - 1];
+    if (unreadRef.current && initialUnreadCount > 0) {
+      shouldStickToBottomRef.current = false;
+      unreadRef.current.scrollIntoView({ behavior: 'auto', block: 'center' });
+      setShowScrollBottom(true);
+    } else {
+      scrollToBottom('auto');
+      // Second frame safety pin in case layout/fonts settle right after paint
+      requestAnimationFrame(() => {
+        if (shouldStickToBottomRef.current && containerRef.current) {
+          containerRef.current.scrollTop = containerRef.current.scrollHeight;
+        }
+      });
+    }
+
+    prevMessagesLengthRef.current = messages.length;
+    prevLastMessageIdRef.current = messages[messages.length - 1]?.id || null;
+  }, [activeKey, messages, initialUnreadCount, scrollToBottom]);
+
+  // Keep pinned to bottom when images/videos/embeds expand content height
+  useEffect(() => {
+    const content = contentRef.current;
+    const container = containerRef.current;
+    if (!content || !container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (shouldStickToBottomRef.current && !previousScrollHeightRef.current) {
+        container.scrollTop = container.scrollHeight;
+      }
+    });
+    ro.observe(content);
+    return () => ro.disconnect();
+  }, [activeKey]);
+
+  // Handle new messages: always force-scroll to bottom when YOU send a message
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || messages.length === 0) {
+      prevMessagesLengthRef.current = messages.length;
+      prevLastMessageIdRef.current = null;
+      return;
+    }
+
+    // Skip if initial scroll effect hasn't run for this conversation yet
+    if (didInitialScrollForKeyRef.current !== activeKey) return;
+
+    const latest = messages[messages.length - 1];
+    const lastIdChanged = latest?.id && latest.id !== prevLastMessageIdRef.current;
+    const grew = messages.length > prevMessagesLengthRef.current;
+
+    if (grew && lastIdChanged && !previousScrollHeightRef.current) {
+      const addedCount = Math.max(1, messages.length - prevMessagesLengthRef.current);
+      const addedMessages = messages.slice(-addedCount);
+      const isOwnSend = Boolean(
+        currentUserId &&
+          (latest.senderId === currentUserId ||
+            addedMessages.some((m) => m.senderId === currentUserId && String(m.id).startsWith('temp-')))
+      );
+
+      if (isOwnSend || shouldStickToBottomRef.current) {
+        requestAnimationFrame(() => scrollToBottom('smooth'));
         if (latest && latest.senderId !== currentUserId && onMarkRead) {
           onMarkRead(latest.id);
         }
       } else {
-        setShowScrollBottom(true);
-        setUnreadWhileScrolled((prev) => prev + 1);
+        const incomingOthers = addedMessages.filter(
+          (m) => m.senderId !== currentUserId && m.kind !== 'system'
+        ).length;
+        if (incomingOthers > 0) {
+          setShowScrollBottom(true);
+          setUnreadWhileScrolled((prev) => prev + incomingOthers);
+        }
       }
     }
+
     prevMessagesLengthRef.current = messages.length;
-  }, [messages, currentUserId, onMarkRead]);
+    prevLastMessageIdRef.current = latest?.id || null;
+  }, [activeKey, messages, currentUserId, onMarkRead, scrollToBottom]);
 
   // Maintain scroll position when older messages load at top
   useLayoutEffect(() => {
@@ -241,9 +322,11 @@ export function MessageList({
     const distanceFromBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight;
 
-    if (distanceFromBottom > 200) {
+    if (distanceFromBottom > 160) {
+      shouldStickToBottomRef.current = false;
       setShowScrollBottom(true);
     } else {
+      shouldStickToBottomRef.current = true;
       setShowScrollBottom(false);
       setUnreadWhileScrolled(0);
     }
@@ -272,10 +355,14 @@ export function MessageList({
         ref={containerRef}
         onScroll={handleScroll}
         className={cn(
-          'flex-1 overflow-y-auto select-text',
-          isChannelLayout ? 'px-0 py-4 space-y-0' : 'px-2 py-4 space-y-2'
+          'flex-1 overflow-y-auto overscroll-contain select-text',
+          isChannelLayout ? 'px-0 py-4' : 'px-2 py-4'
         )}
       >
+        <div
+          ref={contentRef}
+          className={cn(isChannelLayout ? 'space-y-0' : 'space-y-2')}
+        >
         {/* Channel Welcome State */}
         {isChannelLayout && channelName && !hasMore && (
           <div
@@ -346,6 +433,7 @@ export function MessageList({
         })}
 
         <div ref={bottomRef} className="h-2" />
+        </div>
       </div>
 
       {/* Floating scroll to bottom button */}
