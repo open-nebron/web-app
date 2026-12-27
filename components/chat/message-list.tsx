@@ -363,7 +363,7 @@ export function MessageList({
         <div
           ref={contentRef}
           className={cn(
-            isChannelLayout ? 'max-w-[52rem] mx-auto' : 'space-y-2',
+            isChannelLayout ? 'w-full' : 'space-y-2',
             isChannelLayout && !messages.length && 'min-h-full flex flex-col items-center justify-center'
           )}
         >

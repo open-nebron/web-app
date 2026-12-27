@@ -88,7 +88,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { toast } from '@/components/ui/use-toast';
-import { cn } from '@/lib/utils';
+import { cn, normalizeStorageUrl } from '@/lib/utils';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { SidebarSearch } from './sidebar-search';
 import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
 import { CategoryGroup } from './category-group';
 import { ChannelItem } from './channel-item';
@@ -266,10 +268,19 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
     }
   };
 
+  const [channelSearch, setChannelSearch] = useState('');
+  useEffect(() => setChannelSearch(''), [spaceId]);
+  const filter = channelSearch.trim().toLowerCase();
   const grouped = useMemo(() => {
     if (!detail) return { categorized: [], uncategorized: [] };
     return groupChannelsByCategory(detail.categories, detail.channels);
   }, [detail]);
+
+  // Search across collapsed categories, keeping the original drag order intact.
+  const visibleChannels = useMemo(() => filter
+    ? detail?.channels.filter((channel) => channel.name.toLowerCase().includes(filter)) ?? []
+    : grouped.uncategorized, [detail?.channels, filter, grouped.uncategorized]);
+  const visibleCategories = filter ? [] : grouped.categorized;
 
   const handleSelectChannel = async (channel: SpaceChannel) => {
     if (channel.kind !== 'voice') {
@@ -444,7 +455,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         )}
       >
         {/* Space Header */}
-        <div className="h-14 border-b border-border dark:border-white/5 px-3 flex items-center justify-between shrink-0 bg-background">
+        <div className="h-[68px] px-3 flex items-center justify-between shrink-0">
           {isLoading ? (
             <Skeleton className="h-5 w-36" />
           ) : detail ? (
@@ -454,9 +465,20 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                   type="button"
                   aria-label="Space menu"
                   data-testid="space-header-menu-btn"
-                  className="w-full flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-accent transition-colors text-left"
+                  className="w-full flex items-center gap-3 px-1 py-1.5 rounded-xl hover:bg-accent transition-colors text-left"
                 >
-                  <span className="font-bold text-sm truncate">{detail.space.name}</span>
+                  <Avatar className="size-10 rounded-xl">
+                    {detail.space.iconKey && <AvatarImage src={normalizeStorageUrl(detail.space.iconKey)} alt="" />}
+                    <AvatarFallback className="rounded-xl bg-foreground text-background font-bold text-sm">
+                      {detail.space.name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold text-[15px] tracking-tight truncate">{detail.space.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {detail.channels.length} {detail.channels.length === 1 ? 'channel' : 'channels'}
+                    </span>
+                  </span>
                   <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
                 </button>
               </DropdownMenuTrigger>
@@ -547,8 +569,14 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
           )}
         </div>
 
+        {detail && (
+          <div className="px-3 pb-2">
+            <SidebarSearch label="Find a channel" value={channelSearch} onChange={setChannelSearch} />
+          </div>
+        )}
+
         {/* Channel Tree */}
-        <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
           {isLoading ? (
             <div className="space-y-2 px-1">
               <Skeleton className="h-4 w-24" />
@@ -561,25 +589,27 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
             <div className="px-2 py-4 text-xs text-muted-foreground">
               Unable to load channels for this space.
             </div>
+          ) : filter && visibleChannels.length === 0 ? (
+            <p className="text-sm text-muted-foreground px-2">No matching channels</p>
           ) : (
             <DndContext
               sensors={dndSensors}
               collisionDetection={closestCenter}
               onDragEnd={handleSidebarDragEnd}
             >
-              {grouped.uncategorized.length > 0 && (
+              {visibleChannels.length > 0 && (
                 <SortableContext
-                  items={grouped.uncategorized.map((ch) => `ch:${ch.id}`)}
+                  items={visibleChannels.map((ch) => `ch:${ch.id}`)}
                   strategy={verticalListSortingStrategy}
                 >
-                  <div className="space-y-1.5">
-                    {grouped.uncategorized.map((ch) => (
+                  <div className="space-y-0.5">
+                    {visibleChannels.map((ch) => (
                       <ChannelItem
                         key={ch.id}
                         channel={ch}
                         isActive={ch.id === activeChannelId}
                         canManage={permsCanManageChannels || permsCanManageRoles}
-                        draggable={permsCanManageChannels}
+                        draggable={!filter && permsCanManageChannels}
                         unreadCount={unreadByChannel[ch.id] || 0}
                         mentionCount={mentionsByChannel[ch.id] || 0}
                         isMuted={mutedChannelIds.has(ch.id)}
@@ -593,10 +623,10 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
               )}
 
               <SortableContext
-                items={grouped.categorized.map(({ category }) => `cat:${category.id}`)}
+                items={visibleCategories.map(({ category }) => `cat:${category.id}`)}
                 strategy={verticalListSortingStrategy}
               >
-                {grouped.categorized.map(({ category, channels }) => (
+                {visibleCategories.map(({ category, channels }) => (
                   <CategoryGroup
                     key={category.id}
                     category={category}

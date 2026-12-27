@@ -69,6 +69,7 @@ import {
   getDesktopWorkspaceHeightClass,
   useSpacesStore,
 } from '@/lib/spaces-store';
+import { SidebarSearch } from '@/components/spaces/sidebar-search';
 import { ChannelPanel } from '@/components/spaces/channel-panel';
 import { useWideScreen } from '@/hooks/use-desktop';
 import { useUser } from '@/hooks/use-user';
@@ -158,13 +159,8 @@ function CompactMemberEntry({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1 min-w-0">
-              {roleColor && (
-                <svg className="w-2 h-2 shrink-0" viewBox="0 0 8 8" aria-hidden="true">
-                  <circle cx="4" cy="4" r="4" fill={roleColor} />
-                </svg>
-              )}
               <span
-                className="text-xs font-medium truncate text-foreground"
+                className="text-[13px] font-semibold truncate text-foreground"
               >
                 {displayName}
               </span>
@@ -172,7 +168,10 @@ function CompactMemberEntry({
               {member.isOwner && <Crown className="w-3 h-3 text-amber-500 shrink-0" />}
             </div>
             {member.topRole?.name && (
-              <p className="text-[10px] text-muted-foreground truncate">{member.topRole.name}</p>
+              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                {roleColor && <span className="size-2 rounded-full shrink-0 ring-1 ring-foreground/20" style={{ backgroundColor: roleColor }} />}
+                <span className="truncate">{member.topRole.name}</span>
+              </p>
             )}
           </div>
         </button>
@@ -236,7 +235,7 @@ export default function SpaceChannelPage() {
   const { data: detail, isLoading: isLoadingSpace } = useSpaceDetail(spaceId);
   const { data: chPermData } = useChannelPermissions(spaceId, channelId, profile?.userId);
   const { data: membersData } = useSpaceMembers(spaceId);
-  const spaceBotsQuery = useQuery({
+  const { data: spaceBots } = useQuery({
     queryKey: ['space-bots', spaceId],
     queryFn: () => listSpaceBots(spaceId),
     enabled: Boolean(spaceId),
@@ -244,14 +243,14 @@ export default function SpaceChannelPage() {
   });
   const installedBots = useMemo(() => {
     const seen = new Set<string>();
-    const unique: typeof spaceBotsQuery.data = [];
-    for (const bot of spaceBotsQuery.data ?? []) {
+    const unique: typeof spaceBots = [];
+    for (const bot of spaceBots ?? []) {
       if (!bot?.botId || seen.has(bot.botId)) continue;
       seen.add(bot.botId);
       unique.push(bot);
     }
     return unique;
-  }, [spaceBotsQuery.data]);
+  }, [spaceBots]);
   const installedBotIds = useMemo(
     () => installedBots.map((b) => b.botId).filter(Boolean),
     [installedBots]
@@ -491,6 +490,12 @@ export default function SpaceChannelPage() {
     [membersData?.members]
   );
 
+  const [memberSearch, setMemberSearch] = useState('');
+  const memberFilter = memberSearch.trim().toLowerCase();
+  const visibleBots = useMemo(() => memberFilter
+    ? installedBots.filter((bot) => bot.name?.toLowerCase().includes(memberFilter))
+    : installedBots, [memberFilter, installedBots]);
+
   const groupedMembers = useMemo(() => {
     // Bots are rendered in their own dedicated "BOTS" section below with live
     // presence & avatars — exclude them here so they never appear twice.
@@ -503,7 +508,8 @@ export default function SpaceChannelPage() {
         return false;
       }
       seenUserIds.add(uid);
-      return true;
+      return !memberFilter || [m.nickname, m.username, m.name, m.topRole?.name]
+        .some((value) => value?.toLowerCase().includes(memberFilter));
     });
     if (!hasMemberPresence) {
       return {
@@ -520,7 +526,7 @@ export default function SpaceChannelPage() {
       else offline.push(m);
     }
     return { hasPresence: true, all: members, online, offline };
-  }, [membersData?.members, hasMemberPresence, installedBotIdSet]);
+  }, [membersData?.members, hasMemberPresence, installedBotIdSet, memberFilter]);
 
   const handlePinToggle = React.useCallback(async (msg: ChatMessage) => {
     if (!conversationId || !msg.id) return;
@@ -1070,35 +1076,49 @@ export default function SpaceChannelPage() {
           inline={wide}
           onClose={() => setShowMemberList(false)}
         >
-          <div className="flex items-center justify-between px-1 pb-2 border-b border-border/60 dark:border-zinc-800/70">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground">
-              Members · {detail.space.memberCount || groupedMembers.all.length}
-            </p>
-            <Link
-              href={`/spaces/${spaceId}/settings?tab=members`}
-              className="text-[11px] font-medium text-primary hover:underline"
-            >
-              Manage
-            </Link>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 h-11 px-1">
+              <Users className="size-4" />
+              <h2 className="text-[15px] font-semibold tracking-tight">Members</h2>
+              <span className="rounded-full bg-foreground/10 text-xs px-2 py-0.5 tabular-nums">
+                {detail.space.memberCount ?? membersData?.members?.length ?? 0}
+              </span>
+              <Link
+                href={`/spaces/${spaceId}/settings?tab=members`}
+                className="ml-auto text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                Manage
+              </Link>
+            </div>
+            <SidebarSearch label="Find people or bots" value={memberSearch} onChange={setMemberSearch} />
           </div>
+
+          {memberFilter && !groupedMembers.all.length && !visibleBots.length && (
+            <p className="text-sm text-muted-foreground px-2">No matching members or bots</p>
+          )}
 
           {(groupedMembers.hasPresence
             ? [
-                { label: `Online · ${groupedMembers.online.length}`, list: groupedMembers.online },
-                { label: `Offline · ${groupedMembers.offline.length}`, list: groupedMembers.offline },
+                { label: 'Online', list: groupedMembers.online },
+                { label: 'Offline', list: groupedMembers.offline },
               ]
-            : [{ label: `Members · ${groupedMembers.all.length}`, list: groupedMembers.all }]
+            : [{ label: 'Members', list: groupedMembers.all }]
           )
             .filter((g) => g.list.length > 0)
             .map((group) => (
               <div key={group.label} className="space-y-2">
                 <p
                   data-testid="member-sidebar-group-heading"
-                  className="text-xs font-semibold tracking-wide text-muted-foreground/90 px-1.5"
+                  className="flex items-center gap-2 text-[11px] uppercase font-semibold tracking-wider text-muted-foreground px-2"
                 >
+                  {groupedMembers.hasPresence && (
+                    <span className={cn('size-1.5 rounded-full', group.list === groupedMembers.online ? 'bg-emerald-500' : 'bg-muted-foreground')} />
+                  )}
                   {group.label}
+                  <span className="h-px flex-1 bg-border/60" />
+                  <span className="tabular-nums">{group.list.length}</span>
                 </p>
-                <div className="space-y-1.5">
+                <div className="space-y-0.5">
                   {group.list.map((m) => (
                     <CompactMemberEntry
                       key={m.userId}
@@ -1129,16 +1149,18 @@ export default function SpaceChannelPage() {
               </div>
             ))}
 
-          {installedBots.length > 0 && (
-            <div className="space-y-1 pt-2 border-t border-border dark:border-zinc-800">
+          {visibleBots.length > 0 && (
+            <div className="space-y-2">
               <p
                 data-testid="member-sidebar-group-heading"
-                className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-zinc-400 px-2"
+                className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-2"
               >
-                Bots — {installedBots.length}
+                <Bot className="size-3.5" /> Bots
+                <span className="h-px flex-1 bg-border/60" />
+                <span className="tabular-nums">{visibleBots.length}</span>
               </p>
               <div className="space-y-0.5">
-                {installedBots.map((bot) => {
+                {visibleBots.map((bot) => {
                   const pres = botPresencesQuery.data?.[bot.botId];
                   const status = pres?.status ?? 'offline';
                   const dotColor =
@@ -1153,14 +1175,14 @@ export default function SpaceChannelPage() {
                     <div
                       key={bot.botId}
                       data-testid={`bot-sidebar-item-${bot.botId}`}
-                      className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-200/70 dark:hover:bg-zinc-900 transition-colors"
+                      className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-foreground/5 transition-colors"
                     >
                       <div className="relative shrink-0">
                         <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
                           {bot.avatarUrl && (
                             <AvatarImage src={normalizeStorageUrl(bot.avatarUrl)} alt={bot.name} />
                           )}
-                          <AvatarFallback className="text-[11px] font-semibold bg-indigo-600 text-white">
+                          <AvatarFallback className="text-[11px] font-semibold bg-foreground/10 text-foreground">
                             {(bot.name?.[0] || 'B').toUpperCase()}
                           </AvatarFallback>
                         </Avatar>
@@ -1174,11 +1196,11 @@ export default function SpaceChannelPage() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-medium truncate text-foreground">
+                          <span className="text-[13px] font-semibold truncate text-foreground">
                             {bot.name}
                           </span>
-                          <span className="inline-flex items-center rounded bg-indigo-600 text-white px-1 py-0.5 text-[9px] font-bold uppercase shrink-0">
-                            [BOT]
+                          <span className="inline-flex items-center rounded bg-foreground/10 text-foreground px-1 py-0.5 text-[9px] font-bold uppercase shrink-0">
+                            BOT
                           </span>
                         </div>
                         {pres?.activity && (

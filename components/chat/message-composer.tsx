@@ -620,7 +620,7 @@ export function MessageComposer({
       className={cn(
         'relative border-t transition-colors',
         conversationKind === 'channel'
-          ? 'w-full max-w-[55rem] mx-auto px-3 sm:px-6 pb-4 border-t-0 bg-background'
+          ? 'w-full px-3 sm:px-6 pb-4 border-t-0 bg-background'
           : 'p-3 bg-background',
         dockEdge === 'bottom' && 'md:pb-7'
       )}
@@ -920,11 +920,18 @@ export function MessageComposer({
       )}
 
       <div
+        data-testid={conversationKind === 'channel' ? 'channel-composer-box' : undefined}
+        onClick={(event) => {
+          // Leave controls, text selection and portaled picker clicks alone.
+          if (conversationKind === 'channel' && event.target === event.currentTarget) {
+            textareaRef.current?.focus();
+          }
+        }}
         className={cn(
-          'flex items-end gap-2 border px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all',
+          'flex items-end transition-colors',
           conversationKind === 'channel'
-            ? 'flex-wrap gap-1 rounded-[22px] bg-foreground/[0.045] border-foreground/15 px-3 pt-2 pb-2 focus-within:border-foreground/40 focus-within:ring-0'
-            : 'bg-muted/50 rounded-2xl'
+            ? 'flex-wrap gap-1 rounded-[22px] bg-foreground/[0.055] focus-within:bg-foreground/[0.085] px-3 py-2 cursor-text'
+            : 'gap-2 border px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary bg-muted/50 rounded-2xl'
         )}
       >
         <input
@@ -1018,7 +1025,7 @@ export function MessageComposer({
           maxRows={6}
           className={cn(
             'flex-1 min-w-0 bg-transparent border-0 resize-none text-sm placeholder:text-muted-foreground focus:outline-none py-1.5 max-h-32 overflow-y-auto leading-relaxed disabled:opacity-60 disabled:cursor-not-allowed',
-            conversationKind === 'channel' && 'order-first flex-none w-full px-2'
+            conversationKind === 'channel' && 'order-first flex-none w-full px-2 focus-visible:[box-shadow:none] focus-visible:[outline:none]'
           )}
         />
 

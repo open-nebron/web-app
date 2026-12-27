@@ -58,8 +58,8 @@ export function CategoryGroup({
   };
 
   return (
-    <div ref={setNodeRef} style={sortableStyle} className="space-y-2">
-      <div className="group/cat flex items-center justify-between px-1.5 py-1 text-xs font-semibold tracking-wide text-muted-foreground/90">
+    <div ref={setNodeRef} style={sortableStyle} className="space-y-1">
+      <div className="group/cat flex items-center justify-between px-1.5 py-1 text-[11px] font-semibold tracking-wider text-muted-foreground">
         <div className="flex items-center gap-0.5 min-w-0 flex-1">
           {canManageChannels && (
             <button
@@ -75,14 +75,16 @@ export function CategoryGroup({
           <button
             type="button"
             onClick={() => toggleCategoryCollapsed(category.id)}
-            className="flex items-center gap-1 hover:text-foreground transition-colors flex-1 text-left min-w-0"
+            aria-expanded={!isCollapsed}
+            className="flex items-center gap-2 hover:text-foreground transition-colors flex-1 text-left min-w-0"
           >
             {isCollapsed ? (
               <ChevronRight className="w-3 h-3 shrink-0" />
             ) : (
               <ChevronDown className="w-3 h-3 shrink-0" />
             )}
-            <span className="truncate">{category.name}</span>
+            <span className="truncate uppercase">{category.name}</span>
+            <span className="flex-1 h-px bg-border/60" />
           </button>
         </div>
 
@@ -103,7 +105,7 @@ export function CategoryGroup({
           items={channels.map((ch) => `ch:${ch.id}`)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="space-y-1.5">
+          <div className="space-y-0.5">
             {channels.map((ch) => (
               <ChannelItem
                 key={ch.id}

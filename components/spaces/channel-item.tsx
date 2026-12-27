@@ -239,9 +239,9 @@ export function ChannelItem({
             setMuteMenuOpen(true);
           }}
           className={cn(
-            'group flex items-center justify-between px-3 py-2 rounded-xl border text-sm transition-colors cursor-pointer',
+            'group relative flex items-center justify-between px-2 py-1.5 rounded-xl border text-sm transition-colors cursor-pointer',
             isActive || isVoiceConnectedHere
-              ? 'bg-foreground/10 border-transparent text-foreground font-semibold'
+              ? 'bg-foreground/[0.09] border-transparent text-foreground font-semibold before:absolute before:left-0 before:w-[3px] before:h-4 before:rounded-full before:bg-foreground'
               : unreadCount > 0 || mentionCount > 0
               ? 'bg-transparent border-transparent text-foreground font-semibold hover:bg-foreground/5'
               : isMuted
@@ -264,18 +264,26 @@ export function ChannelItem({
             )}
             <button
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               onMouseEnter={handlePrefetchChannel}
               onFocus={handlePrefetchChannel}
               onClick={() => onSelect(channel)}
               data-testid={`channel-item-${channel.name}`}
               className="flex items-center gap-2 min-w-0 flex-1 text-left"
             >
-              <ChannelIcon
-                icon={channel.icon}
-                iconColor={channel.iconColor}
-                kind={channel.kind}
-                isVoiceActive={isVoiceConnectedHere}
-              />
+              <span className={cn(
+                'grid place-items-center size-7 shrink-0 rounded-lg',
+                isActive ? 'bg-foreground text-background' : 'bg-foreground/5',
+                isVoiceConnectedHere && 'bg-emerald-500/10 text-emerald-500'
+              )}>
+                <ChannelIcon
+                  icon={channel.icon}
+                  iconColor={channel.iconColor}
+                  kind={channel.kind}
+                  isVoiceActive={isVoiceConnectedHere}
+                  className={cn('size-3.5', isActive && 'text-inherit')}
+                />
+              </span>
               <span className="truncate">{channel.name}</span>
               {isMuted && (
                 <BellOff className="w-3 h-3 shrink-0 text-muted-foreground/70" aria-label="Muted" />

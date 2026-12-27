@@ -55,7 +55,7 @@ export const MessageGroup = React.memo(function MessageGroup({
         isChannel
           ? isSystemGroup
             ? 'my-0'
-            : 'mt-4 first:mt-0'
+            : 'mt-2 first:mt-0'
           : 'space-y-0.5 my-1.5'
       )}
     >

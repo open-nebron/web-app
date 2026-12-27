@@ -121,6 +121,13 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     const composer = alicePage.getByPlaceholder('Message general');
     await expect(composer).toBeVisible({ timeout: 10000 });
 
+    const box = alicePage.getByTestId('channel-composer-box');
+    await box.click({ position: { x: 10, y: 12 } });
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveCSS('box-shadow', 'none');
+    await expect(composer).toHaveCSS('outline-style', 'none');
+    await expect(box).toHaveCSS('border-top-width', '0px');
+
     const msgText = `Hello from Spaces E2E ${Date.now()}`;
     await composer.fill(msgText);
     await composer.press('Enter');

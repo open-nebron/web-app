@@ -553,7 +553,7 @@ export const MessageRow = React.memo(function MessageRow({
             ? cn(
                 'group relative flex items-start gap-2.5 max-w-full',
                 isSelf && 'flex-row-reverse',
-                isConsecutive ? 'mt-1' : 'mt-4'
+                isConsecutive ? 'mt-1' : 'mt-2'
               )
             : cn(
                 'group relative flex gap-3 px-4 py-1 items-start max-w-full hover:bg-muted/30 transition-colors',
