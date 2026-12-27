@@ -551,10 +551,9 @@ export const MessageRow = React.memo(function MessageRow({
         className={cn(
           isChannel
             ? cn(
-                'group relative flex gap-3 mx-4 rounded-2xl max-w-full transition-colors',
-                !isConsecutive
-                  ? 'mt-2.5 px-3.5 py-3 bg-zinc-200/70 dark:bg-[#1a1a1c] hover:bg-zinc-200 dark:hover:bg-[#222225]'
-                  : 'mt-0.5 px-3.5 py-1.5 hover:bg-zinc-200/40 dark:hover:bg-[#1a1a1c]/60'
+                'group relative flex items-start gap-2.5 max-w-full',
+                isSelf && 'flex-row-reverse',
+                isConsecutive ? 'mt-1' : 'mt-4'
               )
             : cn(
                 'group relative flex gap-3 px-4 py-1 items-start max-w-full hover:bg-muted/30 transition-colors',
@@ -563,8 +562,8 @@ export const MessageRow = React.memo(function MessageRow({
               )
         )}
       >
-        {/* Avatar column (40px, left for peers/channels, right for own DMs) */}
-        <div className="w-10 shrink-0">
+        {/* Avatars follow the message alignment */}
+        <div className={cn("shrink-0", isChannel ? "w-8" : "w-10")}>
           {showAvatar ? (
             <UserPopover
               userId={message.senderId}
@@ -578,7 +577,7 @@ export const MessageRow = React.memo(function MessageRow({
                   : undefined
               }
             >
-              <Avatar className="w-10 h-10 mt-0.5 cursor-pointer hover:opacity-85 transition-opacity">
+              <Avatar className={cn("mt-0.5 cursor-pointer hover:opacity-85 transition-opacity", isChannel ? "size-8" : "size-10")}>
                 <AvatarImage
                   src={senderAvatar ? normalizeStorageUrl(senderAvatar) : undefined}
                 />
@@ -590,8 +589,8 @@ export const MessageRow = React.memo(function MessageRow({
           ) : (
             <div
               className={cn(
-                'w-10 pt-0.5 text-[11px] font-mono text-zinc-500 select-none',
-                isChannel ? 'text-center opacity-80' : 'opacity-0 group-hover:opacity-100',
+                'w-full pt-0.5 text-[11px] tabular-nums text-muted-foreground select-none opacity-0 group-hover:opacity-100',
+                isChannel && 'text-center group-focus-within:opacity-100',
                 !isChannel && isSelf ? 'text-left pl-1' : !isChannel && 'text-right pr-1'
               )}
             >
@@ -605,7 +604,7 @@ export const MessageRow = React.memo(function MessageRow({
           <div
             className={cn(
               'hidden md:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity items-center gap-0.5 absolute -top-3.5 z-20 rounded-full border border-border dark:border-white/10 bg-card dark:bg-[#1a1a1c] shadow-lg px-1.5 py-0.5',
-              !isChannel && isSelf ? 'left-4' : 'right-4'
+              isSelf ? 'left-4' : 'right-4'
             )}
           >
             {/* React with emoji */}
@@ -824,7 +823,7 @@ export const MessageRow = React.memo(function MessageRow({
         <div
           className={cn(
             isChannel
-              ? 'flex flex-col min-w-0 flex-1 items-start'
+              ? cn('flex flex-col min-w-0 max-w-[82%] sm:max-w-[76%]', isSelf ? 'items-end' : 'items-start')
               : cn(
                   'flex flex-col min-w-0 max-w-[82%] sm:max-w-[65%]',
                   isSelf ? 'items-end' : 'items-start'
@@ -836,7 +835,8 @@ export const MessageRow = React.memo(function MessageRow({
             <div
               className={cn(
                 'flex items-center gap-2 leading-5',
-                !isChannel && isSelf && 'flex-row-reverse'
+                isSelf && 'flex-row-reverse',
+                isChannel && 'mb-1'
               )}
             >
               <UserPopover
@@ -859,7 +859,7 @@ export const MessageRow = React.memo(function MessageRow({
                       : 'text-foreground'
                   )}
                 >
-                  {!isChannel && isSelf ? 'You' : senderName}
+                  {isSelf ? 'You' : senderName}
                   <VerifiedBadge verified={senderVerified} size="sm" />
                 </span>
               </UserPopover>
@@ -1008,6 +1008,8 @@ export const MessageRow = React.memo(function MessageRow({
                   }}
                   className={cn(
                     'relative text-sm break-words leading-relaxed text-foreground transition-opacity w-full',
+                    isChannel && 'rounded-2xl px-3.5 py-2 [overflow-wrap:anywhere]',
+                    isChannel && (isSelf ? 'bg-foreground/[0.12] rounded-tr-md' : 'bg-foreground/[0.05] rounded-tl-md'),
                     !isChannel && isSelf && 'text-right',
                     mentionsMe && !isSelf && 'rounded-r bg-amber-500/10 border-l-2 border-amber-500 pl-2.5 py-0.5',
                     message.status === 'sending' ? 'opacity-70' : 'opacity-100'

@@ -105,12 +105,12 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     await expect(alicePage.getByTestId('channel-item-General')).toBeVisible({ timeout: 10000 });
     await expect(alicePage.getByTestId('channel-header-name')).toHaveText('general');
     await expect(alicePage.getByTestId('channel-header-topic')).toContainText(
-      'This is the start of the #general channel.'
+      'Nebron Builders E2E'
     );
     await expect(alicePage.getByTestId('space-channel-sidebar')).toBeVisible();
     await expect(alicePage.getByTestId('space-member-sidebar')).toBeVisible({ timeout: 10000 });
     await expect(alicePage.getByTestId('channel-welcome-header')).toBeVisible();
-    await expect(alicePage.getByTestId('channel-welcome-header')).toContainText('Welcome to #general!');
+    await expect(alicePage.getByTestId('channel-welcome-header')).toContainText('Start the conversation');
     await expect(alicePage.getByTestId('channel-search-btn')).toBeVisible();
     await expect(alicePage.getByTestId('channel-pins-btn')).toBeVisible();
     await expect(alicePage.getByTestId('channel-members-toggle-btn')).toBeVisible();
@@ -118,7 +118,7 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
   });
 
   test('2. Click channel -> chat works (messages persist)', async () => {
-    const composer = alicePage.getByPlaceholder('Message #general');
+    const composer = alicePage.getByPlaceholder('Message general');
     await expect(composer).toBeVisible({ timeout: 10000 });
 
     const msgText = `Hello from Spaces E2E ${Date.now()}`;
@@ -229,7 +229,7 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     // Wait slightly / reload on Bob's page so channel permission override takes effect cleanly
     await bobPage.reload();
     await expect(bobPage.getByTestId('channel-readonly-banner')).toBeVisible({ timeout: 10000 });
-    await expect(bobPage.getByPlaceholder('Message #general')).toHaveCount(0);
+    await expect(bobPage.getByPlaceholder('Message general')).toHaveCount(0);
 
     // Direct POST /conversations/:id/messages with Bob's token returns 403
     await expect(async () => {

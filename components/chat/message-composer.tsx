@@ -6,7 +6,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2, Terminal, Upload, Loader2 } from 'lucide-react';
+import { ArrowUp, Send, Paperclip, Pencil, X, Reply, Clock, SmilePlus, Sticker, MapPin, Navigation, Link2, Terminal, Upload, Loader2 } from 'lucide-react';
 import { uploadChatMedia } from '@/lib/chat-media';
 import {
   canExecuteBotCommand,
@@ -620,7 +620,7 @@ export function MessageComposer({
       className={cn(
         'relative border-t transition-colors',
         conversationKind === 'channel'
-          ? 'px-4 py-3 bg-zinc-50/90 dark:bg-zinc-950/60 border-border/80 dark:border-zinc-800'
+          ? 'w-full max-w-[55rem] mx-auto px-3 sm:px-6 pb-4 border-t-0 bg-background'
           : 'p-3 bg-background',
         dockEdge === 'bottom' && 'md:pb-7'
       )}
@@ -923,7 +923,7 @@ export function MessageComposer({
         className={cn(
           'flex items-end gap-2 border px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all',
           conversationKind === 'channel'
-            ? 'bg-zinc-200/75 dark:bg-zinc-800/90 border-zinc-300/80 dark:border-zinc-700/80 rounded-xl'
+            ? 'flex-wrap gap-1 rounded-[22px] bg-foreground/[0.045] border-foreground/15 px-3 pt-2 pb-2 focus-within:border-foreground/40 focus-within:ring-0'
             : 'bg-muted/50 rounded-2xl'
         )}
       >
@@ -1001,6 +1001,7 @@ export function MessageComposer({
 
         {/* Textarea */}
         <TextareaAutosize
+          id={conversationKind === 'channel' ? 'channel-composer' : undefined}
           ref={textareaRef}
           value={text}
           onChange={handleChange}
@@ -1015,7 +1016,10 @@ export function MessageComposer({
           disabled={disabled}
           minRows={1}
           maxRows={6}
-          className="flex-1 bg-transparent border-0 resize-none text-sm placeholder:text-muted-foreground focus:outline-none py-1.5 max-h-32 overflow-y-auto leading-relaxed disabled:opacity-60 disabled:cursor-not-allowed"
+          className={cn(
+            'flex-1 min-w-0 bg-transparent border-0 resize-none text-sm placeholder:text-muted-foreground focus:outline-none py-1.5 max-h-32 overflow-y-auto leading-relaxed disabled:opacity-60 disabled:cursor-not-allowed',
+            conversationKind === 'channel' && 'order-first flex-none w-full px-2'
+          )}
         />
 
         {!disabled && !isEditing && (
@@ -1095,7 +1099,7 @@ export function MessageComposer({
                 }
           }
           transition={{ duration: 0.15 }}
-          className="shrink-0 mb-0.5"
+          className={cn('shrink-0 mb-0.5', conversationKind === 'channel' && 'ml-auto')}
         >
           <Button
             type="button"
@@ -1110,7 +1114,7 @@ export function MessageComposer({
                 {cooldownSeconds}
               </span>
             ) : (
-              <Send className="w-4 h-4" />
+              conversationKind === 'channel' ? <ArrowUp className="size-5" /> : <Send className="w-4 h-4" />
             )}
           </Button>
         </motion.div>

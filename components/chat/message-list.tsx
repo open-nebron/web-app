@@ -9,7 +9,6 @@ import { NewMessageButton } from './new-message-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { throttle16ms } from '@/lib/performance';
 import { isSameDay } from 'date-fns';
-import { Hash } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface MessageListProps {
@@ -17,8 +16,7 @@ interface MessageListProps {
   currentUserId: string | null;
   conversationKey?: string | null;
   layout?: 'bubble' | 'channel';
-  channelName?: string;
-  channelTopic?: string | null;
+  emptyState?: React.ReactNode;
   isGroupChat?: boolean;
   canDeleteAny?: boolean;
   hideReadReceipts?: boolean;
@@ -52,8 +50,7 @@ export function MessageList({
   currentUserId,
   conversationKey,
   layout = 'bubble',
-  channelName,
-  channelTopic,
+  emptyState,
   isGroupChat = false,
   canDeleteAny = false,
   hideReadReceipts = false,
@@ -352,7 +349,7 @@ export function MessageList({
     <div
       className={cn(
         'relative flex-1 overflow-hidden flex flex-col',
-        isChannelLayout ? 'bg-white dark:bg-zinc-900' : 'bg-background/50'
+        isChannelLayout ? 'bg-background' : 'bg-background/50'
       )}
     >
       <div
@@ -360,30 +357,17 @@ export function MessageList({
         onScroll={handleScroll}
         className={cn(
           'flex-1 overflow-y-auto overscroll-contain select-text',
-          isChannelLayout ? 'px-0 py-4' : 'px-2 py-4'
+          isChannelLayout ? 'px-3 sm:px-6 py-4' : 'px-2 py-4'
         )}
       >
         <div
           ref={contentRef}
-          className={cn(isChannelLayout ? 'space-y-0' : 'space-y-2')}
+          className={cn(
+            isChannelLayout ? 'max-w-[52rem] mx-auto' : 'space-y-2',
+            isChannelLayout && !messages.length && 'min-h-full flex flex-col items-center justify-center'
+          )}
         >
-        {/* Channel Welcome State */}
-        {isChannelLayout && channelName && !hasMore && (
-          <div
-            data-testid="channel-welcome-header"
-            className="px-4 pt-4 pb-4 mb-2 border-b border-border/80 dark:border-zinc-800"
-          >
-            <div className="w-16 h-16 rounded-full bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center mb-3">
-              <Hash className="w-9 h-9 text-zinc-700 dark:text-zinc-200" />
-            </div>
-            <h2 className="text-2xl font-bold tracking-tight text-foreground">
-              Welcome to #{channelName}!
-            </h2>
-            <p className="text-sm text-muted-foreground dark:text-zinc-400 mt-1">
-              {channelTopic?.trim() || `This is the start of the #${channelName} channel.`}
-            </p>
-          </div>
-        )}
+        {messages.length === 0 && !hasMore && emptyState}
 
         {/* Loading older indicator */}
         {isLoadingMore && (

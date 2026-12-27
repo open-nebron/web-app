@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChannelEmptyState } from '@/components/spaces/channel-empty-state';
 import { ChannelIcon } from '@/components/spaces/channel-icon';
 import {
   canCreateInvites,
@@ -68,7 +69,8 @@ import {
   getDesktopWorkspaceHeightClass,
   useSpacesStore,
 } from '@/lib/spaces-store';
-import { useDesktop } from '@/hooks/use-desktop';
+import { ChannelPanel } from '@/components/spaces/channel-panel';
+import { useWideScreen } from '@/hooks/use-desktop';
 import { useUser } from '@/hooks/use-user';
 import { usePresence } from '@/hooks/use-presence';
 import { MessageList } from '@/components/chat/message-list';
@@ -133,7 +135,7 @@ function CompactMemberEntry({
         <button
           type="button"
           data-testid={`member-sidebar-item-${member.userId}`}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-zinc-100 dark:bg-[#1a1a1c] hover:bg-zinc-200/80 dark:hover:bg-[#232326] transition-colors text-left"
+          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-foreground/5 transition-colors text-left"
         >
           <div className="relative shrink-0">
             <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
@@ -163,7 +165,6 @@ function CompactMemberEntry({
               )}
               <span
                 className="text-xs font-medium truncate text-foreground"
-                style={roleColor ? { color: roleColor } : undefined}
               >
                 {displayName}
               </span>
@@ -273,8 +274,9 @@ export default function SpaceChannelPage() {
   const kickMemberMutation = useKickMember(spaceId);
   const updateMemberNicknameMutation = useUpdateMemberNickname(spaceId);
 
-  const desktop = useDesktop();
-  const [showMemberList, setShowMemberList] = useState(true);
+  const wide = useWideScreen();
+  const [memberListOverride, setShowMemberList] = useState<boolean>();
+  React.useEffect(() => setShowMemberList(undefined), [wide]);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
   const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
   const openSearch = useSearchStore((s) => s.openSearch);
@@ -292,6 +294,7 @@ export default function SpaceChannelPage() {
       authorVerified?: boolean;
     } | null;
   } | null>(null);
+  const showMemberList = memberListOverride ?? (wide && !showThreadsDrawer && !showPinnedDrawer && !activeThread);
   const [welcomeModalOpen, setWelcomeModalOpen] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -636,30 +639,29 @@ export default function SpaceChannelPage() {
     <div
       data-testid="space-channel-workspace"
       className={cn(
-        'flex h-[calc(100vh-3.5rem)] bg-white dark:bg-[#0f0f10] overflow-hidden',
-        getDesktopWorkspaceHeightClass(dockEdge, 'screen')
+        'flex h-[calc(100dvh-7rem)] bg-background overflow-hidden',
+        getDesktopWorkspaceHeightClass(dockEdge, 'dvh')
       )}
     >
       {/* Main Channel Thread */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#0f0f10]">
+      <div className="flex-1 flex flex-col min-w-0 bg-background">
         {/* Header */}
-        <header className="min-h-14 border-b border-border dark:border-white/5 px-4 py-2 flex items-center justify-between gap-3 shrink-0 bg-zinc-50/95 dark:bg-[#0f0f10]/95 backdrop-blur-sm">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <div className="pt-0.5 shrink-0">
-              <ChannelIcon
-                icon={channel.icon}
-                iconColor={channel.iconColor}
-                kind={channel.kind}
-                className="w-5 h-5"
-              />
+        <header className="border-b border-border/60 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1 basis-24">
+            <div className="size-10 shrink-0 rounded-xl border border-border bg-foreground/5 hidden lg:grid place-items-center">
+              {channel.kind === 'text' && !channel.icon ? (
+                <MessageSquareText className="size-5" style={{ color: channel.iconColor || undefined }} />
+              ) : (
+                <ChannelIcon icon={channel.icon} iconColor={channel.iconColor} kind={channel.kind} className="size-5" />
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
-                <h1 className="font-semibold text-sm sm:text-base truncate" data-testid="channel-header-name">
+                <h1 className="font-semibold tracking-tight text-base sm:text-lg truncate" data-testid="channel-header-name">
                   {channel.name}
                 </h1>
                 {channel.kind === 'announcement' && (
-                  <Badge variant="secondary" className="text-[10px] shrink-0">
+                  <Badge variant="secondary" className="text-[10px] shrink-0 hidden lg:inline-flex">
                     Announcement
                   </Badge>
                 )}
@@ -682,12 +684,12 @@ export default function SpaceChannelPage() {
                 className="text-xs text-muted-foreground dark:text-zinc-400 truncate max-w-xl"
                 data-testid="channel-header-topic"
               >
-                {channel.topic?.trim() || `This is the start of the #${channel.name} channel.`}
+                {channel.topic?.trim() || detail.space.name}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center lg:gap-1 shrink-0 rounded-full border border-border/70 p-1 [&>button]:rounded-full max-lg:[&>button]:px-1.5 max-lg:[&>button]:w-7 max-lg:[&_span]:hidden">
             {conversationId && (
               <Button
                 type="button"
@@ -755,7 +757,7 @@ export default function SpaceChannelPage() {
               size="icon"
               className="h-8 w-8 text-muted-foreground hover:text-foreground"
               onClick={() => {
-                setShowMemberList((v) => !v);
+                setShowMemberList(!showMemberList);
                 setShowPinnedDrawer(false);
                 setShowThreadsDrawer(false);
               }}
@@ -818,8 +820,14 @@ export default function SpaceChannelPage() {
                 messages={messages}
                 currentUserId={profile?.userId || null}
                 layout="channel"
-                channelName={channel.name}
-                channelTopic={channel.topic}
+                emptyState={
+                  <ChannelEmptyState
+                    name={channel.name}
+                    canSend={permsCanSend}
+                    announcement={channel.kind === 'announcement'}
+                    onInvite={permsCanCreateInvites ? () => setInviteOpen(true) : undefined}
+                  />
+                }
                 isGroupChat={true}
                 hideReadReceipts={true}
                 canDeleteAny={permsCanManageMessages}
@@ -862,7 +870,7 @@ export default function SpaceChannelPage() {
                   }}
                   cooldownSeconds={cooldownSeconds}
                   slowModeSeconds={slowModeSeconds}
-                  placeholder={`Message #${channel.name}`}
+                  placeholder={`Message ${channel.name}`}
                 />
                 <EncryptionFailureDialog
                   pendingFailure={pendingEncryptFailure}
@@ -916,9 +924,10 @@ export default function SpaceChannelPage() {
 
       {/* Channel Threads List Drawer */}
       {showThreadsDrawer && !activeThread && (
-        <aside
-          data-testid="channel-threads-panel"
-          className="hidden sm:flex w-72 border-l border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex-col p-3 overflow-y-auto shrink-0 space-y-2"
+        <ChannelPanel
+          kind="threads"
+          inline={wide}
+          onClose={() => setShowThreadsDrawer(false)}
         >
           <div className="flex items-center justify-between px-1 pb-2 border-b">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
@@ -965,14 +974,15 @@ export default function SpaceChannelPage() {
               ))}
             </div>
           )}
-        </aside>
+        </ChannelPanel>
       )}
 
       {/* Pinned Messages Panel */}
       {showPinnedDrawer && (
-        <aside
-          data-testid="pinned-messages-panel"
-          className="hidden sm:flex w-72 border-l border-border dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex-col p-3 overflow-y-auto shrink-0 space-y-2"
+        <ChannelPanel
+          kind="pins"
+          inline={wide}
+          onClose={() => setShowPinnedDrawer(false)}
         >
           <div className="flex items-center justify-between px-1 pb-2 border-b">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
@@ -1028,15 +1038,15 @@ export default function SpaceChannelPage() {
               })}
             </div>
           )}
-        </aside>
+        </ChannelPanel>
       )}
 
       {/* Collapsible Right Member List Sidebar */}
-      {desktop && showMemberList && (
-        <aside
-          aria-label="Space members sidebar"
-          data-testid="space-member-sidebar"
-          className="hidden md:flex w-[272px] border-l border-zinc-200/60 dark:border-white/5 bg-background dark:bg-[#0f0f10] flex-col p-3 overflow-y-auto shrink-0 space-y-4"
+      {showMemberList && (
+        <ChannelPanel
+          kind="members"
+          inline={wide}
+          onClose={() => setShowMemberList(false)}
         >
           <div className="flex items-center justify-between px-1 pb-2 border-b border-border/60 dark:border-zinc-800/70">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground">
@@ -1161,7 +1171,7 @@ export default function SpaceChannelPage() {
               </div>
             </div>
           )}
-        </aside>
+        </ChannelPanel>
       )}
 
       {/* Dialogs */}

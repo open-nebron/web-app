@@ -439,12 +439,12 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         aria-label="Space channels sidebar"
         data-testid="space-channel-sidebar"
         className={cn(
-          'w-64 shrink-0 border-r border-border dark:border-white/5 bg-zinc-100 dark:bg-[#0f0f10] flex flex-col select-none',
+          'w-64 shrink-0 border-r border-border dark:border-white/5 bg-background flex flex-col select-none',
           dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
         )}
       >
         {/* Space Header */}
-        <div className="h-14 border-b border-border dark:border-white/5 px-3 flex items-center justify-between shrink-0 bg-zinc-100/90 dark:bg-[#0f0f10]">
+        <div className="h-14 border-b border-border dark:border-white/5 px-3 flex items-center justify-between shrink-0 bg-background">
           {isLoading ? (
             <Skeleton className="h-5 w-36" />
           ) : detail ? (
