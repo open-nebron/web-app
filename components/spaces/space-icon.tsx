@@ -65,11 +65,7 @@ export function SpaceIcon({
   const isHorizontal = edge === 'bottom' || edge === 'top';
   const isFloatingBottom = edge === 'bottom';
   const oppositeSide = OPPOSITE_SIDE[edge];
-  const badgePositionClass = isHorizontal
-    ? '-top-1 -right-1'
-    : edge === 'right'
-    ? '-bottom-0.5 left-0.5'
-    : '-bottom-0.5 right-0.5';
+  const badgePositionClass = edge === 'right' ? '-top-1 left-0.5' : '-top-1 right-0';
 
   return (
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>
@@ -87,47 +83,18 @@ export function SpaceIcon({
                   isHorizontal ? 'shrink-0' : 'w-full'
                 )}
               >
-                {/* Active / hover indicator pill */}
-                {isHorizontal ? (
-                  <span
-                    className={cn(
-                      'absolute left-1/2 -translate-x-1/2 h-1 rounded-full bg-foreground transition-all duration-150',
-                      edge === 'bottom' ? '-bottom-1.5' : '-top-1.5',
-                      isActive
-                        ? 'w-3 opacity-100'
-                        : unreadCount > 0 || mentionCount > 0
-                        ? 'w-1 opacity-90 group-hover:w-2'
-                        : 'w-0 opacity-0 group-hover:w-1.5 group-hover:opacity-60'
-                    )}
-                  />
-                ) : (
-                  <span
-                    className={cn(
-                      'absolute w-1 bg-foreground transition-all duration-150',
-                      edge === 'right' ? 'right-0 rounded-l-full' : 'left-0 rounded-r-full',
-                      isActive
-                        ? 'h-7'
-                        : unreadCount > 0 || mentionCount > 0
-                        ? 'h-2 group-hover:h-4'
-                        : 'h-0 group-hover:h-4'
-                    )}
-                  />
-                )}
-
                 <SpaceLink
                   spaceId={space.id}
                   draggable={false}
                   data-testid={`space-rail-item-${space.id}`}
+                  aria-label={space.name}
+                  aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'relative flex items-center justify-center text-xs font-bold transition-all duration-200 ease-out overflow-hidden border',
-                    isFloatingBottom
-                      ? 'w-10 h-10 rounded-[11px] hover:-translate-y-1 hover:scale-105'
-                      : isHorizontal
-                      ? 'w-9 h-9 rounded-[10px] hover:translate-y-0.5 hover:scale-105'
-                      : 'w-9 h-9 rounded-2xl hover:rounded-xl',
+                    'relative flex shrink-0 items-center justify-center text-xs font-semibold overflow-hidden transition-[border-radius,background-color] duration-150 focus-visible:outline-offset-2',
+                    isHorizontal ? 'size-9' : 'size-10',
                     isActive
-                      ? 'bg-foreground text-background border-foreground shadow-sm'
-                      : 'bg-muted/85 text-foreground border-border/60 hover:bg-accent hover:text-foreground'
+                      ? 'rounded-[13px] bg-foreground text-background ring-2 ring-foreground ring-offset-2 ring-offset-card'
+                      : 'rounded-full bg-foreground/10 text-foreground hover:rounded-[13px] hover:bg-foreground/20'
                   )}
                 >
                   {space.iconKey ? (
@@ -136,7 +103,7 @@ export function SpaceIcon({
                       src={normalizeStorageUrl(space.iconKey)}
                       alt={space.name}
                       draggable={false}
-                      className="w-full h-full object-cover"
+                      loading="lazy" decoding="async" className="w-full h-full object-cover"
                     />
                   ) : (
                     <>
@@ -151,7 +118,7 @@ export function SpaceIcon({
                     role="status"
                     aria-label={`${mentionCount} mentions`}
                     className={cn(
-                      'pointer-events-none absolute min-w-[15px] h-[15px] px-1 rounded-full bg-destructive text-destructive-foreground text-[9px] font-bold flex items-center justify-center ring-2 ring-card',
+                      'pointer-events-none absolute min-w-[15px] h-[15px] px-1 rounded-full bg-foreground text-background text-[9px] font-bold flex items-center justify-center ring-2 ring-card',
                       badgePositionClass
                     )}
                   >
@@ -161,13 +128,9 @@ export function SpaceIcon({
                   <span
                     role="status"
                     aria-label={`${unreadCount} unread messages`}
-                    className={cn(
-                      'pointer-events-none absolute min-w-[15px] h-[15px] px-1 rounded-full bg-foreground text-background text-[9px] font-bold flex items-center justify-center ring-2 ring-card',
-                      badgePositionClass
-                    )}
-                  >
-                    {unreadCount > 99 ? '99+' : unreadCount}
-                  </span>
+                    className={cn('pointer-events-none absolute size-2.5 rounded-full bg-foreground ring-2 ring-card',
+                      isHorizontal ? '-top-0.5 -right-0.5' : edge === 'right' ? 'left-1 top-0' : 'right-1 top-0')}
+                  />
                 ) : null}
               </div>
             </PopoverAnchor>

@@ -17,19 +17,19 @@ const TUTORIAL_STEPS: TutorialStep[] = [
   {
     title: 'Quick navigation dock',
     description:
-      'Switch between Home, Direct Messages, and Spaces from here. In chat and channel screens, hover or click the bottom Dock tab (or press Alt+D) to bring it up.',
+      'Switch between Home, Direct Messages, and Spaces from here. In chat and channel screens, hover or click the bottom Spaces tab (or press Alt+D) to bring it up.',
     icon: <Layers className="w-4 h-4" />,
   },
   {
     title: 'Hold & reorder icons',
     description:
-      'Press and drag any shortcut or Space icon left or right to set your own order. With 13+ spaces, a searchable Stack grid keeps them all one click away.',
+      'Drag shortcuts and Spaces into your preferred order. Open the grid or the +N button to search all your Spaces.',
     icon: <MoveHorizontal className="w-4 h-4" />,
   },
   {
     title: 'Move to any screen edge',
     description:
-      'Grab the grip handle on the bar edge to snap it to the Left sidebar, Right sidebar, Top bar, or Bottom dock. Double-click the grip anytime to recenter.',
+      'Drag the grip to any edge or choose a position in the Spaces menu. Double-click the grip to return to the bottom center.',
     icon: <GripVertical className="w-4 h-4" />,
   },
 ];

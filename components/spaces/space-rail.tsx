@@ -30,6 +30,8 @@ import {
   ChevronUp,
   GripHorizontal,
   GripVertical,
+  LayoutGrid,
+  PanelLeft, PanelRight, PanelTop, PanelBottom,
   Home,
   Layers,
   MessageSquare,
@@ -276,7 +278,7 @@ function SortableDockSlot({
         }
       }}
       className={cn(
-        'touch-none',
+        'touch-none shrink-0',
         isHorizontal ? 'shrink-0' : 'w-full flex justify-center',
         isDragging && 'z-20 scale-105 opacity-90 cursor-grabbing'
       )}
@@ -340,7 +342,6 @@ export function SpaceRail({
   const isDockShown = !autoHideDock || dockRevealed || hasInteractiveLock;
   const tooltipSide = OPPOSITE_SIDE[effectiveEdge];
   const tooltipOffset = isFloatingBottom ? 10 : 6;
-  const sidebarInsetPx = sidebarInsetClass === 'md:left-60' ? 240 : 256;
 
   const dismissTutorial = useCallback(() => {
     setTutorialOpen(false);
@@ -684,6 +685,8 @@ export function SpaceRail({
     const startY = e.clientY;
     let moved = false;
 
+    const sidebarInsetPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) ||
+      (sidebarInsetClass === 'md:left-60' ? 240 : 256);
     const initialSnap = detectSnapTarget(
       startX,
       startY,
@@ -741,12 +744,8 @@ export function SpaceRail({
   };
 
   const tileBaseClass = cn(
-    'flex items-center justify-center transition-all duration-200 ease-out border',
-    isFloatingBottom
-      ? 'w-10 h-10 rounded-[11px] hover:-translate-y-1 hover:scale-105'
-      : isTopBar
-      ? 'w-9 h-9 rounded-[10px] hover:translate-y-0.5 hover:scale-105'
-      : 'w-9 h-9 rounded-2xl hover:rounded-xl'
+    'flex shrink-0 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-foreground',
+    forceVertical ? 'size-11' : 'size-9'
   );
 
   const primaryItems: Record<
@@ -795,27 +794,17 @@ export function SpaceRail({
         <Tooltip open={draggingPrimaryId ? false : undefined}>
           <TooltipTrigger asChild>
             <div className="relative flex items-center justify-center group shrink-0">
-              {isHorizontal && (
-                <span
-                  className={cn(
-                    'absolute left-1/2 -translate-x-1/2 h-1 rounded-full bg-foreground transition-all duration-150',
-                    effectiveEdge === 'bottom' ? '-bottom-1.5' : '-top-1.5',
-                    isActive
-                      ? 'w-3 opacity-100'
-                      : 'w-0 opacity-0 group-hover:w-1.5 group-hover:opacity-60'
-                  )}
-                />
-              )}
               <NavLink
                 href={href}
                 draggable={false}
                 aria-label={label}
+                aria-current={isActive ? 'page' : undefined}
                 data-testid={testId || `dock-primary-${id}`}
                 className={cn(
                   tileBaseClass,
                   isActive
-                    ? 'bg-foreground text-background border-foreground shadow-sm'
-                    : 'bg-muted/85 text-muted-foreground border-border/60 hover:bg-accent hover:text-foreground'
+                    ? 'bg-foreground text-background shadow-sm'
+                    : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground'
                 )}
               >
                 {icon}
@@ -868,15 +857,11 @@ export function SpaceRail({
             aria-label="Create or join a space"
             data-testid="space-rail-add-btn"
             className={cn(
-              'border border-dashed border-border/80 bg-muted/40 hover:bg-accent hover:text-foreground hover:border-foreground/40 text-muted-foreground flex items-center justify-center transition-all duration-200 ease-out shrink-0',
-              isFloatingBottom
-                ? 'w-10 h-10 rounded-[11px] hover:-translate-y-1 hover:scale-105'
-                : isTopBar
-                ? 'w-9 h-9 rounded-[10px] hover:translate-y-0.5 hover:scale-105'
-                : 'w-9 h-9 rounded-2xl hover:rounded-xl'
+              tileBaseClass,
+              'bg-foreground text-background hover:opacity-80'
             )}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="size-5" />
           </button>
         </TooltipTrigger>
         <TooltipContent side={tooltipSide} sideOffset={tooltipOffset} className="text-xs font-medium">
@@ -887,7 +872,7 @@ export function SpaceRail({
   );
 
   const stackLauncher =
-    !forceVertical && overflowSpaces.length > 0 ? (
+    (!forceVertical || spaces.length > 0) ? (
       <Popover
         open={stackOpen}
         onOpenChange={(open) => {
@@ -905,10 +890,10 @@ export function SpaceRail({
                   data-testid="space-dock-stack-btn"
                   className={cn(
                     tileBaseClass,
-                    'relative shrink-0 bg-muted/85 text-foreground border-border/70 hover:bg-accent font-mono text-[11px] font-semibold tracking-tight'
+                    'relative text-muted-foreground hover:text-foreground hover:bg-foreground/10 text-xs font-semibold'
                   )}
                 >
-                  <span>+{overflowSpaces.length > 99 ? '99' : overflowSpaces.length}</span>
+                  {overflowSpaces.length ? <span>+{Math.min(overflowSpaces.length, 99)}</span> : <LayoutGrid className="size-[17px]" />}
                   {(overflowMentions > 0 || overflowUnread > 0) && (
                     <span
                       className={cn(
@@ -927,10 +912,11 @@ export function SpaceRail({
         </TooltipProvider>
 
         <PopoverContent
+          collisionPadding={10}
           side={tooltipSide}
           align={isHorizontal ? dockAlign : 'end'}
           sideOffset={12}
-          className="w-80 sm:w-96 p-3 rounded-2xl border border-[color:var(--home-hairline)] bg-card/95 backdrop-blur-xl shadow-2xl"
+          className="w-[min(22rem,94vw,var(--radix-popover-content-available-width))] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3 rounded-3xl border bg-card shadow-2xl"
         >
           <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[color:var(--home-hairline)]">
             <div className="flex items-center gap-2">
@@ -950,6 +936,19 @@ export function SpaceRail({
             </NavLink>
           </div>
 
+          {!forceVertical && <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Dock position</span>
+            <div className="flex gap-1 rounded-full bg-foreground/5 p-1">
+              {([['left',PanelLeft],['top',PanelTop],['bottom',PanelBottom],['right',PanelRight]] as const).map(([edge,Icon]) => (
+                <button key={edge} type="button" aria-label={`Dock on ${edge}`} title={`Dock on ${edge}`}
+                  aria-pressed={edge === effectiveEdge}
+                  className="grid size-8 place-items-center rounded-full hover:bg-foreground/10 aria-pressed:bg-foreground aria-pressed:text-background"
+                  onClick={() => { setStackOpen(false); setStackQuery(''); commitDockPlacement(edge, 'center'); }}>
+                  <Icon className="size-4" />
+                </button>
+              ))}
+            </div>
+          </div>}
           <div className="relative mb-2.5">
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -968,7 +967,7 @@ export function SpaceRail({
               No spaces match &ldquo;{stackQuery}&rdquo;.
             </p>
           ) : (
-            <div className="max-h-64 overflow-y-auto grid grid-cols-3 gap-1.5 pr-0.5">
+            <div className="max-h-64 overflow-y-auto grid grid-cols-1 gap-1 pr-0.5">
               {filteredStackSpaces.map((space) => {
                 const isActive = space.id === activeSpaceId;
                 const mentions = mentionsBySpace[space.id] || 0;
@@ -979,10 +978,10 @@ export function SpaceRail({
                     spaceId={space.id}
                     onClick={() => setStackOpen(false)}
                     className={cn(
-                      'relative flex flex-col items-center gap-1.5 p-2 rounded-xl border text-center transition-colors',
+                      'relative flex items-center gap-3 p-2 rounded-xl border text-left transition-colors pr-10',
                       isActive
                         ? 'bg-accent border-foreground/30 text-foreground'
-                        : 'bg-muted/50 border-transparent hover:bg-accent/70 hover:border-[color:var(--home-hairline)] text-foreground'
+                        : 'border-transparent hover:bg-foreground/5 text-foreground'
                     )}
                   >
                     <div
@@ -1004,17 +1003,15 @@ export function SpaceRail({
                         <span>{getSpaceInitials(space.name)}</span>
                       )}
                     </div>
-                    <span className="text-[11px] font-medium leading-tight truncate w-full">
+                    <span className="text-sm font-medium truncate min-w-0">
                       {space.name}
                     </span>
                     {mentions > 0 ? (
-                      <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-1 rounded-full bg-destructive text-destructive-foreground text-[9px] font-bold flex items-center justify-center">
+                      <span className="absolute right-3 min-w-[16px] h-4 px-1 rounded-full bg-foreground text-background text-[9px] font-bold flex items-center justify-center">
                         {mentions > 99 ? '99+' : mentions}
                       </span>
                     ) : unread > 0 ? (
-                      <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-1 rounded-full bg-foreground text-background text-[9px] font-bold flex items-center justify-center">
-                        {unread > 99 ? '99+' : unread}
-                      </span>
+                      <span className="absolute right-4 size-2 rounded-full bg-foreground" aria-label="Unread messages" />
                     ) : null}
                   </SpaceLink>
                 );
@@ -1070,24 +1067,13 @@ export function SpaceRail({
   ) : null;
 
   const asideClasses = cn(
-    'select-none',
-    isFloatingBottom
-      ? cn(
-          isDockShown ? 'pointer-events-auto' : 'pointer-events-none',
-          'flex items-center gap-1.5 pl-1.5 pr-2.5 pt-2 pb-2.5 rounded-2xl border border-[color:var(--home-hairline)] bg-card/90 backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(0,0,0,0.42)] dark:shadow-[0_18px_44px_-8px_rgba(0,0,0,0.88)] max-w-full',
-          !dragPreview && 'transition-transform duration-200 ease-out'
-        )
-      : isTopBar
-      ? cn(
-          'pointer-events-auto flex items-center gap-1.5 max-w-full',
-          !dragPreview && 'transition-transform duration-200 ease-out'
-        )
-      : cn(
-          'w-12 shrink-0 bg-card/95 flex flex-col items-center py-2.5 gap-2 z-20',
-          forceVertical ? 'h-full border-r' : 'h-screen sticky top-0',
-          effectiveEdge === 'left' && !forceVertical && 'border-r',
-          effectiveEdge === 'right' && 'border-l'
-        )
+    'select-none flex items-center shrink-0 rounded-[26px] border border-foreground/10 bg-card shadow-[0_6px_22px_rgba(0,0,0,0.18)]',
+    isHorizontal
+      ? 'gap-1.5 max-w-full min-w-0 pl-1 pr-2 py-1'
+      : 'w-[58px] flex-col gap-2 py-2 max-h-full overflow-y-auto [scrollbar-width:none]',
+    isFloatingBottom && 'py-2',
+    isDockShown ? 'pointer-events-auto' : 'pointer-events-none',
+    !dragPreview && 'motion-safe:transition-transform duration-150'
   );
 
   const dockContent = (
@@ -1129,7 +1115,7 @@ export function SpaceRail({
             <div
               className={cn(
                 'flex items-center',
-                isHorizontal ? 'flex-row gap-1.5' : 'flex-col gap-2 w-full'
+                isHorizontal ? 'flex-row gap-0.5 rounded-full bg-foreground/5 p-0.5 shrink-0' : 'flex-col gap-1 rounded-full bg-foreground/5 p-0.5 shrink-0'
               )}
             >
               {primaryOrder.map(renderPrimaryTile)}
@@ -1137,12 +1123,14 @@ export function SpaceRail({
           </SortableContext>
         </DndContext>
       ) : (
-        primaryOrder.map(renderPrimaryTile)
+        <div className="flex shrink-0 flex-col items-center gap-1 rounded-full bg-foreground/5 p-0.5">
+          {primaryOrder.map(renderPrimaryTile)}
+        </div>
       )}
 
       <div
         className={cn(
-          'shrink-0 bg-[color:var(--home-hairline)]',
+          'shrink-0 bg-foreground/15',
           isHorizontal ? 'w-px h-6 mx-1' : 'w-6 h-px my-0.5'
         )}
       />
@@ -1151,7 +1139,7 @@ export function SpaceRail({
         <div
           className={cn(
             'relative flex items-center',
-            isHorizontal ? 'min-w-0' : 'flex-1 w-full flex-col overflow-hidden'
+            isHorizontal ? 'min-w-0' : 'min-h-[52px] w-full flex-col overflow-hidden'
           )}
         >
           {isHorizontal && canScrollLeft && (
@@ -1172,8 +1160,8 @@ export function SpaceRail({
             className={cn(
               '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
               isHorizontal
-                ? 'flex items-center gap-1.5 max-w-[42vw] overflow-x-auto py-2 -my-2 px-1'
-                : 'flex-1 w-full overflow-y-auto overflow-x-hidden flex flex-col items-center gap-2 py-0.5'
+                ? 'flex min-w-0 items-center gap-2 max-w-[46vw] overflow-x-auto py-2 -my-2 px-1.5'
+                : 'min-h-0 w-full overflow-y-auto overflow-x-hidden flex flex-col items-center gap-3 py-1.5'
             )}
           >
             {!forceVertical ? (
@@ -1191,7 +1179,7 @@ export function SpaceRail({
                   <div
                     className={cn(
                       'flex items-center',
-                      isHorizontal ? 'flex-row gap-1.5' : 'flex-col gap-2 w-full'
+                      isHorizontal ? 'flex-row gap-3 shrink-0' : 'flex-col gap-3 w-full shrink-0'
                     )}
                   >
                     {dockSpaces.map((space) => (
@@ -1247,7 +1235,7 @@ export function SpaceRail({
         className={cn(
           'shrink-0 flex items-center',
           isHorizontal
-            ? cn('gap-1.5', dockSpaces.length > 0 && 'pl-0.5')
+            ? cn('gap-1', dockSpaces.length > 0 && 'pl-1 border-l border-foreground/15')
             : 'flex-col gap-2 pt-1.5 border-t border-border/50 w-full'
         )}
       >
@@ -1284,10 +1272,12 @@ export function SpaceRail({
                 onPointerEnter={scheduleHoverRevealDock}
                 onPointerLeave={clearHoverRevealTimer}
                 onClick={toggleAutoHiddenDock}
-                className="pointer-events-auto h-6 w-44 rounded-t-xl border border-b-0 border-[color:var(--home-hairline)] bg-card/95 backdrop-blur-md shadow-[0_-4px_18px_rgba(0,0,0,0.22)] flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:h-7 hover:border-foreground/40 transition-all duration-150 focus-visible:ring-1 focus-visible:ring-foreground/50 focus:outline-none"
+                className="pointer-events-auto h-6 rounded-t-2xl border border-b-0 border-foreground/15 bg-card px-4 flex items-center gap-2 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors duration-150"
               >
                 <ChevronUp className="w-3.5 h-3.5" />
-                <span>Dock</span>
+                <LayoutGrid className="size-3" />
+                <span>Spaces</span>
+                {totalUnreadMessages > 0 && <span className="size-1.5 rounded-full bg-foreground" aria-label="Unread messages" />}
               </button>
             </div>
           )}
@@ -1313,14 +1303,17 @@ export function SpaceRail({
       ) : isTopBar ? (
         <div
           className={cn(
-            'hidden md:flex h-14 w-full shrink-0 border-b border-[color:var(--home-hairline)] bg-card/95 backdrop-blur-xl px-4 items-center z-30',
+            'hidden md:flex h-14 w-full shrink-0 bg-background px-3 items-center z-30',
             justifyClass
           )}
         >
           {dockContent}
         </div>
       ) : (
-        dockContent
+        <div className={cn('flex flex-col justify-center shrink-0 z-20',
+          forceVertical ? 'h-full px-1 py-1' : 'h-dvh sticky top-0 p-2')}>
+          {dockContent}
+        </div>
       )}
 
       {dragPreview && (
