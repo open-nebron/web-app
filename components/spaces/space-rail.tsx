@@ -1071,6 +1071,7 @@ export function SpaceRail({
     isHorizontal
       ? 'gap-1.5 max-w-full min-w-0 pl-1 pr-2 py-1'
       : 'w-[58px] flex-col gap-2 py-2 max-h-full overflow-y-auto [scrollbar-width:none]',
+    !isHorizontal && !forceVertical && 'h-full',
     isFloatingBottom && 'py-2',
     isDockShown ? 'pointer-events-auto' : 'pointer-events-none',
     !dragPreview && 'motion-safe:transition-transform duration-150'
@@ -1236,7 +1237,7 @@ export function SpaceRail({
           'shrink-0 flex items-center',
           isHorizontal
             ? cn('gap-1', dockSpaces.length > 0 && 'pl-1 border-l border-foreground/15')
-            : 'flex-col gap-2 pt-1.5 border-t border-border/50 w-full'
+            : cn('flex-col gap-2 pt-1.5 border-t border-border/50 w-full', !forceVertical && 'mt-auto')
         )}
       >
         {stackLauncher}
@@ -1311,7 +1312,7 @@ export function SpaceRail({
         </div>
       ) : (
         <div className={cn('flex flex-col justify-center shrink-0 z-20',
-          forceVertical ? 'h-full px-1 py-1' : 'h-dvh sticky top-0 p-2')}>
+          forceVertical ? 'h-full px-1 py-1' : 'h-dvh sticky top-0 px-2')}>
           {dockContent}
         </div>
       )}
