@@ -1,3 +1,4 @@
+import { CallUpdateGuard } from '@/components/call/call-update-guard';
 import * as React from 'react';
 import dynamic from 'next/dynamic';
 import { AuthGuard } from '@/components/auth/auth-guard';
@@ -34,6 +35,7 @@ export default function AppLayout({
       <WsProvider>
         <CallProvider>
           <ChatProvider>
+            <CallUpdateGuard />
             <VoiceSession />
             <AppShell>{children}</AppShell>
             <SearchDialog />
