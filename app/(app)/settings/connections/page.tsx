@@ -136,15 +136,10 @@ function ConnectionsSettingsInner() {
         </p>
       </div>
 
-      <Card className="border-emerald-500/20 bg-emerald-500/5">
-        <CardContent className="flex items-start gap-3 p-4">
-          <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
-          <div className="text-xs text-muted-foreground leading-relaxed">
-            <span className="font-semibold text-foreground">Cryptographically verified (RS256):</span>{' '}
-            Every connection proof is signed by Zenuxs Auth and verified against its public JWKS before being saved. No third-party access tokens are exposed or stored on your profile.
-          </div>
-        </CardContent>
-      </Card>
+      <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+        <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+        Accounts are verified by Zenuxs. Only your public handle and follower count appear on your profile.
+      </p>
 
       {verifyMutation.isPending ? (
         <Card>
