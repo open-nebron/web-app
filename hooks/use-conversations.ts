@@ -2,9 +2,10 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { chatApi, type ListConversationsParams } from '@/lib/chat-api';
-import type { Conversation, WSMessageNewPayload, WSMessageReadPayload } from '@/lib/chat-types';
+import type { ChatMessage, Conversation, WSMessageNewPayload, WSMessageReadPayload } from '@/lib/chat-types';
 import { useWsEvent } from '@/hooks/use-ws';
 import { useChatStore } from '@/lib/chat-store';
+import { confirmMessage, type History } from '@/lib/message-history';
 import { useAuthStore } from '@/lib/auth-store';
 import { discardPrefetch } from '@/lib/message-prefetch';
 import { getCryptoClient } from '@/lib/crypto/rpc';
@@ -126,11 +127,41 @@ export function useConversationEvents() {
     queryClient.invalidateQueries({ queryKey: ['conversation-requests'] });
   });
 
+  function refreshInactive(conversationId: string) {
+    discardPrefetch(queryClient, conversationId);
+    void queryClient.invalidateQueries({
+      queryKey: ['messages', conversationId], exact: true, type: 'inactive', refetchType: 'none',
+    });
+  }
+
+  // A late receipt can arrive after the send promise timed out or the user navigated.
+  useWsEvent('message.sent', (payload: { clientId?: string; message?: ChatMessage }) => {
+    const { clientId, message } = payload;
+    if (!clientId || !message?.id || message.senderId !== currentUserId) return;
+    const key = ['messages', message.conversationId];
+    const cached = queryClient.getQueryData<History>(key);
+    if (cached?.pages[0]?.data.some(m => m.id === 'temp-' + clientId && m.status === 'failed')) {
+      queryClient.setQueryData<History>(key, old => confirmMessage(old, clientId, message));
+    }
+  });
+
   // Handle incoming new messages to update conversation preview and order
   useWsEvent('message.new', (payload: WSMessageNewPayload) => {
     if (!payload?.message) return;
     const { conversationId, body, id, senderId, createdAt, kind, encrypted } = payload.message;
-    discardPrefetch(queryClient, conversationId);
+    const key = ['messages', conversationId];
+    const thread = queryClient.getQueryCache().find({ queryKey: key, exact: true });
+    if (thread && !thread.isActive() && !encrypted) {
+      queryClient.setQueryData<History>(key, old => {
+        const first = old?.pages[0];
+        if (!old || !first || first.data.some(m => m.id === id)) return old;
+        return {
+          ...old,
+          pages: [{ ...first, data: [payload.message, ...first.data] }, ...old.pages.slice(1)],
+        };
+      });
+    }
+    refreshInactive(conversationId);
     const previewBody =
       kind === 'location_live'
         ? '[Live Location]'
@@ -225,7 +256,7 @@ export function useConversationEvents() {
     const msgId = (data?.messageId || data?.id) as string | undefined;
     const body = data?.body as string | undefined;
     if (!msgId) return;
-    if (conversationId) discardPrefetch(queryClient, conversationId);
+    if (conversationId) refreshInactive(conversationId);
 
     queryClient.setQueriesData<Conversation[]>(
       { queryKey: ['conversations'] },
@@ -252,7 +283,7 @@ export function useConversationEvents() {
     const { conversationId, messageId, id } = payload || {};
     const msgId = messageId || id;
     if (!msgId) return;
-    if (conversationId) discardPrefetch(queryClient, conversationId);
+    if (conversationId) refreshInactive(conversationId);
 
     queryClient.setQueriesData<Conversation[]>(
       { queryKey: ['conversations'] },

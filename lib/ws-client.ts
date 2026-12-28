@@ -282,7 +282,7 @@ export class WsClient {
     this.cleanupHeartbeat();
     this.rejectAllPendingAcks(new Error(`WebSocket closed with code ${code}`));
 
-    if (this.isExplicitlyClosed || code === 1000) {
+    if (this.isExplicitlyClosed) {
       this.setStatus('disconnected');
       this.emit('close', { code, reason });
       return;

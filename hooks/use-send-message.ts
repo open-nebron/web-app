@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useWsClient } from '@/hooks/use-ws';
 import { chatApi, isValidConversationId } from '@/lib/chat-api';
+import { confirmMessage, type History } from '@/lib/message-history';
 import { useAuthStore } from '@/lib/auth-store';
 import { useCrypto } from '@/hooks/use-crypto';
 import { keysApi } from '@/lib/keys-api';
@@ -76,27 +77,9 @@ export function useOfflineDelivery() {
           );
           if (!confirmed?.id) throw new Error('Delivery unconfirmed');
           if (useAuthStore.getState().user?.userId !== userId) return confirmed;
-          if (confirmed?.id) {
-            queryClient.setQueryData<any>(['messages', item.conversationId], (old: any) => {
-              if (!old?.pages) return old;
-              return {
-                ...old,
-                pages: old.pages.map((p: any) => ({
-                  ...p,
-                  data: (p.data || []).map((m: ChatMessage) =>
-                    m.clientId === item.clientId
-                      ? {
-                          ...m,
-                          id: confirmed!.id,
-                          createdAt: confirmed!.createdAt || m.createdAt,
-                          status: 'sent' as const,
-                        }
-                      : m
-                  ),
-                })),
-              };
-            });
-          }
+          queryClient.setQueryData<History>(['messages', item.conversationId], old =>
+            confirmMessage(old, item.clientId, confirmed)
+          );
           return confirmed;
         },
       });
@@ -411,6 +394,17 @@ export function useSendMessage(
           confirmedMessage = res?.message ?? null;
         }
 
+        if (!confirmedMessage?.id) throw new Error('Delivery unconfirmed');
+        if (useAuthStore.getState().user?.userId !== user.userId) return;
+        const receipt = {
+          ...confirmedMessage,
+          encrypted: Boolean(encryptionPayload?.encrypted),
+          encryptionStatus: confirmedMessage.encryptionStatus ?? resolvedEncryptionStatus,
+        };
+        queryClient.setQueryData<History>(messagesKey, old =>
+          confirmMessage(old, clientId, receipt, optimisticMessage)
+        );
+
         void queryClient.invalidateQueries({ queryKey: ['peer-key-status'] });
 
         if (confirmedMessage?.id && trimmedBody) {
@@ -424,7 +418,7 @@ export function useSendMessage(
               sentAt: confirmedMessage.createdAt || nowIso,
             });
           } else if (cryptoClient) {
-            await cryptoClient
+            void cryptoClient
               .storeLocalMessage({
                 id: confirmedMessage.id,
                 conversationId,
@@ -437,32 +431,6 @@ export function useSendMessage(
           }
         }
 
-        // 4. Update optimistic message to confirmed status
-        queryClient.setQueryData<any>(messagesKey, (old: any) => {
-          if (!old?.pages) return old;
-          return {
-            ...old,
-            pages: old.pages.map((p: any) => ({
-              ...p,
-              data: (p.data || []).map((m: ChatMessage) => {
-                if (m.clientId === clientId || m.id === tempId) {
-                  return {
-                    ...m,
-                    id: confirmedMessage?.id || m.id,
-                    createdAt: confirmedMessage?.createdAt || m.createdAt,
-                    encrypted: Boolean(encryptionPayload?.encrypted),
-                    encryptionStatus:
-                      confirmedMessage?.encryptionStatus ?? resolvedEncryptionStatus,
-                    recipientEncryption:
-                      confirmedMessage?.recipientEncryption ?? m.recipientEncryption,
-                    status: 'sent' as const,
-                  };
-                }
-                return m;
-              }),
-            })),
-          };
-        });
       } catch (err: any) {
         const errPayload = err?.data?.error || err?.payload || err?.error || err;
         if (errPayload?.code === 'slow_mode') {
@@ -501,7 +469,7 @@ export function useSendMessage(
             pages: old.pages.map((p: any) => ({
               ...p,
               data: (p.data || []).map((m: ChatMessage) => {
-                if (m.clientId === clientId || m.id === tempId) {
+                if (m.id === tempId) {
                   return { ...m, status: 'failed' as const };
                 }
                 return m;

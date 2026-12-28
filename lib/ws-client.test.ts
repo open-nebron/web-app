@@ -93,15 +93,24 @@ describe('WsClient', () => {
     client.disconnect();
   });
 
-  it('2. Does not reconnect on close code 1000 or 4403', async () => {
+  it('reconnects when the server closes cleanly while chat is still open', () => {
+    const client = new WsClient(() => 'ws://localhost:4003');
+    client.connect('test-token-123');
+    vi.advanceTimersByTime(20);
+    MockWebSocket.instances[0].close(1000, 'Server restart');
+    vi.advanceTimersByTime(1500);
+    expect(MockWebSocket.instances).toHaveLength(2);
+    client.disconnect();
+  });
+
+  it('does not reconnect after explicit disconnect or session revocation', async () => {
     const client = new WsClient(() => 'ws://localhost:4003');
     client.connect('test-token-123');
 
     vi.advanceTimersByTime(20);
     expect(MockWebSocket.instances.length).toBe(1);
 
-    // Simulate normal close (1000)
-    MockWebSocket.instances[0].close(1000, 'Normal');
+    client.disconnect();
     expect(client.getStatus()).toBe('disconnected');
 
     // Advance 60 seconds - should NOT reconnect

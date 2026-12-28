@@ -7,6 +7,7 @@ import type { ChatMessage, Conversation, WSMessageNewPayload, WSMessageReadPaylo
 import { useWsEvent, useWsClient } from '@/hooks/use-ws';
 import { useAuthStore } from '@/lib/auth-store';
 import { useChatStore } from '@/lib/chat-store';
+import { fetchedPage, shareHistory, markReadThrough, type History } from '@/lib/message-history';
 import { loadMessages } from '@/lib/message-prefetch';
 import { soundEffects } from '@/lib/sound-effects';
 import { useCrypto, waitForCryptoReady } from '@/hooks/use-crypto';
@@ -105,6 +106,7 @@ export function useMessages(
   const query = useInfiniteQuery({
     queryKey,
     queryFn: async ({ pageParam }) => {
+      const start = queryClient.getQueryData<History>(queryKey);
       const res = await loadMessages(queryClient, conversationId, pageParam);
       const decryptedData = await decryptBatch(res.data || []);
       if (decryptedData.length > 0) {
@@ -130,10 +132,7 @@ export function useMessages(
           }
         );
       }
-      return {
-        ...res,
-        data: decryptedData,
-      };
+      return fetchedPage({ ...res, data: decryptedData }, start, Boolean(pageParam));
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => {
@@ -143,9 +142,11 @@ export function useMessages(
       return lastPage.data[lastPage.data.length - 1].id;
     },
     enabled: isValidId && Boolean(accessToken),
-    staleTime: 5 * 60 * 1000,
+    structuralSharing: shareHistory,
+    staleTime: 60_000,
+    refetchInterval: status === 'connected' ? false : 10_000,
     gcTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   });
 
   // Flatten and order messages chronologically (oldest -> newest)
@@ -259,7 +260,7 @@ export function useMessages(
                     newMsg.encrypted && newMsg.senderId === currentUserId && m.body
                       ? m.body
                       : newMsg.body,
-                  status: 'sent',
+                  status: m.status === 'read' ? 'read' : newMsg.status,
                 }
               : m
           );
@@ -475,21 +476,10 @@ export function useMessages(
       return;
     }
 
-    queryClient.setQueryData<any>(queryKey, (old: any) => {
-      if (!old?.pages) return old;
-
-      const updatedPages = old.pages.map((page: any) => ({
-        ...page,
-        data: (page.data || []).map((m: ChatMessage) => {
-          if (m.senderId === currentUserId) {
-            return { ...m, status: 'read' as const };
-          }
-          return m;
-        }),
-      }));
-
-      return { ...old, pages: updatedPages };
-    });
+    if (!payload.userId || payload.userId === currentUserId || !payload.messageId) return;
+    queryClient.setQueryData<History>(queryKey, old =>
+      markReadThrough(old, payload.messageId, currentUserId ?? undefined)
+    );
   });
 
   // Handle real-time message editing

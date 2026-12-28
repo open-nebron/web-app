@@ -121,7 +121,7 @@ export async function hydrateQueryCacheFromIdb(
           const existing = queryClient.getQueryState(row.queryKey);
           if (!existing || (existing.dataUpdatedAt || 0) < (row.dataUpdatedAt || 0)) {
             queryClient.setQueryData(row.queryKey, row.data, {
-              updatedAt: row.dataUpdatedAt,
+              updatedAt: row.queryKey[0] === 'messages' ? 1 : row.dataUpdatedAt,
             });
             hydrated += 1;
           }
