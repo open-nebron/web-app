@@ -11,6 +11,7 @@ import { throttle16ms } from '@/lib/performance';
 import { isSameDay } from 'date-fns';
 import { cn } from '@/lib/utils';
 
+import { Wallpaper } from './thread-tools';
 import { WindowedGroup } from './windowed-group';
 
 const positions = new Map<string, number>();
@@ -365,6 +366,7 @@ export function MessageList({
         isChannelLayout ? 'bg-background' : 'bg-background/50'
       )}
     >
+      {!isChannelLayout && <Wallpaper id={activeKey} />}
       <div
         data-chat-scroll
         ref={containerRef}

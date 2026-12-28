@@ -1,4 +1,6 @@
 'use client';
+import { useAuthStore } from '@/lib/auth-store';
+import { SharedGallery, useMini } from './thread-tools';
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -85,6 +87,7 @@ export function ConversationHeader({
   onEncryptionDetailsOpenChange,
 }: ConversationHeaderProps) {
   const router = useRouter();
+  const [gallery,setGallery] = useState(false);
   const queryClient = useQueryClient();
   const openSearch = useSearchStore((state) => state.openSearch);
   const currentCallState = useCallStore((s) => s.state);
@@ -221,6 +224,7 @@ export function ConversationHeader({
 
   return (
     <>
+      <SharedGallery id={conversation.id} messages={messages} open={gallery} close={()=>setGallery(false)} />
       <header className="h-16 border-b px-4 flex items-center justify-between bg-background/95 backdrop-blur shrink-0 z-10">
         <div className="flex items-center gap-3 min-w-0">
           {/* Back button on mobile */}
@@ -383,6 +387,11 @@ export function ConversationHeader({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={()=>setGallery(true)}>Shared items & wallpaper</DropdownMenuItem>
+              {!isBlocked && !conversation.isPending && <DropdownMenuItem onClick={()=>{
+                useMini.setState({thread:conversation,owner:useAuthStore.getState().user?.userId});
+                router.push('/chat');
+              }}>Open mini chat</DropdownMenuItem>}
               {isDirect && peerUser?.username && (
                 <DropdownMenuItem onClick={() => router.push(`/${peerUser.username}`)}>
                   <UserIcon className="w-4 h-4 mr-2" />

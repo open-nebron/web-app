@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
+const MiniChat = dynamic(() => import('@/components/chat/mini-chat').then(m => m.MiniChat), { ssr:false });
 const SpaceVoiceHost = dynamic(
   () =>
     import('@/components/spaces/voice-channel-panel').then(
@@ -252,6 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       onTouchEnd={handleTouchEnd}
     >
       <WorkspaceControls />
+      <MiniChat />
       {spaceId && <ChannelEvents spaceId={spaceId} activeChannelId={channelId} />}
       {desktop && isTopDocked && (
         <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />

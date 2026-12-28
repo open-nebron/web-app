@@ -31,6 +31,11 @@ export function InThreadSearchBar({
   const prefersReducedMotion = useReducedMotion();
   const { client: cryptoClient } = useCrypto();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [sender,setSender] = useState('');
+  const [date,setDate] = useState('');
+  const [kind,setKind] = useState('');
+  const filtered = !!(sender || date || kind);
+  useEffect(()=>{setSender('');setDate('');setKind('');},[conversationId,open]);
   const [matchIndex, setMatchIndex] = useState(0);
   const [localCacheMatches, setLocalCacheMatches] = useState<LocalMessagePlaintext[]>([]);
 
@@ -70,12 +75,16 @@ export function InThreadSearchBar({
   // Collect matching message IDs sorted newest -> oldest so index 0 is latest match
   const { matchedIds, offlineOnlyMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return { matchedIds: [] as string[], offlineOnlyMatches: [] as LocalMessagePlaintext[] };
+    if (!q && !filtered) return { matchedIds: [] as string[], offlineOnlyMatches: [] as LocalMessagePlaintext[] };
     const inMemoryIds = new Set<string>();
     const ids: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
-      if (!m.deleted && m.id && m.body && m.body.toLowerCase().includes(q)) {
+      if (sender && sender !== m.senderId) continue;
+      if (date && new Date(m.createdAt).toDateString() !== new Date(date+'T00:00').toDateString()) continue;
+      if (kind === 'file' && !m.fileKey) continue;
+      if (kind === 'link' && !/https?:\/\//i.test(m.body || '')) continue;
+      if (!m.deleted && m.id && (!q || m.body?.toLowerCase().includes(q))) {
         inMemoryIds.add(m.id);
         ids.push(m.id);
       }
@@ -83,16 +92,16 @@ export function InThreadSearchBar({
     const extraCached: LocalMessagePlaintext[] = [];
     for (let i = localCacheMatches.length - 1; i >= 0; i--) {
       const cached = localCacheMatches[i];
-      if (cached?.id && !inMemoryIds.has(cached.id)) {
+      if (!filtered && cached?.id && !inMemoryIds.has(cached.id)) {
         extraCached.push(cached);
       }
     }
     return { matchedIds: ids, offlineOnlyMatches: extraCached };
-  }, [messages, localCacheMatches, query]);
+  }, [messages, localCacheMatches, query, filtered,sender,date,kind]);
 
   useEffect(() => {
     setMatchIndex(0);
-  }, [query]);
+  }, [query,sender,date,kind]);
 
   const scrollToMatch = (idx: number) => {
     const id = matchedIds[idx];
@@ -135,6 +144,17 @@ export function InThreadSearchBar({
           className="border-b bg-muted/40 overflow-hidden shrink-0"
           data-testid="in-thread-search-bar"
         >
+          <div className="flex flex-wrap gap-2 px-4 pt-2 text-xs [&>*]:rounded-lg [&>*]:border [&>*]:bg-background [&>*]:p-1">
+            <select aria-label="Sender" className="max-w-40" value={sender} onChange={e=>setSender(e.target.value)}>
+              <option value="">Everyone</option>
+              {Array.from(new Map(messages.map(m=>[m.senderId,m.senderProfile?.name || m.senderProfile?.username || m.senderId])).entries()).map(([id,name])=>
+                <option key={id} value={id}>{name}</option>)}
+            </select>
+            <input type="date" aria-label="Sent on" value={date} onChange={e=>setDate(e.target.value)} />
+            <select aria-label="Content type" value={kind} onChange={e=>setKind(e.target.value)}>
+              <option value="">Everything</option><option value="file">Attachments</option><option value="link">Links</option>
+            </select>
+          </div>
           <div className="px-4 py-2 flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-2.5" />
@@ -174,7 +194,7 @@ export function InThreadSearchBar({
               </span>
             )}
 
-            {query.trim().length > 0 && (
+            {(filtered || query.trim().length > 0) && (
               <span className="text-xs text-muted-foreground tabular-nums shrink-0 min-w-16 text-center">
                 {matchedIds.length + offlineOnlyMatches.length > 0
                   ? matchedIds.length > 0
