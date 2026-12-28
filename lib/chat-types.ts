@@ -264,6 +264,7 @@ export interface WSMessageSentPayload {
 }
 
 export interface WSMessageNewPayload {
+  silent?: boolean;
   message: ChatMessage;
   senderId: string;
 }

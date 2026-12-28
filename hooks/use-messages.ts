@@ -186,7 +186,7 @@ export function useMessages(
 
     const incoming = payload.message;
     if (incoming.senderId && incoming.senderId !== currentUserId) {
-      soundEffects.play('message_receive', 350);
+      if (!payload.silent) soundEffects.play('message_receive', 350);
       // Since this chat is currently open, clear unread count immediately and mark read
       queryClient.setQueriesData(
         { queryKey: ['conversations'] },

@@ -1,4 +1,5 @@
 'use client';
+import { DeliveryOptions } from './delivery-options';
 
 import dynamic from 'next/dynamic';
 
@@ -1090,6 +1091,12 @@ export function MessageComposer({
           />
         )}
 
+        {conversationKind !== 'channel' && !disabled && !isEditing && !isEncrypted && !pendingSticker &&
+          !pendingAttachments.length && !selectedSlashCmd && !replyingTo && (
+            <DeliveryOptions key={conversationId} id={conversationId} text={text} sent={()=>{
+              if (draft.read() === text) { setText(''); draft.clear(); }
+            }}/>
+        )}
         <motion.div
           animate={
             prefersReducedMotion
