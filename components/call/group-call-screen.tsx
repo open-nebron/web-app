@@ -1,4 +1,6 @@
 'use client';
+import { useLayoutChoice } from './room-settings';
+import { recoverSession } from '@/lib/call-retry';
 
 import { PersonalAudio, ListenerControls } from '@/components/call/personal-audio';
 
@@ -368,6 +370,7 @@ function GroupCallContent({
     reset();
   };
 
+  const columns = useLayoutChoice(s => s.columns);
   const count = participants.length;
   const gridLayoutClass =
     count <= 1
@@ -400,7 +403,7 @@ function GroupCallContent({
 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span>LiveKit Room Active</span>
+          <button onClick={() => useCallStore.getState().setMinimized(true)} className="rounded-full border px-3 py-2">Minimize</button>
         </div>
       </div>
 
@@ -425,7 +428,7 @@ function GroupCallContent({
           </div>
         ) : (
           <div className="flex-1 flex items-center justify-center">
-            <div className={cn('grid gap-4 w-full auto-rows-fr', gridLayoutClass)}>
+            <div className={cn('grid gap-4 w-full auto-rows-fr', !columns && gridLayoutClass)} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))` } : undefined}>
               {participants.map((p) => (
                 <ParticipantCard
                   key={p.identity}
@@ -592,7 +595,11 @@ export function GroupCallScreen({
     ) {
       refreshingRef.current = true;
       try {
-        const fresh = await voiceApi.refreshTokens(callId);
+        const fresh = await recoverSession(() => voiceApi.refreshTokens(callId), () => {
+          const state = useCallStore.getState().state;
+          return 'callId' in state && state.callId === callId && state.kind === currentState.kind;
+        });
+        if (!fresh) return;
         setState({
           kind: 'reconnecting',
           callId,

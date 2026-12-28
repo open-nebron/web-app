@@ -1,4 +1,5 @@
 'use client';
+import { captureOptions } from '@/components/call/room-settings';
 
 import React, { useState } from 'react';
 import {
@@ -63,7 +64,7 @@ export async function enableScreenShareSafely(localParticipant: {
     throw new Error('Screen sharing is not supported in this browser.');
   }
   try {
-    await localParticipant.setScreenShareEnabled(true, { audio: true });
+    await localParticipant.setScreenShareEnabled(true, captureOptions(true));
     soundEffects.play('screen_share_on');
     return true;
   } catch (err: unknown) {
@@ -72,7 +73,7 @@ export async function enableScreenShareSafely(localParticipant: {
       return false;
     }
     // Retry video-only if audio capture constraints were rejected
-    await localParticipant.setScreenShareEnabled(true, { audio: false });
+    await localParticipant.setScreenShareEnabled(true, captureOptions(false));
     soundEffects.play('screen_share_on');
     return true;
   }

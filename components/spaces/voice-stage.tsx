@@ -1,4 +1,5 @@
 'use client';
+import { useLayoutChoice } from '@/components/call/room-settings';
 import Link from 'next/link';
 
 import { ListenerControls } from '@/components/call/personal-audio';
@@ -366,6 +367,7 @@ export function VoiceStage({
   );
   const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
   const setDeafened = useSpacesStore((s) => s.setDeafened);
+  const columns = useLayoutChoice(s => s.columns);
   const dockEdge = useSpacesStore((s) => s.dockEdge);
 
   const { data: voiceStateData } = useVoiceState(spaceId, channel.id, true);
@@ -663,7 +665,7 @@ export function VoiceStage({
                   : 'max-w-7xl grid-cols-2 lg:grid-cols-3';
 
             return (
-              <div className={cn('w-full grid gap-4', gridClass)}>
+              <div className={cn('w-full grid gap-4', !columns && gridClass)} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))` } : undefined}>
                 {liveParticipants.map((p) => (
                   <StageParticipantCard
                     key={p.identity}
@@ -760,7 +762,7 @@ export function VoiceStage({
       {/* Controls Bar */}
       {isConnectedToThisChannel && (
         <div className="py-3 px-2 bg-background border-t flex flex-wrap items-center justify-center gap-2 shrink-0 z-20">
-          <ListenerControls />
+          <ListenerControls room={room} />
           <Button
             type="button"
             variant={isMuted || serverMuted ? 'destructive' : 'outline'}

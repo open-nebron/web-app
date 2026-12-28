@@ -1,16 +1,19 @@
 'use client';
 
-import { AudioTrack, useTracks } from '@livekit/components-react';
+import { RoomSettings } from './room-settings';
+import type { Room } from 'livekit-client';
+import { persist } from 'zustand/middleware';
+import { useMaybeRoomContext, AudioTrack, useTracks } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import { SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
 import { create } from 'zustand';
 import { useAuthStore } from '@/lib/auth-store';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-type Mix = { volume: number; muted: boolean; muteShare: boolean };
-const defaults: Mix = { volume: 100, muted: false, muteShare: false };
+type Mix = { share: number; volume: number; muted: boolean; muteShare: boolean };
+const defaults: Mix = { share: 100, volume: 100, muted: false, muteShare: false };
 // Keep preferences local to this listener across room changes within this tab.
-const useMix = create<Record<string, Mix>>(() => ({}));
+const useMix = create<Record<string, Mix>>()(persist(() => ({} as Record<string, Mix>), { name: 'nebron:listener-v1' }));
 
 export function PersonalAudio({ muted }: { muted: boolean }) {
   const listener = useAuthStore((s) => s.user?.userId);
@@ -24,16 +27,20 @@ export function PersonalAudio({ muted }: { muted: boolean }) {
     {tracks.map((ref) => {
       if (ref.participant.isLocal || ref.publication.kind !== Track.Kind.Audio) return null;
       const prefs = mix[`${listener}:${ref.participant.identity}`] ?? defaults;
+      const sharing = ref.source === Track.Source.ScreenShareAudio;
+      const level = sharing ? master.share * prefs.share : master.volume * prefs.volume;
       const silent = muted || master.muted || prefs.muted ||
         ((prefs.muteShare || master.muteShare) && ref.source === Track.Source.ScreenShareAudio);
       return <AudioTrack key={ref.publication.trackSid} trackRef={ref}
-        muted={silent} volume={silent ? 0 : (master.volume * prefs.volume) / 10_000} />;
+        muted={silent} volume={silent ? 0 : level / 10_000} />;
     })}
   </div>;
 }
 
-export function ListenerControls({ identity, name, menu }: { identity?: string; name?: string; menu?: boolean }) {
+export function ListenerControls({ identity, name, menu, room }: { room?: Room | null; identity?: string; name?: string; menu?: boolean }) {
   const listener = useAuthStore((s) => s.user?.userId);
+  const context = useMaybeRoomContext();
+  const active = room ?? context;
   const key = identity ? `${listener}:${identity}` : listener ?? 'guest';
   const label = identity ? `Audio for ${name}` : 'Audio settings';
   const prefs = useMix((s) => s[key] ?? defaults);
@@ -49,17 +56,22 @@ export function ListenerControls({ identity, name, menu }: { identity?: string; 
           {menu ? 'Personal audio' : !identity ? <SlidersHorizontal className="size-5" /> : silent ? <VolumeX className="size-4 text-rose-400" /> : <Volume2 className="size-4" />}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="z-[110] w-60 space-y-3 rounded-2xl text-sm" collisionPadding={8}>
+      <PopoverContent className="z-[110] max-h-[80dvh] overflow-y-auto w-72 space-y-3 rounded-2xl text-sm" collisionPadding={8}>
         <div><p className="truncate font-semibold">{name || label}</p>
           <p className="text-xs text-muted-foreground">Only changes what you hear</p></div>
         <label className="block">Volume <span className="float-right tabular-nums">{prefs.volume}%</span>
           <input type="range" min={0} max={100} value={prefs.volume} className="mt-2 w-full accent-foreground"
             onChange={(e) => update({ volume: e.target.valueAsNumber, muted: false })} />
         </label>
+        <label className="block">Screen audio <span className="float-right">{prefs.share}%</span>
+          <input type="range" min={0} max={100} value={prefs.share} className="mt-2 w-full accent-foreground"
+            onChange={e => update({ share: e.target.valueAsNumber, muteShare: false })} />
+        </label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.muted}
           onChange={(e) => update({ muted: e.target.checked })} /> {identity ? 'Mute for me' : 'Mute all audio'}</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={prefs.muteShare}
           onChange={(e) => update({ muteShare: e.target.checked })} />Mute screen audio</label>
+        {!identity && active && <RoomSettings room={active} />}
       </PopoverContent>
     </Popover>
   );

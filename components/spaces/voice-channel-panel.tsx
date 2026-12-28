@@ -1,4 +1,6 @@
 'use client';
+import { captureOptions } from '@/components/call/room-settings';
+import { recoverSession } from '@/lib/call-retry';
 
 import { PersonalAudio } from '@/components/call/personal-audio';
 
@@ -180,10 +182,10 @@ export async function toggleSpaceVoiceScreenShare(): Promise<void> {
   try {
     if (nextShare) {
       try {
-        await activeRoomInstance.localParticipant.setScreenShareEnabled(true, { audio: true });
+        await activeRoomInstance.localParticipant.setScreenShareEnabled(true, captureOptions(true));
       } catch (err: any) {
         if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') return;
-        await activeRoomInstance.localParticipant.setScreenShareEnabled(true, { audio: false });
+        await activeRoomInstance.localParticipant.setScreenShareEnabled(true, captureOptions(false));
       }
     } else {
       await activeRoomInstance.localParticipant.setScreenShareEnabled(false);
@@ -631,10 +633,10 @@ export function SpaceVoiceHost() {
           if (intentionalVoiceLeave) return;
           const latest = useSpacesStore.getState().activeVoice;
           if (!latest) return;
-          spacesApi
-            .joinVoiceChannel(latest.spaceId, latest.channelId)
+          recoverSession(() => spacesApi.joinVoiceChannel(latest.spaceId, latest.channelId),
+            () => !intentionalVoiceLeave && useSpacesStore.getState().activeVoice?.joinedAt === latest.joinedAt)
             .then((res) => {
-              if (intentionalVoiceLeave) return;
+              if (!res || intentionalVoiceLeave) return;
               useSpacesStore.getState().updateActiveVoiceToken({
                 roomName: res.roomName,
                 livekitUrl: res.livekitUrl,
@@ -648,7 +650,10 @@ export function SpaceVoiceHost() {
               });
             })
             .catch(() => {
-              // Keep state as connecting so user can retry or leave manually
+              if (useSpacesStore.getState().activeVoice?.joinedAt !== latest.joinedAt) return;
+              clearActiveVoiceSession();
+              clearActiveVoice();
+              toast({ title: 'Voice disconnected. Rejoin to retry.' });
             });
         }, delayMs);
       } else if (reconnectAttemptsRef.current >= 4) {

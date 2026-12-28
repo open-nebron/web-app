@@ -1,4 +1,5 @@
 'use client';
+import { recoverSession } from '@/lib/call-retry';
 import { CallIdentity } from './call-identity';
 
 import { PersonalAudio, ListenerControls } from '@/components/call/personal-audio';
@@ -453,7 +454,11 @@ export function ActiveCallScreen({
     ) {
       refreshingRef.current = true;
       try {
-        const fresh = await voiceApi.refreshTokens(callId);
+        const fresh = await recoverSession(() => voiceApi.refreshTokens(callId), () => {
+          const state = useCallStore.getState().state;
+          return 'callId' in state && state.callId === callId && state.kind === currentState.kind;
+        });
+        if (!fresh) return;
         setState({
           kind: 'reconnecting',
           callId,
