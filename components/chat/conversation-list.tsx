@@ -82,7 +82,7 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
   const presence = useChatStore((s) => s.presenceByUser);
   const { data: following } = useQuery({
     queryKey: ['following', userId, 'activity'],
-    queryFn: () => socialApi.getFollowing(userId!, { limit: 100 }),
+    queryFn: () => socialApi.getFollowing(userId!, { limit: 50 }),
     enabled: Boolean(userId && accessToken),
     staleTime: 120_000,
   });
