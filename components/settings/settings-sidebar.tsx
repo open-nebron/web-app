@@ -23,6 +23,7 @@ import {
   HardDrive,
   Keyboard,
   BarChart3,
+  Link2,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
@@ -62,6 +63,11 @@ export function SettingsSidebar() {
       href: '/settings/profile',
       label: 'Profile',
       icon: User,
+    },
+    {
+      href: '/settings/connections',
+      label: 'Connections',
+      icon: Link2,
     },
     {
       href: '/settings/appearance',

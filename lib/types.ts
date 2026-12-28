@@ -28,6 +28,22 @@ export interface RegisterResponse {
   userId: string;
 }
 
+export type SocialConnectionProvider = 'youtube' | 'github' | 'facebook' | 'x' | 'linkedin';
+
+export interface ConnectedSocialAccount {
+  provider: SocialConnectionProvider;
+  externalId: string;
+  username: string;
+  name: string | null;
+  avatar: string | null;
+  count: number | null;
+  countLabel: 'subscribers' | 'followers' | 'connections';
+  profileUrl: string | null;
+  verified: boolean;
+  connectedAt: string;
+  verifiedAt: string;
+}
+
 export interface UserProfile {
   userId: string;
   username: string;
@@ -64,6 +80,7 @@ export interface UserProfile {
   premiumBadgeLabel?: string | null;
   premiumBadgeColor?: string | null;
   driveBoostGb?: number;
+  connectedAccounts?: ConnectedSocialAccount[];
   includedBoosts?: number;
   createdAt: string;
   updatedAt: string | null;

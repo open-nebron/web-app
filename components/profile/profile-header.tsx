@@ -29,6 +29,7 @@ import { StoryComposer } from '@/components/stories/story-composer';
 import { StoryViewer } from '@/components/stories/story-viewer';
 import { CrystelModal } from '@/components/plans/crystel-modal';
 import { CrystalBadge } from '@/components/plans/crystal-badge';
+import { ConnectedSocials } from '@/components/profile/connected-socials';
 import { useUserStories } from '@/hooks/useStories';
 import { socialApi } from '@/lib/social-api';
 import { exploreApi } from '@/lib/explore-api';
@@ -448,6 +449,9 @@ export function ProfileHeader({
             )}
           </div>
         )}
+
+        {/* Connected Verified Socials */}
+        <ConnectedSocials accounts={profile.connectedAccounts} />
 
         {/* Metadata Badges */}
         <div className="flex flex-wrap items-center gap-4 mt-4 text-xs text-muted-foreground">
