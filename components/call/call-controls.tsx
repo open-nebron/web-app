@@ -23,6 +23,7 @@ import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 
 export interface CallControlsProps {
+  children?: React.ReactNode;
   callId: string;
   mode?: 'audio' | 'video';
   className?: string;
@@ -77,7 +78,7 @@ export async function enableScreenShareSafely(localParticipant: {
   }
 }
 
-export function CallControls({ callId, className }: CallControlsProps) {
+export function CallControls({ callId, className, children }: CallControlsProps) {
   const {
     setMuted,
     isDeafened,
@@ -177,13 +178,14 @@ export function CallControls({ callId, className }: CallControlsProps) {
   };
 
   return (
-    <div className={cn('flex items-center justify-center gap-3 pt-2 flex-wrap', className)}>
+    <div className={cn('flex items-center justify-center gap-2 flex-wrap', className)}>
+      {children}
       {/* Mic toggle */}
       <Button
         type="button"
         variant={isMicrophoneEnabled ? 'outline' : 'secondary'}
         size="icon"
-        className="w-12 h-12 rounded-full shadow-sm"
+        className="w-11 h-11 rounded-full shadow-sm"
         onClick={handleToggleMic}
         title={isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'}
         aria-label={isMicrophoneEnabled ? 'Mute microphone' : 'Unmute microphone'}
@@ -200,7 +202,7 @@ export function CallControls({ callId, className }: CallControlsProps) {
         type="button"
         variant={isCameraEnabled ? 'default' : 'outline'}
         size="icon"
-        className="w-12 h-12 rounded-full shadow-sm"
+        className="w-11 h-11 rounded-full shadow-sm"
         onClick={handleToggleCamera}
         disabled={isTogglingVideo}
         title={isCameraEnabled ? 'Turn off camera' : 'Turn on camera'}
@@ -219,7 +221,7 @@ export function CallControls({ callId, className }: CallControlsProps) {
         variant={isScreenShareEnabled ? 'default' : 'outline'}
         size="icon"
         className={cn(
-          'w-12 h-12 rounded-full shadow-sm transition-colors',
+          'w-11 h-11 rounded-full shadow-sm transition-colors',
           isScreenShareEnabled && 'bg-primary text-primary-foreground hover:bg-primary/90'
         )}
         onClick={handleToggleScreenShare}
@@ -235,7 +237,7 @@ export function CallControls({ callId, className }: CallControlsProps) {
         type="button"
         variant={isDeafened ? 'secondary' : 'outline'}
         size="icon"
-        className="w-12 h-12 rounded-full shadow-sm"
+        className="w-11 h-11 rounded-full shadow-sm"
         onClick={handleToggleSpeaker}
         title={isDeafened ? 'Unmute speaker' : 'Mute speaker'}
         aria-label={isDeafened ? 'Unmute speaker' : 'Mute speaker'}
@@ -252,7 +254,7 @@ export function CallControls({ callId, className }: CallControlsProps) {
         type="button"
         variant="destructive"
         size="icon"
-        className="w-14 h-14 rounded-full shadow-md hover:scale-105 transition-transform"
+        className="w-11 h-11 rounded-full shadow-md hover:scale-105 transition-transform"
         onClick={handleEndCall}
         title="End call"
         aria-label="End call"

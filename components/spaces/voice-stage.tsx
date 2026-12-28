@@ -1,4 +1,7 @@
 'use client';
+import Link from 'next/link';
+
+import { ListenerControls } from '@/components/call/personal-audio';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { RoomEvent, Track, type Participant, type TrackPublication } from 'livekit-client';
@@ -144,13 +147,18 @@ function StageParticipantCard({
         setCtxMenu({ x: e.clientX, y: e.clientY });
       }}
       className={cn(
-        'relative flex flex-col items-center justify-center rounded-2xl border bg-card aspect-video min-h-[160px] overflow-hidden transition-all group',
+        'relative flex flex-col items-center justify-center rounded-2xl border bg-foreground/5 aspect-video min-h-[160px] overflow-hidden transition-colors group',
         isSpeaking
           ? 'border-emerald-500 ring-2 ring-emerald-500/70 shadow-lg'
           : 'border-border/70',
         className
       )}
     >
+      {!participant.isLocal && (
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
+          <ListenerControls identity={participant.identity} name={displayName} />
+        </div>
+      )}
       {onTogglePin && (
         <Button
           type="button"
@@ -270,13 +278,14 @@ function StageParticipantCard({
           )}
           {!participant.isLocal && (
             <>
-              <a
+              <ListenerControls identity={participant.identity} name={displayName} menu />
+              <Link
                 href={`/users/${participant.identity}`}
                 className="block w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-accent text-xs font-medium"
                 onClick={() => setCtxMenu(null)}
               >
                 View Profile
-              </a>
+              </Link>
               <button
                 type="button"
                 onClick={() => {
@@ -497,7 +506,7 @@ export function VoiceStage({
     <div
       ref={stageContainerRef}
       className={cn(
-        'flex flex-col h-[calc(100vh-3.5rem)] bg-background',
+        'flex flex-col h-[calc(100dvh-7rem)] bg-background',
         getDesktopWorkspaceHeightClass(dockEdge, 'screen')
       )}
     >
@@ -750,7 +759,8 @@ export function VoiceStage({
 
       {/* Controls Bar */}
       {isConnectedToThisChannel && (
-        <div className="h-20 border-t px-4 flex items-center justify-center gap-3 bg-card/60 shrink-0">
+        <div className="py-3 px-2 bg-background border-t flex flex-wrap items-center justify-center gap-2 shrink-0 z-20">
+          <ListenerControls />
           <Button
             type="button"
             variant={isMuted || serverMuted ? 'destructive' : 'outline'}

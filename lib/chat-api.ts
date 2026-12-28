@@ -66,7 +66,7 @@ export const chatApi = {
 
     const qs = query.toString();
     const url = `/api/chat/conversations/${conversationId}/messages${qs ? `?${qs}` : ''}`;
-    return apiFetch<{ data: ChatMessage[]; hasMore: boolean }>(url);
+    return apiFetch<{ data: ChatMessage[]; hasMore: boolean }>(url, { headers: { 'X-Explicit-Read': '1' } });
   },
 
   async createDirect(peerUserId: string): Promise<{

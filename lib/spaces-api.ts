@@ -345,6 +345,7 @@ export interface SpaceUnreadResponse {
     conversationId: string;
     unreadCount: number;
     hasMention: boolean;
+    mentionCount?: number;
     lastMessageAt: string | null;
   }>;
   spaceUnreadCount: number;

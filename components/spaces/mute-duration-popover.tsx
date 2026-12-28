@@ -5,7 +5,7 @@ import { BellOff } from 'lucide-react';
 import type { MuteDuration } from '@/lib/spaces-api';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 
-const MUTE_DURATION_OPTIONS: ReadonlyArray<{ label: string; duration: MuteDuration }> = [
+export const MUTE_DURATION_OPTIONS: ReadonlyArray<{ label: string; duration: MuteDuration }> = [
   { label: 'For 1 Hour', duration: 'hour' },
   { label: 'For 8 Hours', duration: '8hours' },
   { label: 'For 1 Week', duration: 'week' },

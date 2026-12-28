@@ -117,6 +117,18 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
     await expect(alicePage.getByTestId('composer-lock-icon')).toBeVisible();
   });
 
+  test('Channel menus support timed mute and restoring hidden voice channels', async () => {
+    const voice = alicePage.getByTestId('channel-item-General');
+    await voice.click({ button: 'right' });
+    await alicePage.getByRole('menuitem', { name: 'Mute', exact: true }).hover();
+    await expect(alicePage.getByText('For 8 Hours')).toBeVisible();
+    await alicePage.getByRole('menuitem', { name: 'Hide channel' }).click();
+    await expect(voice).toBeHidden();
+    await alicePage.getByText('Hidden channels', { exact: true }).click();
+    await alicePage.getByRole('button', { name: 'General Show' }).click();
+    await expect(voice).toBeVisible();
+  });
+
   test('2. Click channel -> chat works (messages persist)', async () => {
     const composer = alicePage.getByPlaceholder('Message general');
     await expect(composer).toBeVisible({ timeout: 10000 });
@@ -269,6 +281,21 @@ test.describe.serial('Spaces E2E (Stage V3-6)', () => {
 
     // Both Alice and Bob are connected in the LiveKit voice room
     await expect(alicePage.getByText('2 connected').first()).toBeVisible({ timeout: 15000 });
+
+    const audio = alicePage.getByRole('button', { name: /^Audio for / }).first();
+    await audio.click();
+    await alicePage.getByLabel('Mute for me').check();
+    await alicePage.keyboard.press('Escape');
+    const documentStart = await alicePage.evaluate(() => performance.timeOrigin);
+    await alicePage.getByTestId('channel-item-general').click();
+    await expect(alicePage.getByTestId('channel-composer-box')).toBeVisible();
+    await expect(alicePage.getByTestId('voice-connected-panel')).toBeVisible();
+    await alicePage.goBack();
+    await expect(alicePage.getByTestId('voice-stage-status-badge')).toHaveText('Connected');
+    expect(await alicePage.evaluate(() => performance.timeOrigin)).toBe(documentStart);
+    await audio.click();
+    await expect(alicePage.getByLabel('Mute for me')).toBeChecked();
+    await alicePage.keyboard.press('Escape');
 
     // Disconnect cleanly before kick/ban tests
     await bobPage.getByTestId('leave-voice-channel-btn').click();

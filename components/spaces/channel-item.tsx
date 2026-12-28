@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   BellOff,
   GripVertical,
@@ -17,15 +17,13 @@ import {
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { MuteDuration, SpaceChannel } from '@/lib/spaces-api';
-import { useQueryClient } from '@tanstack/react-query';
-import { prefetchMessages } from '@/lib/message-prefetch';
 import { useRouter } from 'next/navigation';
 import { useVoiceState } from '@/hooks/useSpaces';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useUser } from '@/hooks/use-user';
 import { UserPopover } from '@/components/users/user-popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { MuteDurationPopover } from './mute-duration-popover';
+import { ChannelMenu } from './channel-menu';
 import { ChannelIcon } from './channel-icon';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 
@@ -134,7 +132,6 @@ export function ChannelItem({
   onMuteChannel,
 }: ChannelItemProps) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const activeVoice = useSpacesStore((s) => s.activeVoice);
   const liveParticipants = useSpacesStore((s) => s.participantsByChannel[channel.id]);
   const { data: remoteVoiceState } = useVoiceState(
@@ -143,12 +140,11 @@ export function ChannelItem({
     channel.kind === 'voice'
   );
   const isVoiceConnectedHere = activeVoice?.channelId === channel.id;
-  const [muteMenuOpen, setMuteMenuOpen] = useState(false);
 
   const handlePrefetchChannel = () => {
     if (isActive || !channel.conversationId || channel.kind === 'voice') return;
+    if (activeVoice) return;
     router.prefetch(`/spaces/${channel.spaceId}/channels/${channel.id}`);
-    prefetchMessages(queryClient, channel.conversationId);
   };
 
   const mergedParticipants = useMemo(() => {
@@ -224,26 +220,19 @@ export function ChannelItem({
 
   return (
     <div ref={setNodeRef} style={sortableStyle}>
-      <MuteDurationPopover
-        open={muteMenuOpen}
-        onOpenChange={setMuteMenuOpen}
-        title={`Mute #${channel.name}`}
-        unmuteLabel="Unmute Channel"
-        disabled={!onMuteChannel}
-        onSelectDuration={(duration) => onMuteChannel?.(channel.id, duration)}
+      <ChannelMenu
+        channel={channel}
+        isMuted={isMuted}
+        mute={onMuteChannel ? (duration) => onMuteChannel(channel.id, duration) : undefined}
+        edit={canManage ? () => onOpenSettings(channel) : undefined}
       >
         <div
-          onContextMenu={(e) => {
-            if (!onMuteChannel) return;
-            e.preventDefault();
-            setMuteMenuOpen(true);
-          }}
           className={cn(
             'group relative flex items-center justify-between px-2 py-1.5 rounded-xl border text-sm transition-colors cursor-pointer',
             isActive || isVoiceConnectedHere
               ? 'bg-foreground/[0.09] border-transparent text-foreground font-semibold before:absolute before:left-0 before:w-[3px] before:h-4 before:rounded-full before:bg-foreground'
               : unreadCount > 0 || mentionCount > 0
-              ? 'bg-transparent border-transparent text-foreground font-semibold hover:bg-foreground/5'
+              ? 'bg-foreground/[0.075] border-transparent text-foreground font-semibold hover:bg-foreground/10'
               : isMuted
               ? 'bg-transparent border-transparent text-muted-foreground/60 hover:bg-zinc-100 dark:hover:bg-[#1a1a1c]/60 hover:text-muted-foreground'
               : 'bg-transparent border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
@@ -292,21 +281,15 @@ export function ChannelItem({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {mentionCount > 0 ? (
+            {mentionCount > 0 && (
               <span
                 data-testid={`channel-mention-${channel.name}`}
-                className="min-w-[16px] h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center"
+                aria-label={`${mentionCount} mentions`}
+                className="min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center"
               >
                 {mentionCount > 99 ? '99+' : mentionCount}
               </span>
-            ) : unreadCount > 0 ? (
-              <span
-                data-testid={`channel-unread-${channel.name}`}
-                className="min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center"
-              >
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            ) : null}
+            )}
 
             {channel.kind === 'voice' && mergedParticipants.length > 0 && (
               <span className="text-[10px] text-emerald-600 font-medium px-1">
@@ -329,7 +312,7 @@ export function ChannelItem({
             )}
           </div>
         </div>
-      </MuteDurationPopover>
+      </ChannelMenu>
 
       {/* Show connected voice participants cleanly beneath voice channel (up to 4 + overflow) */}
       {channel.kind === 'voice' && mergedParticipants.length > 0 && (

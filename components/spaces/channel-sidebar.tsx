@@ -90,6 +90,7 @@ import {
 import { toast } from '@/components/ui/use-toast';
 import { cn, normalizeStorageUrl } from '@/lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useHiddenChannels } from './channel-menu';
 import { SidebarSearch } from './sidebar-search';
 import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
 import { CategoryGroup } from './category-group';
@@ -112,10 +113,9 @@ export function ChannelEvents({ spaceId, activeChannelId }: ChannelSidebarProps)
   const { data: detail } = useSpaceDetail(spaceId);
   const { data: profile } = useProfile();
   const { subscribeChannel, status: wsStatus } = useWsClient();
-  const { data: unreadData } = useSpaceUnread(spaceId);
+  const { data: unreadData, dataUpdatedAt, isFetchedAfterMount } = useSpaceUnread(spaceId);
   const setSpaceUnreadSnapshot = useSpacesStore((s) => s.setSpaceUnreadSnapshot);
   const incrementUnread = useSpacesStore((s) => s.incrementUnread);
-  const clearChannelUnread = useSpacesStore((s) => s.clearChannelUnread);
 
   // Subscribe to all visible text/announcement/forum channel conversations for unread tracking
   useEffect(() => {
@@ -127,25 +127,25 @@ export function ChannelEvents({ spaceId, activeChannelId }: ChannelSidebarProps)
     });
   }, [detail?.channels, wsStatus, subscribeChannel]);
 
-  // Hydrate persistent per-channel unread counts from server
+  // Only hydrate on a new snapshot. Switching tabs must not replay cached counts.
+  const activeId = React.useRef(activeChannelId);
+  activeId.current = activeChannelId;
   useEffect(() => {
-    if (!unreadData?.channels) return;
-    setSpaceUnreadSnapshot(
-      spaceId,
-      unreadData.channels.map((c) =>
-        c.channelId === activeChannelId
-          ? { channelId: c.channelId, unreadCount: 0, hasMention: false }
-          : c
-      )
-    );
-  }, [spaceId, activeChannelId, unreadData?.channels, setSpaceUnreadSnapshot]);
-
-  // Clear unread when navigating to active channel
-  useEffect(() => {
-    if (spaceId && activeChannelId) {
-      clearChannelUnread(spaceId, activeChannelId);
+    if (!unreadData?.channels || !isFetchedAfterMount) return;
+    for (const ch of unreadData.channels) {
+      if (!ch.unreadCount || !ch.conversationId) continue;
+      const key = ['messages', ch.conversationId];
+      const cached = queryClient.getQueryState(key);
+      if (cached && (!ch.lastMessageAt || Date.parse(ch.lastMessageAt) > cached.dataUpdatedAt)) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
     }
-  }, [spaceId, activeChannelId, clearChannelUnread]);
+    setSpaceUnreadSnapshot(spaceId, unreadData.channels.map((ch) =>
+      ch.channelId === activeId.current && !document.hidden
+        ? { ...ch, unreadCount: 0, hasMention: false, mentionCount: 0 }
+        : ch
+    ));
+  }, [spaceId, dataUpdatedAt, unreadData, isFetchedAfterMount, queryClient, setSpaceUnreadSnapshot]);
 
   // Increment unread badge for background channel messages (even if muted; toast suppressed)
   useWsEvent('message.new', (payload: WSMessageNewPayload) => {
@@ -153,7 +153,8 @@ export function ChannelEvents({ spaceId, activeChannelId }: ChannelSidebarProps)
     if (!convId || !detail?.channels) return;
     if (payload.message.senderId === profile?.userId || payload.message.kind === 'system') return;
     const targetCh = detail.channels.find((c) => c.conversationId === convId);
-    if (targetCh && targetCh.id !== activeChannelId) {
+    if (targetCh && (targetCh.id !== activeChannelId || document.hidden)) {
+      void queryClient.invalidateQueries({ queryKey: ['messages', convId], refetchType: 'none' });
       incrementUnread(spaceId, targetCh.id);
     }
   });
@@ -195,7 +196,6 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
 
   const unreadByChannel = useSpacesStore((s) => s.unreadByChannel);
   const mentionsByChannel = useSpacesStore((s) => s.mentionsByChannel);
-  const clearChannelUnread = useSpacesStore((s) => s.clearChannelUnread);
   const activeVoice = useSpacesStore((s) => s.activeVoice);
   const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
 
@@ -271,6 +271,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   const [channelSearch, setChannelSearch] = useState('');
   useEffect(() => setChannelSearch(''), [spaceId]);
   const filter = channelSearch.trim().toLowerCase();
+  const { hidden, toggle } = useHiddenChannels(spaceId);
   const grouped = useMemo(() => {
     if (!detail) return { categorized: [], uncategorized: [] };
     return groupChannelsByCategory(detail.categories, detail.channels);
@@ -279,13 +280,26 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
   // Search across collapsed categories, keeping the original drag order intact.
   const visibleChannels = useMemo(() => filter
     ? detail?.channels.filter((channel) => channel.name.toLowerCase().includes(filter)) ?? []
-    : grouped.uncategorized, [detail?.channels, filter, grouped.uncategorized]);
-  const visibleCategories = filter ? [] : grouped.categorized;
+    : grouped.uncategorized.filter((ch) => !hidden.includes(ch.id)), [detail?.channels, filter, grouped.uncategorized, hidden]);
+  const visibleCategories = filter ? [] : grouped.categorized.map((group) => ({
+    ...group, channels: group.channels.filter((ch) => !hidden.includes(ch.id)),
+  }));
+
+  const openChannel = (id: string) => {
+    const href = `/spaces/${spaceId}/channels/${id}`;
+    // The channel page already has the route code and space detail. During a call,
+    // skip the RSC round trip that can fall back to a document load on failure.
+    if (useSpacesStore.getState().activeVoice && activeChannelId &&
+        window.location.pathname === `/spaces/${spaceId}/channels/${activeChannelId}`) {
+      if (window.location.pathname !== href) window.history.pushState(null, '', href);
+      return;
+    }
+    router.push(href);
+  };
 
   const handleSelectChannel = async (channel: SpaceChannel) => {
     if (channel.kind !== 'voice') {
-      clearChannelUnread(spaceId, channel.id);
-      router.push(`/spaces/${spaceId}/channels/${channel.id}`);
+      openChannel(channel.id);
       return;
     }
 
@@ -318,7 +332,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         return;
       }
     }
-    router.push(`/spaces/${spaceId}/channels/${channel.id}`);
+    openChannel(channel.id);
   };
 
   const handleSidebarDragEnd = async (event: DragEndEvent) => {
@@ -642,6 +656,16 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
                   />
                 ))}
               </SortableContext>
+              {!filter && hidden.length > 0 && (
+                <details className="text-xs text-muted-foreground px-2">
+                  <summary className="cursor-pointer py-2">Hidden channels</summary>
+                  {detail.channels.filter((ch) => hidden.includes(ch.id)).map((ch) => (
+                    <button key={ch.id} type="button" className="flex justify-between w-full py-2 gap-2 hover:text-foreground" onClick={() => toggle(ch.id)}>
+                      <span className="truncate">{ch.name}</span> Show
+                    </button>
+                  ))}
+                </details>
+              )}
             </DndContext>
           )}
         </div>

@@ -1,11 +1,12 @@
 'use client';
 
+import { PersonalAudio } from '@/components/call/personal-audio';
+
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import '@livekit/components-styles';
 import {
   LiveKitRoom,
-  RoomAudioRenderer,
   StartAudio,
   useConnectionState,
   useLocalParticipant,
@@ -676,7 +677,7 @@ export function SpaceVoiceHost() {
   }
 
   return (
-    <div className="hidden" aria-hidden="true">
+    <div className="contents">
       <LiveKitRoom
         key={activeVoice.roomName}
         token={activeVoice.token}
@@ -689,11 +690,8 @@ export function SpaceVoiceHost() {
         onDisconnected={handleDisconnected}
         onError={handleRoomError}
       >
-        <StartAudio label="Click to enable voice audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
-        <RoomAudioRenderer
-          muted={isDeafened || serverDeafened}
-          volume={isDeafened || serverDeafened ? 0 : 1}
-        />
+        <StartAudio label="Click to enable voice audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-neutral-800 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
+        <PersonalAudio muted={isDeafened || serverDeafened} />
         <SpaceVoiceRoomBridge
           channelId={activeVoice.channelId}
           canPublish={activeVoice.canPublish}

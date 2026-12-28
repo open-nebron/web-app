@@ -265,14 +265,13 @@ async function performAuthedFetch(
     !path.includes('/analytics/verify-token')
   ) {
     try {
-      await authApi.refresh();
-      return await performAuthedFetch(path, {
-        ...options,
-        _retry: true,
-      });
+      // Another request may have refreshed the same expired token already.
+      if (token === useAuthStore.getState().accessToken) await authApi.refresh();
     } catch (refreshErr) {
       await handleRefreshFailure(refreshErr);
     }
+    // Errors from the resource itself must not sign the user out of a call.
+    return performAuthedFetch(path, { ...options, _retry: true });
   }
 
   if (!response.ok) {

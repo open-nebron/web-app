@@ -1,10 +1,12 @@
 'use client';
+import { CallIdentity } from './call-identity';
+
+import { PersonalAudio, ListenerControls } from '@/components/call/personal-audio';
 
 import React, { useState, useEffect, useRef } from 'react';
 import '@livekit/components-styles';
 import {
   LiveKitRoom,
-  RoomAudioRenderer,
   StartAudio,
   VideoTrack,
   useConnectionState,
@@ -239,7 +241,7 @@ function CallStageUI({
     return (
       <>
         <CallRoomSync connectedAt={connectedAt} onDurationTick={setDurationSeconds} />
-        <div className="w-full max-w-sm bg-card border shadow-2xl rounded-2xl p-6 text-center space-y-6 flex flex-col items-center relative">
+        <div className="w-full max-w-md bg-background border shadow-2xl rounded-3xl p-4 text-center space-y-4 flex flex-col items-center relative">
           <div className="w-full flex items-center justify-between text-xs text-muted-foreground px-1">
             <div className="flex items-center gap-1.5 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -278,25 +280,12 @@ function CallStageUI({
             </div>
           )}
 
-          <div className="relative my-2 flex flex-col items-center justify-center w-full rounded-2xl border border-zinc-800 bg-zinc-900/90 py-8 px-4 shadow-inner">
-            <Avatar className="w-24 h-24 ring-4 ring-emerald-500/40 border-2 border-zinc-950 shadow-xl">
-              <AvatarImage src={peerUser?.avatarUrl || undefined} alt={displayName} />
-              <AvatarFallback className="text-2xl font-bold bg-zinc-800 text-zinc-100">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-            <div className="mt-4 space-y-0.5 text-center">
-              <h3 className="text-lg font-bold tracking-tight text-white">{displayName}</h3>
-              {peerUser?.username ? (
-                <p className="text-xs text-zinc-400">@{peerUser.username}</p>
-              ) : null}
-              <p className="text-xs font-mono font-semibold tracking-wider text-emerald-400 pt-1">
-                {formattedDuration}
-              </p>
-            </div>
-          </div>
+          <CallIdentity name={displayName} user={peerUser} video={false} status={isReconnecting ? 'Reconnecting' : peerParticipant ? 'In call' : 'Waiting'} time={formattedDuration} />
 
-          <CallControls callId={callId} mode={mode} />
+          <CallControls callId={callId} mode={mode}>
+            <ListenerControls />
+            {peerParticipant && <ListenerControls identity={peerParticipant.identity} name={displayName} />}
+          </CallControls>
         </div>
       </>
     );
@@ -402,8 +391,11 @@ function CallStageUI({
         </div>
 
         {/* Bottom Controls */}
-        <div className="py-3 px-4 bg-card/90 backdrop-blur-md border-t flex justify-center shrink-0 z-20">
-          <CallControls callId={callId} mode={mode} />
+        <div className="py-3 px-2 bg-background border-t flex justify-center shrink-0 z-20">
+          <CallControls callId={callId} mode={mode}>
+            <ListenerControls />
+            {peerParticipant && <ListenerControls identity={peerParticipant.identity} name={displayName} />}
+          </CallControls>
         </div>
       </div>
     </>
@@ -509,8 +501,8 @@ export function ActiveCallScreen({
         className="w-full h-full flex flex-col items-center justify-center"
       >
         <CallMediaInitializer mode={mode} />
-        <StartAudio label="Click to enable call audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
-        <RoomAudioRenderer muted={isDeafened} volume={isDeafened ? 0 : 1} />
+        <StartAudio label="Click to enable call audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-neutral-800 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
+        <PersonalAudio muted={isDeafened} />
         <CallStageUI
           callId={callId}
           peerId={peerId}

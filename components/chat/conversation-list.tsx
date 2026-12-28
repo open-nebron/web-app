@@ -6,7 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { socialApi } from '@/lib/social-api';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { cn, normalizeStorageUrl } from '@/lib/utils';
 import { ConversationItem } from './conversation-item';
 import { CreateGroupDialog } from '@/components/groups/create-group-dialog';
 import { MemberPicker } from '@/components/groups/member-picker';
@@ -20,7 +22,8 @@ import {
 import { useConversations } from '@/hooks/use-conversations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatApi } from '@/lib/chat-api';
-import { spacesApi } from '@/lib/spaces-api';
+import { useUser } from '@/hooks/use-user';
+import { spacesApi, type ActiveFriendVoice } from '@/lib/spaces-api';
 import { useSpacesStore } from '@/lib/spaces-store';
 import { useAuthStore } from '@/lib/auth-store';
 import { useChatStore } from '@/lib/chat-store';
@@ -63,7 +66,7 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     isLoading,
     isError,
     refetch,
-  } = useConversations({ kind: filter });
+  } = useConversations({ kind: 'all' });
 
   const { data: pendingRequests = [] } = useQuery({
     queryKey: ['conversation-requests'],
@@ -75,24 +78,32 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     refetchOnWindowFocus: false,
   });
 
+  const userId = useAuthStore((s) => s.user?.userId);
+  const presence = useChatStore((s) => s.presenceByUser);
+  const { data: following } = useQuery({
+    queryKey: ['following', userId, 'activity'],
+    queryFn: () => socialApi.getFollowing(userId!, { limit: 100 }),
+    enabled: Boolean(userId && accessToken),
+    staleTime: 120_000,
+  });
   const friendMeta = useMemo(() => {
-    const map = new Map<string, { name: string; avatarUrl: string | null }>();
+    const map = new Map<string, Friend>();
+    for (const user of following ?? []) map.set(user.userId, { profile: user });
     for (const c of conversations) {
-      if (c.kind === 'direct' && c.peerProfile?.userId) {
-        map.set(c.peerProfile.userId, {
-          name: c.peerProfile.name || c.peerProfile.username || 'Friend',
-          avatarUrl: c.peerProfile.avatarUrl ?? null,
-        });
+      const id = c.peerUserId ?? c.peerProfile?.userId;
+      if (c.kind === 'direct' && id && !c.isPending &&
+          (c.requestState ?? c.request_state ?? 'active') === 'active') {
+        map.set(id, { profile: c.peerProfile ?? map.get(id)?.profile, conversationId: c.id });
       }
     }
     return map;
-  }, [conversations]);
+  }, [conversations, following]);
 
-  const friendIds = useMemo(() => Array.from(friendMeta.keys()).sort(), [friendMeta]);
+  const friendIds = useMemo(() => Array.from(friendMeta.keys()).slice(0, 500).sort(), [friendMeta]);
   const friendIdsKey = useMemo(() => friendIds.join(','), [friendIds]);
 
   const { data: activeVcData } = useQuery({
-    queryKey: ['active-friends-vc', friendIdsKey],
+    queryKey: ['active-friends-vc', userId, friendIdsKey],
     queryFn: () => spacesApi.getActiveFriendsInVoice(friendIds),
     enabled: Boolean(accessToken) && friendIds.length > 0,
     staleTime: 60 * 1000,
@@ -101,11 +112,21 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
     refetchOnWindowFocus: false,
   });
 
-  const activeInVc = activeVcData?.active || [];
+  const activeInVc = (activeVcData?.active ?? []).filter((entry) =>
+    entry.isCommonSpace && entry.canJoin && entry.channelId && entry.spaceId && friendMeta.has(entry.userId)
+  );
+  const inVoice = new Map(activeInVc.map((entry) => [entry.userId, entry]));
+  const online = [...inVoice.keys(), ...Array.from(friendMeta.keys()).filter((id) =>
+    !inVoice.has(id) && presence[id]?.status === 'online' && presence[id]?.state !== 'hidden'
+  )];
   const setActiveVoice = useSpacesStore((s) => s.setActiveVoice);
 
   const handleJoinFriendVc = async (entry: (typeof activeInVc)[number]) => {
     if (!entry.spaceId || !entry.channelId) return;
+    if (useSpacesStore.getState().activeVoice?.channelId === entry.channelId) {
+      router.push(`/spaces/${entry.spaceId}/channels/${entry.channelId}`);
+      return;
+    }
     try {
       const res = await spacesApi.joinVoiceChannel(entry.spaceId, entry.channelId);
       setActiveVoice({
@@ -137,7 +158,7 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
   // Sort unread first -> pinned -> latest, then filter by search query
   const filteredConversations = useMemo(() => {
     const sorted = sortConversations(
-      conversations,
+      filter === 'all' ? conversations : conversations.filter((c) => c.kind === filter),
       pinnedConversationIds,
       locallyUnreadConversationIds
     );
@@ -149,7 +170,7 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
       const last = (c.lastMessage?.body || '').toLowerCase();
       return name.includes(q) || peer.includes(q) || last.includes(q);
     });
-  }, [conversations, pinnedConversationIds, locallyUnreadConversationIds, searchQuery]);
+  }, [filter, conversations, pinnedConversationIds, locallyUnreadConversationIds, searchQuery]);
 
   const handleSelect = React.useCallback((conversationId: string) => {
     clearLocallyUnreadConversation(conversationId);
@@ -292,94 +313,20 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
         </div>
       </div>
 
-      {/* Active in VC strip */}
-      {activeInVc.length > 0 && !searchQuery.trim() && (
-        <div className="px-3 pt-2 pb-1 space-y-1.5 border-b border-border/50">
-          <div className="flex items-center gap-1.5 px-1">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-500">
-              Active in VC · {activeInVc.length}
-            </span>
-          </div>
-          <div className="space-y-1.5 pb-2">
-            {activeInVc.map((entry) => {
-              const meta = friendMeta.get(entry.userId);
-              const displayName = meta?.name || 'Friend';
-              const others = entry.others || [];
-              const otherNames = others.map((o) => o.name || o.username).filter(Boolean);
-              const withText =
-                otherNames.length > 0
-                  ? `with ${otherNames.slice(0, 2).join(', ')}${otherNames.length > 2 ? ` +${otherNames.length - 2}` : ''}`
-                  : null;
-              return (
-                <div
-                  key={entry.userId}
-                  className="flex items-center gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-2.5 py-2"
-                >
-                  <div className="relative shrink-0">
-                    {meta?.avatarUrl ? (
-                      <img
-                        src={meta.avatarUrl}
-                        alt={displayName}
-                        className="h-8 w-8 rounded-full object-cover ring-2 ring-emerald-500"
-                      />
-                    ) : (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold ring-2 ring-emerald-500">
-                        {displayName.slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
-                    <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-zinc-950">
-                      <Volume2 className="h-2 w-2" />
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-foreground">{displayName}</p>
-                    <p className="truncate text-[10px] text-emerald-400">
-                      {entry.canJoin
-                        ? `${entry.spaceName || 'Space'} · #${entry.channelName || 'Voice'}`
-                        : 'In a voice channel'}
-                    </p>
-                    {withText && (
-                      <div className="mt-0.5 flex items-center gap-1">
-                        <div className="flex -space-x-1.5">
-                          {others.slice(0, 3).map((o) =>
-                            o.avatarUrl ? (
-                              <img
-                                key={o.userId}
-                                src={o.avatarUrl}
-                                alt={o.name || o.username}
-                                className="h-3.5 w-3.5 rounded-full object-cover ring-1 ring-background"
-                              />
-                            ) : (
-                              <div
-                                key={o.userId}
-                                className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-muted text-[7px] font-bold ring-1 ring-background"
-                              >
-                                {(o.name || o.username || '?').slice(0, 1).toUpperCase()}
-                              </div>
-                            )
-                          )}
-                        </div>
-                        <span className="truncate text-[10px] text-muted-foreground">
-                          {withText}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  {entry.canJoin && entry.spaceId && entry.channelId && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => handleJoinFriendVc(entry)}
-                      className="h-6 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[10px] font-bold px-2.5 shrink-0"
-                    >
-                      Join
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+      {online.length > 0 && !searchQuery.trim() && (
+        <div aria-label="Online friends" role="region" className="flex shrink-0 gap-1 overflow-x-auto px-3 py-2 border-b border-border/50">
+          {online.map((id) => {
+            const friend = friendMeta.get(id)!;
+            const vc = inVoice.get(id);
+            return (
+              <ActivityFriend key={id} id={id} profile={friend.profile} vc={vc}
+                onClick={() => {
+                  if (vc) void handleJoinFriendVc(vc);
+                  else if (friend.conversationId) handleSelect(friend.conversationId);
+                  else if (friend.profile) void handleDirectUserSelect([friend.profile]);
+                }} />
+            );
+          })}
         </div>
       )}
 
@@ -505,5 +452,44 @@ export function ConversationList({ activeId, onSelect }: ConversationListProps) 
         <CreateGroupDialog open={createGroupOpen} onOpenChange={setCreateGroupOpen} />
       )}
     </div>
+  );
+}
+
+type Friend = { profile?: PublicUser; conversationId?: string };
+
+function ActivityFriend({ id, profile, vc, onClick }: {
+  id: string;
+  profile?: PublicUser;
+  vc?: ActiveFriendVoice;
+  onClick: () => void;
+}) {
+  // Share the same cached profile as ConversationItem for ID-only DM responses.
+  const { data } = useUser(profile ? undefined : id);
+  const user = profile ?? data;
+  const name = user?.name || user?.username || 'Friend';
+  const others = vc?.others?.map((o) => o.name || o.username).filter(Boolean).join(', ');
+  const label = vc
+    ? `Join ${name} in ${vc.spaceName} · ${vc.channelName}${others ? ' with ' + others : ''}`
+    : `Message ${name}`;
+  return (
+    <button type="button" title={label} aria-label={label}
+      onClick={onClick}
+      className={cn('flex shrink-0 items-center rounded-xl hover:bg-foreground/10 p-1.5',
+        vc ? 'gap-2 text-left bg-foreground/5 pr-3' : 'flex-col gap-1 w-16')}>
+      <span className="relative">
+        <Avatar className="size-9">
+          <AvatarImage src={normalizeStorageUrl(user?.avatarUrl) || undefined} />
+          <AvatarFallback>{name?.[0]}</AvatarFallback>
+        </Avatar>
+        <span className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-background bg-emerald-500" />
+      </span>
+      <span className="max-w-full truncate text-xs">
+        <span className="flex items-center gap-1 truncate font-medium">
+          {vc && <Volume2 className="size-3 text-emerald-500" />}{name}
+        </span>
+        {vc && <span className="block max-w-40 truncate text-muted-foreground">{vc.spaceName} · {vc.channelName}</span>}
+        {others && <span className="block max-w-40 truncate text-muted-foreground">With {others}</span>}
+      </span>
+    </button>
   );
 }

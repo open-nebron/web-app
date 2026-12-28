@@ -5,7 +5,7 @@ import { useUser } from '@/hooks/use-user';
 import { useCallStore } from '@/lib/call-store';
 import { voiceApi } from '@/lib/voice-api';
 import { soundEffects } from '@/lib/sound-effects';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { CallIdentity } from './call-identity';
 import { Button } from '@/components/ui/button';
 import { PhoneOff, Loader2 } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
@@ -71,7 +71,6 @@ export function OutgoingCallScreen({
   };
 
   const displayName = callee?.name || callee?.username || 'Calling...';
-  const initial = (displayName[0] || 'C').toUpperCase();
 
   const formattedTime = `${Math.floor(ringingSeconds / 60)}:${(ringingSeconds % 60)
     .toString()
@@ -79,27 +78,9 @@ export function OutgoingCallScreen({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-sm bg-card border shadow-2xl rounded-2xl p-6 text-center space-y-6 flex flex-col items-center">
-        {/* Pulsing avatar */}
-        <div className="relative my-2">
-          <div className="absolute inset-0 rounded-full bg-primary/20 animate-ping duration-1000 pointer-events-none" />
-          <Avatar className="w-24 h-24 border-4 border-background shadow-lg relative">
-            <AvatarImage src={callee?.avatarUrl || undefined} alt={displayName} />
-            <AvatarFallback className="text-2xl font-bold bg-primary/10 text-primary">
-              {initial}
-            </AvatarFallback>
-          </Avatar>
-        </div>
-
-        <div className="space-y-1">
-          <h3 className="text-lg font-bold tracking-tight">{displayName}</h3>
-          <p className="text-xs text-muted-foreground">
-            {callee?.username ? `@${callee.username}` : ''}
-          </p>
-          <p className="text-xs font-medium text-muted-foreground animate-pulse pt-1">
-            Calling ({mode === 'video' ? 'video' : 'voice'})... ({formattedTime})
-          </p>
-        </div>
+      <div className="w-full max-w-md bg-background border shadow-2xl rounded-3xl p-4 text-center space-y-4 flex flex-col items-center">
+        <CallIdentity name={displayName} user={callee} ringing video={mode === 'video'}
+          status={mode === 'video' ? "Calling · Video" : "Calling · Voice"} time={formattedTime} />
 
         {/* Cancel Button */}
         <div className="pt-2">

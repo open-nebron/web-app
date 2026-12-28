@@ -1,7 +1,7 @@
 import * as React from 'react';
 import dynamic from 'next/dynamic';
 import { AuthGuard } from '@/components/auth/auth-guard';
-import { AppShell } from '@/components/layout/app-shell';
+import { AppShell, VoiceSession } from '@/components/layout/app-shell';
 import { WsProvider } from '@/components/chat/ws-provider';
 import { ChatProvider } from '@/components/chat/chat-provider';
 import { CallProvider } from '@/components/call/call-provider';
@@ -34,6 +34,7 @@ export default function AppLayout({
       <WsProvider>
         <CallProvider>
           <ChatProvider>
+            <VoiceSession />
             <AppShell>{children}</AppShell>
             <SearchDialog />
             <KeyboardShortcutsDialog />

@@ -69,6 +69,7 @@ interface SpacesStoreState {
   pttKey: string;
   afkAutoMove: boolean;
   participantsByChannel: Record<string, VoiceRoomParticipant[]>;
+  readThrough: Record<string, number>;
   unreadByChannel: Record<string, number>;
   unreadBySpace: Record<string, number>;
   mentionsByChannel: Record<string, number>;
@@ -96,9 +97,9 @@ interface SpacesStoreState {
   incrementMention: (spaceId: string, channelId: string) => void;
   setSpaceUnreadSnapshot: (
     spaceId: string,
-    channels: Array<{ channelId: string; unreadCount: number; hasMention: boolean }>
+    channels: Array<{ channelId: string; unreadCount: number; hasMention: boolean; mentionCount?: number; lastMessageAt?: string | null }>
   ) => void;
-  clearChannelUnread: (spaceId: string, channelId: string) => void;
+  clearChannelUnread: (spaceId: string, channelId: string, createdAt?: string) => void;
   toggleCategoryCollapsed: (categoryId: string) => void;
 }
 
@@ -117,6 +118,7 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
   pttKey: '`',
   afkAutoMove: true,
   participantsByChannel: {},
+  readThrough: {},
   unreadByChannel: {},
   unreadBySpace: {},
   mentionsByChannel: {},
@@ -260,9 +262,14 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
       let spaceUnread = 0;
       let spaceMentions = 0;
       for (const ch of channels) {
+        if (ch.lastMessageAt && state.readThrough[ch.channelId] >= Date.parse(ch.lastMessageAt)) {
+          nextUnread[ch.channelId] = 0;
+          nextMentions[ch.channelId] = 0;
+          continue;
+        }
         nextUnread[ch.channelId] = ch.unreadCount;
         spaceUnread += ch.unreadCount;
-        const m = ch.hasMention ? Math.max(1, nextMentions[ch.channelId] || 0) : 0;
+        const m = ch.hasMention ? Math.max(1, ch.mentionCount ?? nextMentions[ch.channelId] ?? 0) : 0;
         nextMentions[ch.channelId] = m;
         spaceMentions += m;
       }
@@ -274,14 +281,17 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
       };
     }),
 
-  clearChannelUnread: (spaceId, channelId) =>
+  clearChannelUnread: (spaceId, channelId, createdAt) =>
     set((state) => {
       const prevCount = state.unreadByChannel[channelId] || 0;
       const prevMention = state.mentionsByChannel[channelId] || 0;
-      if (prevCount === 0 && prevMention === 0) return state;
+      const through = createdAt ? Date.parse(createdAt) : 0;
+      if (!prevCount && !prevMention && through <= (state.readThrough[channelId] || 0)) return state;
       const nextSpaceTotal = Math.max(0, (state.unreadBySpace[spaceId] || 0) - prevCount);
       const nextSpaceMentions = Math.max(0, (state.mentionsBySpace[spaceId] || 0) - prevMention);
       return {
+        readThrough: through > (state.readThrough[channelId] || 0)
+          ? { ...state.readThrough, [channelId]: through } : state.readThrough,
         unreadByChannel: {
           ...state.unreadByChannel,
           [channelId]: 0,

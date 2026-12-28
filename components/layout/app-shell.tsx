@@ -38,6 +38,12 @@ const VoiceChannelPanel = dynamic(
   { ssr: false }
 );
 
+// Only the connection boundary follows room changes. Page and drawer state stay outside.
+export const VoiceSession = React.memo(function VoiceSession() {
+  const joined = useSpacesStore((s) => Boolean(s.activeVoice));
+  return joined ? <SpaceVoiceHost /> : null;
+});
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -155,7 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const dx = end.clientX - start.x;
     const dy = Math.abs(end.clientY - start.y);
     const dt = Date.now() - start.time;
-    if (dx > 80 && dy < 60 && dt < 500 && pathname !== '/') {
+    if (!activeVoice && dx > 80 && dy < 60 && dt < 500 && pathname !== '/') {
       router.back();
     }
   };
@@ -303,9 +309,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {!desktop && <MobileBottomNav />}
-
-      {/* Persistent LiveKit voice connection across channel transitions */}
-      {activeVoice && <SpaceVoiceHost />}
 
       {/* Floating voice dock on mobile web when the sidebar drawer is closed (desktop already renders it in AppSidebar/ChannelSidebar) */}
       {!desktop && activeVoice && spaceId !== activeVoice.spaceId && (

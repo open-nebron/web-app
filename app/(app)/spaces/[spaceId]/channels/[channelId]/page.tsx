@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Bot,
@@ -225,10 +225,12 @@ function CompactMemberEntry({
 }
 
 export default function SpaceChannelPage() {
-  const params = useParams();
+  const [, , spaceId, , channelId] = usePathname().split('/');
+  return <ChannelContent key={channelId} spaceId={spaceId} channelId={channelId} />;
+}
+
+function ChannelContent({ spaceId, channelId }: { spaceId: string; channelId: string }) {
   const searchParams = useSearchParams();
-  const spaceId = params?.spaceId as string;
-  const channelId = params?.channelId as string;
   const showWelcomeParam = searchParams?.get('welcome') === '1';
 
   const { data: profile } = useProfile();
@@ -352,7 +354,8 @@ export default function SpaceChannelPage() {
     hasNextPage,
     fetchNextPage,
     deleteMessage,
-  } = useMessages(conversationId, { memberUserIds: spaceMemberIds });
+    markAsRead,
+  } = useMessages(conversationId, { memberUserIds: spaceMemberIds, explicitRead: true });
 
   const { sendMessage } = useSendMessage(conversationId, {
     encrypted: false,
@@ -428,11 +431,19 @@ export default function SpaceChannelPage() {
     subscribeChannel(conversationId);
   }, [conversationId, wsStatus, subscribeChannel]);
 
+  const latest = messages[messages.length - 1];
+  const latestId = latest?.id;
   useEffect(() => {
-    if (spaceId && channelId) {
-      clearChannelUnread(spaceId, channelId);
-    }
-  }, [spaceId, channelId, clearChannelUnread]);
+    if (!conversationId || !latestId || latestId.startsWith('temp-')) return;
+    const read = () => {
+      if (document.hidden) return;
+      clearChannelUnread(spaceId, channelId, latest?.createdAt);
+      void markAsRead(latestId);
+    };
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, [spaceId, channelId, conversationId, latestId, latest?.createdAt, clearChannelUnread, markAsRead]);
 
   const effectivePerms = useMemo(() => {
     try {
@@ -1172,44 +1183,46 @@ export default function SpaceChannelPage() {
                           ? 'bg-rose-500'
                           : 'bg-zinc-400 dark:bg-zinc-600';
                   return (
-                    <div
-                      key={bot.botId}
-                      data-testid={`bot-sidebar-item-${bot.botId}`}
-                      className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-foreground/5 transition-colors"
-                    >
-                      <div className="relative shrink-0">
-                        <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
-                          {bot.avatarUrl && (
-                            <AvatarImage src={normalizeStorageUrl(bot.avatarUrl)} alt={bot.name} />
-                          )}
-                          <AvatarFallback className="text-[11px] font-semibold bg-foreground/10 text-foreground">
-                            {(bot.name?.[0] || 'B').toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span
-                          className={cn(
-                            'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-100 dark:border-zinc-950',
-                            dotColor
-                          )}
-                          title={status}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[13px] font-semibold truncate text-foreground">
-                            {bot.name}
-                          </span>
-                          <span className="inline-flex items-center rounded bg-foreground/10 text-foreground px-1 py-0.5 text-[9px] font-bold uppercase shrink-0">
-                            BOT
-                          </span>
+                    <UserPopover key={bot.botId} userId={`bot:${bot.botId}`} botProfile={bot}>
+                      <button
+                        type="button"
+                        data-testid={`bot-sidebar-item-${bot.botId}`}
+                        className="w-full text-left flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-foreground/5 transition-colors"
+                      >
+                        <div className="relative shrink-0">
+                          <Avatar className="w-8 h-8 border border-border/70 dark:border-zinc-800">
+                            {bot.avatarUrl && (
+                              <AvatarImage src={normalizeStorageUrl(bot.avatarUrl)} alt={bot.name} />
+                            )}
+                            <AvatarFallback className="text-[11px] font-semibold bg-foreground/10 text-foreground">
+                              {(bot.name?.[0] || 'B').toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span
+                            className={cn(
+                              'absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-100 dark:border-zinc-950',
+                              dotColor
+                            )}
+                            title={status}
+                          />
                         </div>
-                        {pres?.activity && (
-                          <p className="text-[10px] text-muted-foreground truncate">
-                            {pres.activity}
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[13px] font-semibold truncate text-foreground">
+                              {bot.name}
+                            </span>
+                            <span className="inline-flex items-center rounded bg-foreground/10 text-foreground px-1 py-0.5 text-[9px] font-bold uppercase shrink-0">
+                              BOT
+                            </span>
+                          </div>
+                          {pres?.activity && (
+                            <p className="text-[10px] text-muted-foreground truncate">
+                              {pres.activity}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    </UserPopover>
                   );
                 })}
               </div>

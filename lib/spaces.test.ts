@@ -1,3 +1,4 @@
+import { useSpacesStore } from './spaces-store';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   DEFAULT_EVERYONE_PERMISSIONS,
@@ -170,5 +171,28 @@ describe('Spaces frontend utilities and API client (V3-6)', () => {
       '/api/spaces/spaces',
       expect.objectContaining({ headers: expect.any(Headers) })
     );
+  });
+});
+
+
+describe('Space read progress', () => {
+  it('keeps ping counts separate and rejects stale snapshots after reading', () => {
+    const store = useSpacesStore.getState();
+    const snapshot = [
+      { channelId: 'general', unreadCount: 4, hasMention: false },
+      { channelId: 'dev', unreadCount: 9, hasMention: true, mentionCount: 2, lastMessageAt: '2026-12-01T12:00:00Z' },
+    ];
+    store.setSpaceUnreadSnapshot('demo', snapshot);
+    expect(useSpacesStore.getState().mentionsByChannel.general).toBe(0);
+    expect(useSpacesStore.getState().mentionsBySpace.demo).toBe(2);
+    store.clearChannelUnread('demo', 'dev', snapshot[1].lastMessageAt);
+    store.setSpaceUnreadSnapshot('demo', snapshot);
+    expect(useSpacesStore.getState().unreadBySpace.demo).toBe(4);
+    expect(useSpacesStore.getState().mentionsBySpace.demo).toBe(0);
+    store.setSpaceUnreadSnapshot('demo', [
+      snapshot[0], { ...snapshot[1], lastMessageAt: '2026-12-01T12:01:00Z', unreadCount: 1, mentionCount: 1 },
+    ]);
+    expect(useSpacesStore.getState().mentionsBySpace.demo).toBe(1);
+    expect(useSpacesStore.getState().unreadBySpace.demo).toBe(5);
   });
 });

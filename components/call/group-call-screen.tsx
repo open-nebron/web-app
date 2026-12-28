@@ -1,10 +1,11 @@
 'use client';
 
+import { PersonalAudio, ListenerControls } from '@/components/call/personal-audio';
+
 import React, { useState, useEffect, useRef } from 'react';
 import '@livekit/components-styles';
 import {
   LiveKitRoom,
-  RoomAudioRenderer,
   StartAudio,
   useConnectionState,
   useParticipants,
@@ -122,13 +123,18 @@ function ParticipantCard({
   return (
     <div
       className={cn(
-        'relative flex flex-col items-center justify-center rounded-2xl bg-card/60 backdrop-blur-sm border transition-all duration-300 overflow-hidden aspect-video',
+        'relative flex flex-col items-center justify-center rounded-2xl bg-foreground/5 border transition-colors overflow-hidden aspect-video',
         compact ? 'min-h-[110px] max-h-[180px]' : 'min-h-[140px] max-h-[300px]',
         isSpeaking
           ? 'border-emerald-500 ring-2 ring-emerald-500/80 shadow-lg shadow-emerald-500/20'
           : 'border-border/60 shadow-sm'
       )}
     >
+      {!participant.isLocal && (
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
+          <ListenerControls identity={participant.identity} name={displayName} />
+        </div>
+      )}
       {isCameraEnabled && videoPublication ? (
         <div className="absolute inset-0 w-full h-full">
           <ParticipantContext.Provider value={participant}>
@@ -434,7 +440,8 @@ function GroupCallContent({
       </div>
 
       {/* Bottom Controls Bar */}
-      <div className="py-3 px-4 bg-card/90 backdrop-blur-md border-t flex items-center justify-center gap-3 shrink-0 z-20 flex-wrap">
+      <div className="py-3 px-2 bg-background border-t flex flex-wrap items-center justify-center gap-2 shrink-0 z-20">
+          <ListenerControls />
         <Button
           type="button"
           variant={isMicrophoneEnabled ? 'outline' : 'secondary'}
@@ -624,8 +631,8 @@ export function GroupCallScreen({
         className="w-full h-full flex flex-col"
       >
         <GroupCallMediaInitializer mode={mode} />
-        <StartAudio label="Click to enable call audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
-        <RoomAudioRenderer muted={isDeafened} volume={isDeafened ? 0 : 1} />
+        <StartAudio label="Click to enable call audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-neutral-800 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
+        <PersonalAudio muted={isDeafened} />
         <GroupCallContent
           callId={callId}
           roomName={roomName}

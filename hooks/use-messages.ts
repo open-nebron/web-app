@@ -28,7 +28,7 @@ import { toast } from '@/components/ui/use-toast';
 
 export function useMessages(
   conversationId: string,
-  options?: { memberUserIds?: string[] }
+  options?: { memberUserIds?: string[]; explicitRead?: boolean }
 ) {
   const queryClient = useQueryClient();
   const currentUserId = useAuthStore((s) => s.user?.userId || null);
@@ -218,7 +218,7 @@ export function useMessages(
           return old;
         }
       );
-      if (incoming.id && (typeof document === 'undefined' || !document.hidden)) {
+      if (!options?.explicitRead && incoming.id && (typeof document === 'undefined' || !document.hidden)) {
         if (status === 'connected') {
           void sendRead(conversationId, incoming.id).catch(() => undefined);
         } else {

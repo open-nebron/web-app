@@ -639,19 +639,28 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const seenPings = new Set<string>();
     const unsubSpaceMention = client.on('space.mention', (data: unknown) => {
       const raw = data as {
         payload?: {
           spaceId?: string;
           channelId?: string;
           senderId?: string;
+          messageId?: string;
           messagePreview?: string;
           muted?: boolean;
         };
       };
-      const payload = raw?.payload;
+      const payload = raw?.payload ?? (data as typeof raw.payload);
       if (!payload?.spaceId || !payload?.channelId) return;
 
+      if (payload.messageId) {
+        if (seenPings.has(payload.messageId)) return;
+        seenPings.add(payload.messageId);
+        if (seenPings.size > 500) seenPings.delete(seenPings.values().next().value!);
+      }
+      const path = `/spaces/${payload.spaceId}/channels/${payload.channelId}`;
+      if (!document.hidden && window.location.pathname === path) return;
       useChatStore.getState().incrementUnreadMentions();
       queryClient.invalidateQueries({ queryKey: ['mentions'] });
 

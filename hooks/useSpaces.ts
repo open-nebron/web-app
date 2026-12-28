@@ -431,7 +431,7 @@ export function useSpaceUnread(spaceId: string | undefined) {
     queryKey: spacesQueryKeys.unread(spaceId || ''),
     queryFn: () => spacesApi.getSpaceUnread(spaceId!),
     enabled: Boolean(spaceId),
-    staleTime: 60 * 1000,
+    refetchOnMount: 'always',
     refetchInterval: 60 * 1000,
   });
 }

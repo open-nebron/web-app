@@ -43,6 +43,15 @@ describe('apiFetch token refresh error handling', () => {
     expect(useAuthStore.getState().accessToken).toBe('initial-token');
   });
 
+  it('keeps a refreshed session when the retried resource is forbidden', async () => {
+    global.fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 401 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 403 }));
+    vi.spyOn(authApi, 'refresh').mockResolvedValueOnce({ accessToken: 'new-token', expiresIn: 900 });
+    await expect(apiFetch('/api/core/me')).rejects.toMatchObject({ status: 403 });
+    expect(useAuthStore.getState().status).toBe('authenticated');
+  });
+
   it('clears authenticated session when silent refresh returns 401', async () => {
     global.fetch = vi.fn().mockResolvedValueOnce(
       new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Expired' } }), {
