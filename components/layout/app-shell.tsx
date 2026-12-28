@@ -1,4 +1,6 @@
 'use client';
+import * as Sheet from '@radix-ui/react-dialog';
+import { useSearchStore } from '@/lib/search-store';
 import { FloatingCall } from '@/components/call/floating-call';
 import { WorkspaceControls } from './workspace-controls';
 
@@ -55,6 +57,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setDockEdge = useSpacesStore((s) => s.setDockEdge);
   const setDockAlign = useSpacesStore((s) => s.setDockAlign);
   const desktop = useDesktop();
+  const dragStart = useRef(0);
+  useEffect(() => {
+    const show = () => {
+      const bells = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid="notification-bell-button"]'));
+      (bells.find(b => b.offsetWidth) || bells[0])?.click();
+    };
+    window.addEventListener('notifications', show);
+    return () => window.removeEventListener('notifications', show);
+  }, []);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
@@ -278,13 +289,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Mobile Navigation Drawer */}
-      {!desktop && mobileNavOpen && (
-        <div className="fixed inset-0 z-modal flex md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={() => setMobileNavOpen(false)}
-          />
-          <div className="absolute inset-x-0 bottom-0 flex z-dropdown h-[90dvh] [&>aside]:h-full overflow-hidden rounded-t-3xl bg-card shadow-xl motion-safe:animate-in motion-safe:slide-in-from-bottom duration-200 [&>aside]:flex-1">
+      {!desktop && (
+        <Sheet.Root open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+          <Sheet.Portal>
+            <Sheet.Overlay className="fixed inset-0 z-modal bg-black/60"/>
+            <Sheet.Content aria-describedby={undefined} className="fixed inset-x-0 bottom-0 z-modal flex h-[88dvh] flex-col overflow-hidden rounded-t-3xl bg-card pb-[env(safe-area-inset-bottom)] shadow-xl motion-safe:animate-in motion-safe:slide-in-from-bottom duration-200">
+              <Sheet.Title className="sr-only">Navigation menu</Sheet.Title>
+              <div className="touch-none py-3" onTouchStart={e=>{dragStart.current=e.touches[0].clientY}}
+                onTouchEnd={e=>{if(e.changedTouches[0].clientY-dragStart.current>55)setMobileNavOpen(false)}}>
+                <div className="mx-auto h-1 w-12 rounded-full bg-foreground/30" />
+              </div>
+              <div className="flex gap-2 px-3 pb-3 pr-14 text-xs [&>*]:rounded-full [&>*]:bg-muted [&>*]:p-3">
+                <button onClick={()=>{setMobileNavOpen(false);requestAnimationFrame(()=>useSearchStore.getState().openSearch())}}>Search</button>
+                <Sheet.Close asChild><Link href="/spaces">Spaces</Link></Sheet.Close>
+                <Sheet.Close asChild><Link href="/chat/mentions">Mentions</Link></Sheet.Close>
+              </div>
+              <div className="flex min-h-0 flex-1 overflow-hidden [&>aside]:h-full [&>aside]:flex-1">
             <SpaceRail activeSpaceId={spaceId} forceVertical />
             {spaceId ? (
               <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />
@@ -301,8 +321,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <X className="w-4 h-4" />
             </Button>
-          </div>
-        </div>
+              </div>
+            </Sheet.Content>
+          </Sheet.Portal>
+        </Sheet.Root>
       )}
 
       {/* Desktop macOS-style floating bottom dock */}

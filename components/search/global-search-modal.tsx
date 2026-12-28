@@ -113,7 +113,23 @@ export function GlobalSearchModal() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const trimmedQuery = debouncedQuery.trim();
+  const commandMode = query.startsWith('>');
+  const trimmedQuery = commandMode ? '' : debouncedQuery.trim();
+  const [commandIndex, setCommandIndex] = useState(0);
+  const commands = [
+    ['Messages','/chat'], ['Spaces','/spaces'], ['Mentions','/chat/mentions'],
+    ['Notifications','notifications'], ['Appearance','appearance'], ['Settings','/settings'],
+    ['Profile','/profile'], ['Home','/'], ['Reels','/reels'], ['Live','/live'],
+  ].filter(([name]) => name.toLowerCase().includes(query.slice(1).trim().toLowerCase()));
+  const runCommand = (target:string) => {
+    closeSearch();
+    if (target.startsWith('/')) router.push(target);
+    else requestAnimationFrame(() => window.dispatchEvent(new Event(target)));
+  };
+  useEffect(() => { setCommandIndex(0); }, [query]);
+  useEffect(() => {
+    if (commandMode) document.getElementById('command-'+commandIndex)?.scrollIntoView({block:'nearest'});
+  }, [commandMode, commandIndex]);
   const effectiveTab: GlobalSearchTab = scope === 'conversation' ? 'messages' : activeTab;
 
   const {
@@ -128,7 +144,7 @@ export function GlobalSearchModal() {
   } = useGlobalSearchData({
     query: trimmedQuery,
     tab: effectiveTab,
-    enabled: isOpen,
+    enabled: isOpen && !commandMode,
     conversationId: scope === 'conversation' ? conversationId : null,
     limit: effectiveTab === 'all' ? 4 : 10,
   });
@@ -210,6 +226,18 @@ export function GlobalSearchModal() {
   }, [trimmedQuery, effectiveTab]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (commandMode) {
+      if (e.key === 'Escape') closeSearch();
+      if (!commands.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setCommandIndex((commandIndex + (e.key === 'ArrowDown' ? 1 : -1) + commands.length) % commands.length);
+      } else if (e.key === 'Enter' && commands[commandIndex]) {
+        e.preventDefault();
+        runCommand(commands[commandIndex][1]);
+      }
+      return;
+    }
     if (e.key === 'ArrowDown') {
       if (navActions.length === 0) return;
       e.preventDefault();
@@ -288,13 +316,19 @@ export function GlobalSearchModal() {
           )}
         </div>
 
+        {commandMode ? <div className="max-h-[50dvh] overflow-y-auto p-2">
+          {!commands.length && <p className="p-3 text-sm">No matching commands</p>}
+          {commands.map(([name, target], i) => <button key={name} id={'command-'+i}
+            className="block w-full rounded-lg px-4 py-2 text-left text-sm hover:bg-muted aria-current:bg-muted"
+            aria-current={i === commandIndex} onClick={()=>runCommand(target)}>{name}</button>)}
+        </div> : <>
         {!query && <div className="flex flex-wrap gap-2 border-b p-3 text-xs">
-          {['Messages', 'Spaces', 'Settings', 'Appearance'].map((name,i) =>
-            <button key={name} className="rounded-full bg-muted px-3 py-2 hover:bg-foreground/15" onClick={() => {
-              closeSearch();
-              if (i === 3) window.dispatchEvent(new Event('appearance'));
-              else router.push(['/chat','/spaces','/settings'][i]);
-            }}>{name}</button>)}
+          <button className="rounded-full bg-foreground text-background px-3 py-2" onClick={()=>{
+            setQuery('>');
+            document.querySelector<HTMLInputElement>('[data-testid="global-search-input"]')?.focus();
+          }}> &gt; Commands</button>
+          {commands.slice(0,5).map(([name,target]) =>
+            <button key={name} className="rounded-full bg-muted px-3 py-2 hover:bg-foreground/15" onClick={() => runCommand(target)}>{name}</button>)}
         </div>}
         {/* Scope toggle if triggered inside a chat conversation */}
         {conversationId && (
@@ -747,6 +781,7 @@ export function GlobalSearchModal() {
             </Link>
           </div>
         )}
+        </>}
       </DialogContent>
     </Dialog>
   );

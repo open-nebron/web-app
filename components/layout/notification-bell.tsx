@@ -1,5 +1,6 @@
 'use client';
 
+import { NotificationInbox } from './notification-inbox';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -71,7 +72,7 @@ export function NotificationBell({ className }: { className?: string }) {
 
   const listQuery = useQuery({
     queryKey: ['notifications', 'list'],
-    queryFn: () => notificationsApi.list(20),
+    queryFn: () => notificationsApi.list(50),
     enabled: enabled && open,
     staleTime: 10_000,
   });
@@ -179,7 +180,7 @@ export function NotificationBell({ className }: { className?: string }) {
         align="end"
         sideOffset={8}
         data-testid="notification-panel"
-        className="w-80 sm:w-96 p-0 overflow-hidden rounded-xl border bg-popover shadow-lg"
+        className="w-[min(96vw,24rem)] p-0 overflow-hidden rounded-xl border bg-popover shadow-lg"
       >
         <div className="flex items-center justify-between px-4 py-3 border-b">
           <div className="flex items-center gap-2">
@@ -200,7 +201,7 @@ export function NotificationBell({ className }: { className?: string }) {
               className="h-7 px-2 text-xs gap-1"
             >
               <CheckCheck className="h-3.5 w-3.5" />
-              <span>Mark all as read</span>
+              <span>Read alerts</span>
             </Button>
             <Link
               href="/settings/notifications"
@@ -213,10 +214,11 @@ export function NotificationBell({ className }: { className?: string }) {
           </div>
         </div>
 
-        <div className="flex gap-1 border-b p-2">{['All','Unread','Chat'].map(t =>
+        <div className="flex gap-1 border-b p-2">{['All','Unread','Chat','Mentions'].map(t =>
           <button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)} className="rounded-full px-3 py-1 text-xs aria-pressed:bg-muted">{t}</button>)}</div>
-        <div className="max-h-96 overflow-y-auto divide-y">
-          {listQuery.isLoading ? (
+        <div className="max-h-[min(60dvh,28rem)] overflow-y-auto divide-y">
+          {open && <NotificationInbox tab={tab} close={()=>setOpen(false)} />}
+          {tab === 'Mentions' || tab === 'Chat' ? null : listQuery.isLoading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="flex items-start gap-3">
@@ -231,7 +233,7 @@ export function NotificationBell({ className }: { className?: string }) {
           ) : items.length === 0 ? (
             <div className="py-10 px-4 text-center space-y-1.5">
               <Bell className="h-7 w-7 mx-auto text-muted-foreground/60" />
-              <p className="text-sm font-medium text-foreground">You&apos;re all caught up</p>
+              <p className="text-sm font-medium text-foreground">No other alerts</p>
               <p className="text-xs text-muted-foreground">
                 New messages, calls, likes, comments, and live alerts will show up here.
               </p>
