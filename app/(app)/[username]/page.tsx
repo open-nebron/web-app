@@ -22,6 +22,7 @@ import { usePublicProfile, useProfile } from '@/hooks/use-profile';
 import { useUserPosts, useMyLikedPosts } from '@/hooks/usePosts';
 import { useAuthStore } from '@/lib/auth-store';
 import { AppHeader } from '@/components/layout/app-header';
+import { ProfileCover } from '@/components/profile/profile-cover';
 import { ProfileHeader } from '@/components/profile/profile-header';
 import { ProfileTabs, type ProfileTabKey } from '@/components/profile/profile-tabs';
 import { FollowButton } from '@/components/social/FollowButton';
@@ -231,13 +232,6 @@ export default function PublicProfilePage() {
     }
   };
 
-  const handleReport = () => {
-    toast({
-      title: 'Report submitted',
-      description: `Thank you. Our safety team will review @${profile?.username || username}.`,
-    });
-  };
-
   if (isLoading) {
     return (
       <div>
@@ -299,17 +293,17 @@ export default function PublicProfilePage() {
     const display = profile.name || profile.username;
     return (
       <div>
-        <AppHeader title={`@${profile.username}`} />
-        <div className="h-44 w-full bg-gradient-to-r from-primary/15 via-muted to-primary/10 border-b" />
-        <div className="max-w-4xl mx-auto px-6 pb-10">
-          <div className="-mt-14 mb-4 flex items-end justify-between gap-4">
+        <div className="hidden md:block"><AppHeader title={`@${profile.username}`} /></div>
+        <div className="mx-auto max-w-5xl px-3 sm:px-6 pt-4 pb-10">
+          <ProfileCover plan={profile.premiumPlan} />
+          <div className="relative -mt-12 mb-4 px-3 flex flex-wrap items-end justify-between gap-4">
             <Avatar className="h-28 w-28 border-4 border-background shadow-md">
               <AvatarImage src={profile.avatarUrl || undefined} alt={profile.username} />
               <AvatarFallback className="text-2xl font-bold">
                 {display.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <div className="flex items-center gap-2 pb-1">
+            <div className="flex flex-wrap items-center gap-2 pb-1 [&_button]:rounded-full max-sm:[&_button]:px-2 max-sm:[&_button]:h-10">
               <FollowButton
                 userId={profile.userId}
                 initialIsFollowing={false}
@@ -325,13 +319,13 @@ export default function PublicProfilePage() {
                 className="gap-2"
               >
                 <MessageSquare className="h-4 w-4" />
-                {isStartingChat ? 'Opening...' : 'Send Message'}
+                {isStartingChat ? 'Opening...' : 'Message'}
               </Button>
-              <ProfileQrDialog profile={profile} />
+              <ProfileQrDialog profile={profile} label="Share" />
             </div>
           </div>
 
-          <div className="space-y-1.5 mb-5">
+          <div className="space-y-1.5 mb-5 px-3 [overflow-wrap:anywhere]">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-2xl font-bold tracking-tight">{display}</h1>
               <VerifiedBadge verified={profile.verified} category={profile.verificationCategory} />
@@ -383,33 +377,17 @@ export default function PublicProfilePage() {
 
   return (
     <div>
-      <AppHeader title={`@${profile.username}`} />
+      <div className="hidden md:block"><AppHeader title={`@${profile.username}`} /></div>
       <ProfileHeader
         profile={profile}
         isOwnProfile={isSelf}
-        onSelectTab={(t) => handleTabChange(t)}
-      />
-
-      <div className="max-w-4xl mx-auto px-4 md:px-6 pt-5 space-y-4">
-        {isSelf && profile.isPrivate && (
-          <div className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground font-medium">
-            <Lock className="w-3.5 h-3.5" />
-            <span>Private account</span>
-          </div>
-        )}
-        {dmNotAllowed && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-foreground">
-            You need to be followed by {profile.name || profile.username} to message them.
-          </div>
-        )}
-        {/* Actions bar for other users: Message + More (Block / Mute / Report / Share) */}
-        {!isSelf && (
-          <div className="flex flex-wrap items-center gap-2.5">
+        visitorActions={(report) => (
+          <>
             <Button
               onClick={handleStartChat}
               disabled={isStartingChat || isBlocked}
               size="sm"
-              className="gap-2"
+              variant="outline" className="gap-2"
             >
               <MessageSquare className="h-4 w-4" />
               {isStartingChat ? 'Opening...' : 'Message'}
@@ -424,7 +402,7 @@ export default function PublicProfilePage() {
                   aria-label="More profile options"
                   data-testid="profile-more-menu-btn"
                 >
-                  <MoreHorizontal className="h-4 w-4" />
+                  <MoreHorizontal className="h-4 w-4" /><span className="ml-2 sm:hidden">More</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
@@ -469,7 +447,7 @@ export default function PublicProfilePage() {
                   )}
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={handleReport}
+                  onClick={report}
                   className="text-destructive focus:text-destructive"
                 >
                   <Flag className="h-4 w-4 mr-2" />
@@ -477,6 +455,20 @@ export default function PublicProfilePage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          </>)}
+        onSelectTab={(t) => handleTabChange(t)}
+      />
+
+      <div className="max-w-5xl mx-auto px-5 sm:px-11 pt-4 empty:hidden space-y-4">
+        {isSelf && profile.isPrivate && (
+          <div className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-muted text-muted-foreground font-medium">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Private account</span>
+          </div>
+        )}
+        {dmNotAllowed && (
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-foreground">
+            You need to be followed by {profile.name || profile.username} to message them.
           </div>
         )}
       </div>

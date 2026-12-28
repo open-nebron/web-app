@@ -14,6 +14,7 @@ import {
   LogIn,
   MessageCircle,
 } from 'lucide-react';
+import { ProfileCover } from '@/components/profile/profile-cover';
 import { cn } from '@/lib/utils';
 
 interface PublicAuthor {
@@ -108,7 +109,7 @@ function PublicTopBar({ returnTo }: { returnTo: string }) {
       </Link>
       <Link
         href={`/login?returnTo=${encodeURIComponent(returnTo)}`}
-        className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
+        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-neutral-200 transition-colors"
       >
         <LogIn className="h-3.5 w-3.5" /> Sign In
       </Link>
@@ -406,110 +407,91 @@ export function PublicProfileView({ username }: { username: string }) {
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
       <PublicTopBar returnTo={returnTo} />
-      <main className="mx-auto w-full max-w-4xl px-4 py-8 space-y-6">
-        {/* Profile Header — no activity / online status shown */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-          {profile.avatarUrl ? (
-            <img
-              src={profile.avatarUrl}
-              alt={displayName}
-              className="h-24 w-24 rounded-full object-cover border border-zinc-800 shrink-0"
-            />
-          ) : (
-            <div className="flex h-24 w-24 items-center justify-center rounded-full bg-zinc-800 text-xl font-bold text-zinc-200 shrink-0">
-              {getInitials(displayName)}
+      <main className="mx-auto w-full max-w-5xl px-3 sm:px-6 py-5 space-y-6">
+        <section>
+          <ProfileCover />
+          <div className="px-2 sm:px-5">
+            <div className="relative -mt-12 flex items-end justify-between gap-2">
+              <div className="grid size-24 sm:size-28 shrink-0 place-items-center rounded-full border-4 border-[#09090b] bg-neutral-800 text-3xl font-bold overflow-hidden">
+                {profile.avatarUrl ? <img src={profile.avatarUrl} alt={displayName} className="size-full object-cover"/> : getInitials(displayName)}
+              </div>
+              <Link href={`/login?returnTo=${encodeURIComponent(returnTo)}`}
+                className="mb-1 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-neutral-200">
+                Follow on Nebron
+              </Link>
             </div>
-          )}
-          <div className="flex-1 text-center sm:text-left space-y-2 min-w-0">
-            <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-              <h1 className="text-xl font-bold text-zinc-100 truncate">{displayName}</h1>
-              {profile.verified && <CheckCircle2 className="h-4 w-4 text-indigo-400 shrink-0" />}
-            </div>
-            <p className="text-sm text-zinc-400">@{profile.username}</p>
-            {profile.bio && (
-              <p className="whitespace-pre-wrap break-words text-sm text-zinc-300 max-w-xl">
-                {profile.bio}
-              </p>
-            )}
-            <div className="flex items-center justify-center sm:justify-start gap-5 text-sm pt-1">
-              <span>
-                <strong className="text-zinc-100">{profile.followerCount}</strong>{' '}
-                <span className="text-zinc-500">followers</span>
-              </span>
-              <span>
-                <strong className="text-zinc-100">{profile.followingCount}</strong>{' '}
-                <span className="text-zinc-500">following</span>
-              </span>
+            <h1 className="mt-4 text-2xl sm:text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">
+              {displayName} {profile.verified && <CheckCircle2 aria-label="Verified" className="inline size-5" />}
+            </h1>
+            <p className="mt-1 text-sm text-neutral-400 break-all">@{profile.username}</p>
+            {profile.bio && <p className="mt-3 max-w-2xl whitespace-pre-line break-words text-sm leading-relaxed">{profile.bio}</p>}
+            <div className="mt-6 flex rounded-2xl bg-white/5 py-4 text-center text-xs text-neutral-400 divide-x divide-white/10">
+              {Object.entries({Followers: profile.followerCount, Following: profile.followingCount}).map(([label,value]) =>
+                <div key={label} className="flex-1"><strong className="block text-xl text-white tabular-nums">{value ?? 0}</strong>{label}</div>)}
             </div>
           </div>
-          <Link
-            href={`/login?returnTo=${encodeURIComponent(returnTo)}`}
-            className="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition-colors"
-          >
-            Follow on Nebron
-          </Link>
-        </div>
+        </section>
 
         {profile.isPrivate ? (
           <div className="rounded-2xl border border-zinc-800 bg-[#0d0d10] p-10 text-center space-y-2">
-            <Lock className="h-8 w-8 text-zinc-500 mx-auto" />
+            <Lock className="h-8 w-8 text-neutral-400 mx-auto" />
             <p className="text-sm font-medium text-zinc-200">This account is private</p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-neutral-400">
               Sign in and follow @{profile.username} to see their posts and reels.
             </p>
           </div>
         ) : (
           <>
-            <div className="flex border-b border-zinc-800 gap-6">
+            <div className="flex gap-1 rounded-full border border-white/10 p-1">
               <button
                 type="button"
                 onClick={() => setTab('posts')}
                 className={cn(
-                  'inline-flex items-center gap-1.5 pb-2.5 text-sm font-medium border-b-2 transition-colors',
+                  'inline-flex flex-1 justify-center items-center rounded-full gap-2 py-2.5 text-sm font-medium transition-colors',
                   tab === 'posts'
-                    ? 'border-indigo-500 text-zinc-100'
-                    : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                    ? 'bg-white text-black'
+                    : 'text-neutral-400 hover:text-white'
                 )}
               >
-                <Grid3X3 className="h-4 w-4" /> Posts ({posts.length})
+                <Grid3X3 className="h-4 w-4" /> Posts
               </button>
               <button
                 type="button"
                 onClick={() => setTab('reels')}
                 className={cn(
-                  'inline-flex items-center gap-1.5 pb-2.5 text-sm font-medium border-b-2 transition-colors',
+                  'inline-flex flex-1 justify-center items-center rounded-full gap-2 py-2.5 text-sm font-medium transition-colors',
                   tab === 'reels'
-                    ? 'border-indigo-500 text-zinc-100'
-                    : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                    ? 'bg-white text-black'
+                    : 'text-neutral-400 hover:text-white'
                 )}
               >
-                <Film className="h-4 w-4" /> Reels ({reels.length})
+                <Film className="h-4 w-4" /> Reels
               </button>
             </div>
 
             {tab === 'posts' ? (
               posts.length === 0 ? (
-                <p className="text-center text-sm text-zinc-500 py-10">No posts yet.</p>
+                <p className="text-center text-sm text-neutral-400 py-10">No posts yet.</p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {posts.map((p) => (
                     <Link
                       key={p.id}
                       href={`/posts/${p.id}`}
-                      className="group rounded-xl border border-zinc-800 bg-[#0d0d10] overflow-hidden hover:border-zinc-700 transition-colors flex flex-col"
+                      className="group rounded-2xl border border-neutral-800 bg-[#141414] min-h-40 overflow-hidden hover:border-zinc-700 transition-colors flex flex-col"
                     >
                       {p.imageUrl && (
                         <img
-                          src={p.imageUrl}
+                          loading="lazy" src={p.imageUrl}
                           alt=""
                           className="h-48 w-full object-cover bg-black"
                         />
                       )}
                       <div className="p-3 space-y-2 flex-1 flex flex-col justify-between">
-                        <p className="text-xs text-zinc-200 line-clamp-3">
+                        <p className="text-sm text-neutral-200 break-words line-clamp-4">
                           {p.body || 'View post'}
                         </p>
-                        <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+                        <div className="flex items-center gap-3 text-[11px] text-neutral-400">
                           <span className="inline-flex items-center gap-1">
                             <Heart className="h-3 w-3" /> {p.likeCount}
                           </span>
@@ -523,7 +505,7 @@ export function PublicProfileView({ username }: { username: string }) {
                 </div>
               )
             ) : reels.length === 0 ? (
-              <p className="text-center text-sm text-zinc-500 py-10">No reels yet.</p>
+              <p className="text-center text-sm text-neutral-400 py-10">No reels yet.</p>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {reels.map((r) => (
@@ -534,7 +516,7 @@ export function PublicProfileView({ username }: { username: string }) {
                   >
                     {r.thumbnailUrl ? (
                       <img
-                        src={r.thumbnailUrl}
+                        loading="lazy" src={r.thumbnailUrl}
                         alt={r.caption || 'Reel'}
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform"
                       />

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { Grid3X3, Film, Heart, UserRound } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -64,15 +65,15 @@ export function ProfileTabs({
       ];
 
   return (
-    <div id="profile-posts" className="max-w-4xl mx-auto px-4 md:px-6 py-6 space-y-6">
-      {/* Underline tabs bar with smooth sliding active indicator */}
+    <div id="profile-posts" className="max-w-5xl scroll-mt-20 mx-auto px-3 sm:px-6 py-5 space-y-5">
       <div
         role="tablist"
         aria-label="Profile sections"
-        className="flex items-center border-b gap-2 overflow-x-auto"
+        className="flex items-center gap-1 rounded-full border p-1"
         data-testid="profile-tabs-list"
       >
         {tabItems.map((tab) => {
+          const Icon = {posts: Grid3X3, reels: Film, likes: Heart, about: UserRound}[tab.id];
           const isActive = activeTab === tab.id;
           return (
             <button
@@ -83,16 +84,17 @@ export function ProfileTabs({
               onClick={() => onTabChange(tab.id)}
               data-testid={`profile-tab-${tab.id}`}
               className={cn(
-                'relative px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap',
-                isActive ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
+                'relative isolate flex flex-1 items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap',
+                isActive ? 'text-background font-semibold' : 'text-muted-foreground hover:text-foreground'
               )}
             >
+              <Icon className="hidden sm:block size-4" />
               <span>{tab.label}</span>
               {isActive && (
                 <motion.span
                   layoutId={`profile-tab-underline-${profile.userId}`}
-                  transition={prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 450, damping: 32 }}
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full"
+                  transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18 }}
+                  className="absolute inset-0 -z-10 bg-foreground rounded-full"
                 />
               )}
             </button>

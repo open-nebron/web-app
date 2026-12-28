@@ -51,7 +51,7 @@ export function ProfilePostGrid({
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-3 gap-1 sm:gap-2" data-testid="profile-posts-skeleton">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3" data-testid="profile-posts-skeleton">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
           <Skeleton key={i} className="aspect-square w-full rounded-lg" />
         ))}
@@ -63,9 +63,9 @@ export function ProfilePostGrid({
     return (
       <div
         data-testid="profile-posts-empty"
-        className="min-h-[280px] flex flex-col items-center justify-center text-center border rounded-xl bg-muted/20 px-4 py-8 space-y-2"
+        className="min-h-[190px] flex flex-col items-center justify-center text-center border border-dashed rounded-3xl bg-muted/10 px-4 py-8 space-y-2"
       >
-        <FileText className="w-12 h-12 text-muted-foreground" />
+        <FileText className="size-9 text-muted-foreground" />
         <p className="text-lg font-medium text-foreground">{emptyMessage}</p>
         <p className="text-sm text-muted-foreground max-w-sm text-center">{emptyDescription}</p>
       </div>
@@ -114,13 +114,13 @@ export function ProfilePostGrid({
         />
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-1 sm:gap-2" data-testid="profile-post-grid">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3" data-testid="profile-post-grid">
             {posts.map((post) => (
               <Link
                 key={post.id}
                 href={`/posts/${post.id}`}
                 data-testid={`profile-post-tile-${post.id}`}
-                className="group relative aspect-square rounded-lg overflow-hidden border bg-card hover:border-primary/50 transition-colors"
+                className="group relative aspect-square rounded-2xl overflow-hidden border bg-card hover:border-primary/50 transition-colors"
               >
                 {post.imageUrl ? (
                   <OptimizedImage
@@ -128,11 +128,11 @@ export function ProfilePostGrid({
                     alt={post.body || 'Post media'}
                     fill
                     sizes="(max-width: 768px) 33vw, 280px"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                   />
                 ) : (
-                  <div className="w-full h-full p-2.5 sm:p-3 flex flex-col justify-between bg-muted/30 text-left">
-                    <p className="text-[11px] sm:text-xs text-foreground/90 line-clamp-4 sm:line-clamp-5 leading-snug">
+                  <div className="w-full h-full p-3 sm:p-5 flex flex-col justify-between bg-muted/30 text-left">
+                    <p className="text-sm sm:text-base break-words text-foreground/90 line-clamp-4 sm:line-clamp-5 leading-snug">
                       {post.body}
                     </p>
                     <span className="text-[10px] text-muted-foreground hidden sm:inline">

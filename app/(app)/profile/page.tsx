@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Pencil, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { useProfile } from '@/hooks/use-profile';
 import { useUserPosts, useMyLikedPosts } from '@/hooks/usePosts';
 import { AppHeader } from '@/components/layout/app-header';
@@ -52,7 +52,7 @@ export default function ProfilePage() {
   if (isLoading || !profile) {
     return (
       <div>
-        <AppHeader title="Profile" />
+        <AppHeader title="My profile" />
         <div className="space-y-6">
           <Skeleton className="h-64 w-full" />
           <div className="max-w-4xl mx-auto px-4 md:px-6 space-y-4">
@@ -81,19 +81,11 @@ export default function ProfilePage() {
 
   return (
     <div>
+      <div className="hidden md:block">
       <AppHeader
-        title="Profile"
+        title="My profile"
         actions={
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setInlineEditing((v) => !v)}
-            >
-              <Pencil className="mr-2 h-4 w-4" />
-              {inlineEditing ? 'Close Editor' : 'Edit Profile'}
-            </Button>
             <Button asChild variant="ghost" size="icon" aria-label="Full profile settings">
               <Link href="/profile/edit">
                 <Settings className="h-4 w-4" />
@@ -102,6 +94,7 @@ export default function ProfilePage() {
           </div>
         }
       />
+      </div>
 
       <ProfileHeader
         profile={profile}
