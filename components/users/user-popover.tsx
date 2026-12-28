@@ -20,6 +20,7 @@ import { chatApi } from '@/lib/chat-api';
 import { toast } from '@/components/ui/use-toast';
 import { MessageSquare, QrCode, ShieldAlert, VolumeX, UserCheck } from 'lucide-react';
 import { FollowButton } from '@/components/social/FollowButton';
+import { ConnectedSocials } from '@/components/profile/connected-socials';
 import { ProfileQrDialog } from '@/components/social/profile-qr-dialog';
 import { normalizeStorageUrl } from '@/lib/utils';
 import { BlockUserMenu } from './block-user-menu';
@@ -198,6 +199,8 @@ export function UserPopover({ userId, children, spaceContext, botProfile }: User
                 {user.bio}
               </p>
             )}
+
+            <ConnectedSocials accounts={user?.connectedAccounts} />
 
             {user && (user.followerCount !== undefined || user.followingCount !== undefined) && (
               <div className="flex items-center gap-4 text-xs text-muted-foreground">

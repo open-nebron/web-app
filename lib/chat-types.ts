@@ -202,6 +202,8 @@ export interface ConversationInvite {
   uses: number;
 }
 
+import type { ConnectedSocialAccount } from './types';
+
 export interface PublicUser {
   userId: string;
   username: string;
@@ -221,6 +223,7 @@ export interface PublicUser {
   postCount?: number;
   isFollowingViewer?: boolean;
   isFollowedByViewer?: boolean;
+  connectedAccounts?: ConnectedSocialAccount[];
   createdAt?: string;
 }
 
