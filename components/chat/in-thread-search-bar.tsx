@@ -14,6 +14,12 @@ interface InThreadSearchBarProps {
   conversationId?: string;
   isEncrypted?: boolean;
   messages: ChatMessage[];
+  members?: Array<{
+    userId: string;
+    name?: string | null;
+    nickname?: string | null;
+    username?: string | null;
+  }>;
   hasOlder: boolean;
   loadingOlder: boolean;
   loadOlder: () => Promise<{ isError: boolean }>;
@@ -27,6 +33,7 @@ export function InThreadSearchBar({
   conversationId,
   isEncrypted = false,
   messages,
+  members,
   hasOlder,
   loadingOlder,
   loadOlder,
@@ -115,6 +122,22 @@ export function InThreadSearchBar({
     setMatchIndex(0);
   }, [query, sender, date, kind]);
 
+  const senders = useMemo(() => {
+    if (!open) return [];
+    const names = new Map(
+      messages.map((m) => [
+        m.senderId,
+        m.senderProfile?.name || m.senderProfile?.username || m.senderId,
+      ]),
+    );
+    for (const m of members ?? [])
+      names.set(m.userId, m.nickname || m.name || m.username || names.get(m.userId) || m.userId);
+    return Array.from(names.entries());
+  }, [members, messages, open]);
+
+  const remaining = useRef(0);
+  const oldest = messages[0]?.createdAt;
+  const pastDate = Boolean(date && oldest && new Date(oldest) < new Date(date + 'T00:00'));
   const [scan, setScan] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -124,12 +147,13 @@ export function InThreadSearchBar({
   // Use the normal history pipeline so encrypted text never leaves the device.
   useEffect(() => {
     if (!open || scan === null || loadingOlder) return;
-    if (matchedIds.length > scan || !hasOlder) {
+    if (matchedIds.length > scan || !hasOlder || pastDate || remaining.current <= 0) {
       if (matchedIds.length > scan) setMatchIndex(scan);
       setScan(null);
       return;
     }
     const timer = setTimeout(() => {
+      remaining.current--;
       void loadOlder().then((result) => {
         if (result.isError) {
           setScan(null);
@@ -138,7 +162,7 @@ export function InThreadSearchBar({
       });
     }, 250);
     return () => clearTimeout(timer);
-  }, [open, scan, hasOlder, loadingOlder, loadOlder, matchedIds.length, messages.length]);
+  }, [open, scan, hasOlder, pastDate, loadingOlder, loadOlder, matchedIds.length, messages.length]);
 
   const scrollToMatch = (idx: number) => {
     const id = matchedIds[idx];
@@ -189,14 +213,7 @@ export function InThreadSearchBar({
               onChange={(e) => setSender(e.target.value)}
             >
               <option value="">Everyone</option>
-              {Array.from(
-                new Map(
-                  messages.map((m) => [
-                    m.senderId,
-                    m.senderProfile?.name || m.senderProfile?.username || m.senderId,
-                  ]),
-                ).entries(),
-              ).map(([id, name]) => (
+              {senders.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
@@ -213,11 +230,12 @@ export function InThreadSearchBar({
               <option value="file">Attachments</option>
               <option value="link">Links</option>
             </select>
-            {hasOlder && (
+            {hasOlder && !pastDate && (
               <button
                 type="button"
                 onClick={() => {
                   setFailed(false);
+                  remaining.current = filtered || query.trim() ? 20 : 1;
                   setScan(scan === null ? matchedIds.length : null);
                 }}
               >

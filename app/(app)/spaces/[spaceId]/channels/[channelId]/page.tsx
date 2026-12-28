@@ -64,6 +64,7 @@ import {
   type PendingEncryptFailure,
 } from '@/components/chat/encryption-failure-dialog';
 import { useWsClient, useWsEvent } from '@/hooks/use-ws';
+import { InThreadSearchBar } from '@/components/chat/in-thread-search-bar';
 import { useSearchStore } from '@/lib/search-store';
 import {
   getDesktopWorkspaceHeightClass,
@@ -290,6 +291,12 @@ function ChannelContent({ spaceId, channelId }: { spaceId: string; channelId: st
   React.useEffect(() => setShowMemberList(undefined), [wide]);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
   const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  useEffect(() => {
+    setFindOpen(false);
+    setFindQuery('');
+  }, [channelId]);
   const openSearch = useSearchStore((s) => s.openSearch);
   const [activeThread, setActiveThread] = useState<{
     thread: SpaceThread;
@@ -735,7 +742,7 @@ function ChannelContent({ spaceId, channelId }: { spaceId: string; channelId: st
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                onClick={() => openSearch(conversationId)}
+                onClick={() => channel.kind === 'forum' ? openSearch(conversationId) : setFindOpen(!findOpen)}
                 aria-label="Search channel messages"
                 title="Search channel messages"
                 data-testid="channel-search-btn"
@@ -848,6 +855,18 @@ function ChannelContent({ spaceId, channelId }: { spaceId: string; channelId: st
           />
         ) : (
           <>
+            {findOpen && <InThreadSearchBar
+              open
+              conversationId={conversationId}
+              messages={messages}
+              members={membersData?.members}
+              query={findQuery}
+              onQueryChange={setFindQuery}
+              hasOlder={Boolean(hasNextPage)}
+              loadingOlder={isFetchingNextPage}
+              loadOlder={fetchNextPage}
+              onClose={() => { setFindOpen(false); setFindQuery(''); }}
+            />}
             {/* Message List */}
             {isLoadingMessages && messages.length === 0 ? (
               <div className="flex-1 flex items-center justify-center text-muted-foreground gap-2 text-sm">
@@ -855,6 +874,7 @@ function ChannelContent({ spaceId, channelId }: { spaceId: string; channelId: st
               </div>
             ) : (
               <MessageList
+                searchQuery={findOpen ? findQuery : undefined}
                 conversationKey={conversationId || channelId}
                 messages={messages}
                 currentUserId={profile?.userId || null}
