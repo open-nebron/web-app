@@ -7,7 +7,7 @@ export async function recoverSession<T>(request: () => Promise<T>, current: () =
       const status = (error as { status?: number }).status;
       if (!current()) return;
       if (attempt >= 6 || (status && status < 500 && status !== 429 && status !== 408)) throw error;
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve) => {
         const finish = () => {
           clearTimeout(timer);
           window.removeEventListener('online', finish);

@@ -272,7 +272,9 @@ function SpaceVoiceRoomBridge({
   // Only auto-enable mic ONCE upon initial connection; never auto-unmute when
   // serverMuted clears or voicePrefs resolves after a manual mute/deafen.
   useEffect(() => {
+    if (connectionState === ConnectionState.Disconnected) didInitMicRef.current = null;
     if (connectionState !== ConnectionState.Connected) return;
+    activeRoomInstance = room;
     const mustMute = !canPublish || pushToTalk || serverMuted || serverDeafened || isAfkChannel || isDeafened;
     if (didInitMicRef.current !== room) {
       didInitMicRef.current = room;
@@ -632,7 +634,7 @@ export function SpaceVoiceHost() {
           reconnectTimerRef.current = null;
           if (intentionalVoiceLeave) return;
           const latest = useSpacesStore.getState().activeVoice;
-          if (!latest) return;
+          if (!latest || latest.joinedAt !== current.joinedAt) return;
           recoverSession(() => spacesApi.joinVoiceChannel(latest.spaceId, latest.channelId),
             () => !intentionalVoiceLeave && useSpacesStore.getState().activeVoice?.joinedAt === latest.joinedAt)
             .then((res) => {
@@ -696,7 +698,7 @@ export function SpaceVoiceHost() {
         onError={handleRoomError}
       >
         <StartAudio label="Click to enable voice audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-neutral-800 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
-        <PersonalAudio muted={isDeafened || serverDeafened} />
+        <PersonalAudio space muted={isDeafened || serverDeafened} />
         <SpaceVoiceRoomBridge
           channelId={activeVoice.channelId}
           canPublish={activeVoice.canPublish}

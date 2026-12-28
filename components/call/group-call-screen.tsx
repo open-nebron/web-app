@@ -74,11 +74,12 @@ function GroupCallMediaInitializer({ mode }: { mode: 'audio' | 'video' }) {
   const initialModeRef = useRef(mode);
 
   useEffect(() => {
+    if (connectionState === ConnectionState.Disconnected) micInitRef.current = false;
     if (connectionState !== ConnectionState.Connected || !room) return;
 
     if (!micInitRef.current) {
       micInitRef.current = true;
-      room.localParticipant
+      if (!useCallStore.getState().isMuted) room.localParticipant
         .setMicrophoneEnabled(true)
         .then(() => setMuted(false))
         .catch(() => setMuted(true));

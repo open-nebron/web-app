@@ -1,4 +1,5 @@
 'use client';
+import { FloatingCall } from '@/components/call/floating-call';
 import { WorkspaceControls } from './workspace-controls';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -283,7 +284,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-black/50"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="absolute inset-x-0 bottom-0 flex z-dropdown h-[90dvh] overflow-hidden rounded-t-3xl bg-card shadow-xl motion-safe:animate-in motion-safe:slide-in-from-bottom duration-200 [&>aside]:flex-1">
+          <div className="absolute inset-x-0 bottom-0 flex z-dropdown h-[90dvh] [&>aside]:h-full overflow-hidden rounded-t-3xl bg-card shadow-xl motion-safe:animate-in motion-safe:slide-in-from-bottom duration-200 [&>aside]:flex-1">
             <SpaceRail activeSpaceId={spaceId} forceVertical />
             {spaceId ? (
               <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />
@@ -314,11 +315,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {!desktop && <MobileBottomNav />}
 
-      {/* Floating voice dock on mobile web when the sidebar drawer is closed (desktop already renders it in AppSidebar/ChannelSidebar) */}
       {activeVoice && channelId !== activeVoice.channelId && (
-        <div className="fixed bottom-16 right-4 z-dropdown w-64 rounded-xl border border-emerald-500/30 bg-card/95 backdrop-blur shadow-2xl overflow-hidden md:bottom-24">
-          <VoiceChannelPanel />
-        </div>
+        <FloatingCall kind="space"><VoiceChannelPanel /></FloatingCall>
       )}
     </div>
   );

@@ -57,11 +57,12 @@ function CallMediaInitializer({
   const initialModeRef = useRef(mode);
 
   useEffect(() => {
+    if (connectionState === ConnectionState.Disconnected) micInitializedRef.current = false;
     if (connectionState !== ConnectionState.Connected || !room) return;
 
     if (!micInitializedRef.current) {
       micInitializedRef.current = true;
-      room.localParticipant
+      if (!useCallStore.getState().isMuted) room.localParticipant
         .setMicrophoneEnabled(true)
         .then(() => setMuted(false))
         .catch(() => {

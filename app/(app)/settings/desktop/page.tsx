@@ -1,5 +1,7 @@
 'use client';
 
+import { useCallStore } from '@/lib/call-store';
+import { useSpacesStore } from '@/lib/spaces-store';
 import * as React from 'react';
 import {
   CheckCircle2,
@@ -22,6 +24,9 @@ import {
 const RELEASES_URL = 'https://github.com/open-nebron/desktop-app/releases/latest';
 
 export default function DesktopSettingsPage() {
+  const inCall = useCallStore(s => s.state.kind !== 'idle');
+  const inSpace = useSpacesStore(s => Boolean(s.activeVoice));
+  const deferRestart = inCall || inSpace;
   const [bridge, setBridge] = React.useState<ReturnType<typeof getDesktopBridge>>(null);
   const [settings, setSettings] = React.useState<DesktopSettings | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -299,7 +304,7 @@ export default function DesktopSettingsPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={clearingCache}
+                  disabled={clearingCache || deferRestart}
                   onClick={() => {
                     setClearingCache(true);
                     void bridge
@@ -307,7 +312,10 @@ export default function DesktopSettingsPage() {
                       .then(() => {
                         setCacheEntries(0);
                         setStatusMsg('Local asset cache cleared. Reloading…');
-                        setTimeout(() => window.location.reload(), 500);
+                        setTimeout(() => {
+                          if (useCallStore.getState().state.kind === 'idle' && !useSpacesStore.getState().activeVoice) window.location.reload();
+                          else setStatusMsg('Cache cleared. Reload after the call.');
+                        }, 500);
                       })
                       .finally(() => setClearingCache(false));
                   }}
@@ -317,6 +325,7 @@ export default function DesktopSettingsPage() {
               </div>
             )}
 
+            {deferRestart && <p className="text-xs text-muted-foreground">Updates and reloads are paused during your call.</p>}
             {statusMsg && (
               <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -342,6 +351,7 @@ export default function DesktopSettingsPage() {
               <Button
                 size="sm"
                 variant="outline"
+                disabled={deferRestart}
                 onClick={() => {
                   if (bridge.reload) {
                     void bridge.reload();
@@ -366,6 +376,7 @@ export default function DesktopSettingsPage() {
               {updateInfo?.available && (
                 <Button
                   size="sm"
+                  disabled={deferRestart}
                   onClick={() => void bridge.installUpdate()}
                   className="gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white"
                 >

@@ -1,6 +1,5 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 
 import * as React from 'react';
 import { NavLink } from '@/components/layout/nav-link';
@@ -37,7 +36,6 @@ import { SidebarUserMenu } from '@/components/layout/sidebar-user-menu';
 import { cn } from '@/lib/utils';
 import { canAccessCreatorStudio } from '@/lib/creator-studio';
 
-const VoiceChannelPanel = dynamic(() => import('@/components/spaces/voice-channel-panel').then((m) => m.VoiceChannelPanel), { ssr: false });
 
 export function AppSidebar() {
   const pathname = usePathname();
@@ -50,7 +48,6 @@ export function AppSidebar() {
   const activeFollowedStreams = useLiveStore((s) => s.activeFollowedStreams);
   const unreadLiveCount = useLiveStore((s) => s.unreadLiveCount);
   const clearUnreadLive = useLiveStore((s) => s.clearUnreadLive);
-  const inVoice = useSpacesStore((s) => Boolean(s.activeVoice));
   const dockEdge = useSpacesStore((s) => s.dockEdge);
   const hasFollowedLive = activeFollowedStreams.length > 0 || unreadLiveCount > 0;
   const pendingFollowRequestsCount = useChatStore(
@@ -412,7 +409,6 @@ export function AppSidebar() {
         </div>
       </div>
 
-      {inVoice && <VoiceChannelPanel />}
       <SidebarUserMenu />
     </aside>
   );

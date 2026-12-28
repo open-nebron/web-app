@@ -671,7 +671,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         </div>
 
         {/* Persistent Active Voice Channel Control Strip */}
-        {activeVoice && <VoiceChannelPanel />}
+        {activeVoice && activeChannelId === activeVoice.channelId && <VoiceChannelPanel />}
 
         {/* Unified Bottom User Menu */}
         <SidebarUserMenu />

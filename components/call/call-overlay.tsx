@@ -1,5 +1,6 @@
 'use client';
 
+import { FloatingCall } from './floating-call';
 import React from 'react';
 import { Maximize2, PhoneOff } from 'lucide-react';
 import { useCallStore } from '@/lib/call-store';
@@ -15,10 +16,7 @@ export function CallOverlay() {
   const setMinimized = useCallStore((s) => s.setMinimized);
   const reset = useCallStore((s) => s.reset);
 
-  const inCall =
-    state.kind === 'connecting' ||
-    state.kind === 'active' ||
-    state.kind === 'reconnecting';
+  const inCall = state.kind === 'connecting' || state.kind === 'active' || state.kind === 'reconnecting';
 
   React.useEffect(() => {
     if (!inCall) return;
@@ -59,11 +57,7 @@ export function CallOverlay() {
     );
   }
 
-  if (
-    state.kind === 'connecting' ||
-    state.kind === 'active' ||
-    state.kind === 'reconnecting'
-  ) {
+  if (state.kind === 'connecting' || state.kind === 'active' || state.kind === 'reconnecting') {
     const handleHangUpMini = () => {
       if (state.isGroup) {
         void voiceApi.leaveGroupCall(state.callId).catch(() => undefined);
@@ -103,33 +97,40 @@ export function CallOverlay() {
         </div>
 
         {minimized && (
-          <div className="fixed bottom-5 right-5 z-[60] flex items-center gap-3 rounded-2xl border bg-card/95 backdrop-blur-md px-4 py-2.5 shadow-2xl">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            <div className="min-w-0 pr-1">
-              <p className="text-xs font-semibold leading-tight text-foreground">
-                {state.isGroup ? 'Group Call' : 'Active Call'}
-              </p>
-              <p className="text-[11px] text-muted-foreground leading-tight">
-                {state.mode === 'video' ? 'Video' : 'Voice'} · Connected
-              </p>
+          <FloatingCall kind="call">
+            <div className="flex items-center justify-between gap-3 px-4 pb-3">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="min-w-0 pr-1">
+                <p className="text-xs font-semibold leading-tight text-foreground">
+                  {state.isGroup ? 'Group Call' : 'Active Call'}
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-tight">
+                  {state.mode === 'video' ? 'Video' : 'Voice'} ·{' '}
+                  {state.kind === 'active'
+                    ? 'Connected'
+                    : state.kind === 'connecting'
+                      ? 'Connecting'
+                      : 'Reconnecting'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMinimized(false)}
+                title="Expand call"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 text-foreground transition-colors"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleHangUpMini}
+                title="End call"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-destructive hover:bg-destructive/90 text-destructive-foreground transition-colors"
+              >
+                <PhoneOff className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setMinimized(false)}
-              title="Expand call"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary hover:bg-secondary/80 text-foreground transition-colors"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleHangUpMini}
-              title="End call"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-destructive hover:bg-destructive/90 text-destructive-foreground transition-colors"
-            >
-              <PhoneOff className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          </FloatingCall>
         )}
       </>
     );
