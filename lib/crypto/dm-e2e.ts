@@ -395,6 +395,7 @@ export async function decryptDmMessages(params: {
     );
   }
 
+  const writes: Promise<void>[] = [];
   const out: ChatMessage[] = [];
   for (const msg of messages) {
     if (!msg.encrypted || msg.deleted) {
@@ -486,8 +487,8 @@ export async function decryptDmMessages(params: {
           senderDeviceId: env.senderDeviceId,
         },
       });
-      // Fire-and-forget cache write so chat renders immediately without waiting on IndexedDB commits
-      void client
+      // Overlap cache writes with the remaining messages in this batch.
+      writes.push(client
         .storeLocalMessage({
           id: msg.id,
           conversationId: msg.conversationId,
@@ -496,7 +497,7 @@ export async function decryptDmMessages(params: {
           sentAt: msg.createdAt,
           encrypted: true,
         })
-        .catch(() => undefined);
+        .catch(() => undefined));
 
       out.push({
         ...msg,
@@ -512,5 +513,7 @@ export async function decryptDmMessages(params: {
     }
   }
 
+  // Immediate reopens must see the committed cache before trying the same envelope again.
+  await Promise.all(writes);
   return out;
 }
