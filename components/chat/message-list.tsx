@@ -11,6 +11,10 @@ import { throttle16ms } from '@/lib/performance';
 import { isSameDay } from 'date-fns';
 import { cn } from '@/lib/utils';
 
+import { WindowedGroup } from './windowed-group';
+
+const positions = new Map<string, number>();
+
 interface MessageListProps {
   messages: ChatMessage[];
   currentUserId: string | null;
@@ -160,6 +164,7 @@ export function MessageList({
       const prevKind = currentCluster?.messages[0]?.kind;
       const canGroup =
         currentCluster &&
+        currentCluster.messages.length < 20 &&
         msg.kind !== 'system' &&
         prevKind !== 'system' &&
         currentCluster.senderId === msg.senderId &&
@@ -226,7 +231,12 @@ export function MessageList({
     if (didInitialScrollForKeyRef.current === activeKey) return;
     didInitialScrollForKeyRef.current = activeKey;
 
-    if (unreadRef.current && initialUnreadCount > 0) {
+    const saved = positions.get(activeKey);
+    if (saved !== undefined && containerRef.current) {
+      shouldStickToBottomRef.current = false;
+      containerRef.current.scrollTop = saved;
+      setShowScrollBottom(true);
+    } else if (unreadRef.current && initialUnreadCount > 0) {
       shouldStickToBottomRef.current = false;
       unreadRef.current.scrollIntoView({ behavior: 'auto', block: 'center' });
       setShowScrollBottom(true);
@@ -323,7 +333,10 @@ export function MessageList({
     const distanceFromBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight;
 
+    positions.delete(activeKey);
     if (distanceFromBottom > 160) {
+      if (positions.size >= 100) positions.delete(positions.keys().next().value!);
+      positions.set(activeKey, container.scrollTop);
       shouldStickToBottomRef.current = false;
       setShowScrollBottom(true);
     } else {
@@ -337,7 +350,7 @@ export function MessageList({
       previousScrollHeightRef.current = container.scrollHeight;
       onLoadMore();
     }
-  }, [hasMore, isLoadingMore, onLoadMore]);
+  }, [activeKey, hasMore, isLoadingMore, onLoadMore]);
 
   const handleScroll = React.useMemo(() => throttle16ms(handleScrollImpl), [handleScrollImpl]);
 
@@ -353,6 +366,7 @@ export function MessageList({
       )}
     >
       <div
+        data-chat-scroll
         ref={containerRef}
         onScroll={handleScroll}
         className={cn(
@@ -385,7 +399,7 @@ export function MessageList({
         )}
 
         {/* Message clusters */}
-        {clusters.map((item) => {
+        {clusters.map((item, index) => {
           if (item.type === 'day') {
             return <DayDivider key={item.key} date={item.date} />;
           }
@@ -396,7 +410,7 @@ export function MessageList({
               </div>
             );
           }
-          return (
+          const group = (
             <MessageGroup
               key={item.key}
               messages={item.group.messages}
@@ -418,6 +432,10 @@ export function MessageList({
               onDelete={onDelete}
             />
           );
+          if (messages.length < 90 || searchQuery) return group;
+          return <WindowedGroup key={item.key} messages={item.group.messages} eager={index >= clusters.length - 12}>
+            {group}
+          </WindowedGroup>;
         })}
 
         <div ref={bottomRef} className="h-2" />

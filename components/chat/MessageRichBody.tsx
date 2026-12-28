@@ -78,6 +78,20 @@ function isSelectComponent(comp: BotComponentItem): comp is BotDropdownComponent
   );
 }
 
+export function LazyAttachment({ message }: { message: ChatMessage }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ref.current || !window.IntersectionObserver) { setVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setVisible(true); observer.disconnect(); }
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref} className="min-h-10">{visible && <CachedMediaAttachment message={message} />}</div>;
+}
+
 function CachedMediaAttachment({ message }: { message: ChatMessage }) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -169,7 +183,7 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
           aria-label="Open image viewer"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <img loading="lazy" decoding="async"
             src={objectUrl}
             alt="Chat attachment"
             className="rounded-lg max-h-72 max-w-full object-cover border border-border/50 cursor-zoom-in group-hover:brightness-95 transition"
@@ -187,7 +201,7 @@ function CachedMediaAttachment({ message }: { message: ChatMessage }) {
     return (
       <>
         <div className="relative group inline-block max-w-full">
-          <video
+          <video preload="none"
             src={objectUrl}
             controls
             className="rounded-lg max-h-72 max-w-full border border-border/50"
@@ -402,7 +416,7 @@ export function MessageRichBody({
         </div>
       )}
 
-      {message.fileKey && !message.deleted && <CachedMediaAttachment message={message} />}
+      {message.fileKey && !message.deleted && <LazyAttachment message={message} />}
 
       {bodyText ? (
         <>
@@ -465,7 +479,7 @@ export function MessageRichBody({
             )}
             {imageUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <img loading="lazy" decoding="async"
                 src={imageUrl}
                 alt={embed.title || 'Embed image'}
                 className="rounded-md max-h-60 w-full object-cover border border-border/60"

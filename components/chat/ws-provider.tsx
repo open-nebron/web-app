@@ -112,10 +112,19 @@ export function WsProvider({ children }: { children: React.ReactNode }) {
   }
   const client = clientRef.current;
 
+  const connectedBefore = React.useRef(false);
   // Sync WS status and event handlers
   useEffect(() => {
     const unsubStatus = client.on('status', (status: WsStatus) => {
       setWsStatus(status);
+      if (status === 'connected') {
+        if (connectedBefore.current) {
+          for (const key of ['messages', 'conversations', 'spaces', 'active-friends-vc']) {
+            void queryClient.invalidateQueries({ queryKey: [key], refetchType: 'active' });
+          }
+        }
+        connectedBefore.current = true;
+      }
     });
 
     const unsubTyping = client.on('typing.update', (data: unknown) => {

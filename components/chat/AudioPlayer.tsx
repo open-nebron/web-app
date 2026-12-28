@@ -27,7 +27,28 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speedIndex, setSpeedIndex] = useState(0);
-  const peaks = DEFAULT_PEAKS;
+  const [peaks, setPeaks] = useState(DEFAULT_PEAKS);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (!started || !src.startsWith('blob:') || !window.AudioContext) return;
+    const controller = new AbortController();
+    const context = new AudioContext();
+    void fetch(src, { signal: controller.signal }).then(r => r.blob()).then(async blob => {
+      if (blob.size > 5_000_000 || controller.signal.aborted) return;
+      const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+      if (controller.signal.aborted) return;
+      const data = buffer.getChannelData(0);
+      const step = Math.floor(data.length / BAR_COUNT);
+      const values = DEFAULT_PEAKS.map((_, i) => {
+        let peak = 0;
+        for (let j = i*step; j < (i+1)*step; j += 8) peak = Math.max(peak, Math.abs(data[j]));
+        return peak;
+      });
+      const max = Math.max(0.01, ...values);
+      setPeaks(values.map(v => Math.max(0.1, v/max)));
+    }).catch(() => {}).finally(() => context.close().catch(() => {}));
+    return () => controller.abort();
+  }, [started, src]);
 
   const speed = SPEED_STEPS[speedIndex] ?? 1;
 
@@ -48,6 +69,7 @@ export function AudioPlayer({ src }: AudioPlayerProps) {
       setIsPlaying(false);
     } else {
       audio.playbackRate = speed;
+      setStarted(true);
       void audio.play().then(() => setIsPlaying(true)).catch(() => {});
     }
   };
