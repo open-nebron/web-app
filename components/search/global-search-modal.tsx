@@ -288,6 +288,14 @@ export function GlobalSearchModal() {
           )}
         </div>
 
+        {!query && <div className="flex flex-wrap gap-2 border-b p-3 text-xs">
+          {['Messages', 'Spaces', 'Settings', 'Appearance'].map((name,i) =>
+            <button key={name} className="rounded-full bg-muted px-3 py-2 hover:bg-foreground/15" onClick={() => {
+              closeSearch();
+              if (i === 3) window.dispatchEvent(new Event('appearance'));
+              else router.push(['/chat','/spaces','/settings'][i]);
+            }}>{name}</button>)}
+        </div>}
         {/* Scope toggle if triggered inside a chat conversation */}
         {conversationId && (
           <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/40 text-xs">

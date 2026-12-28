@@ -1,4 +1,5 @@
 'use client';
+import { WorkspaceControls } from './workspace-controls';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -166,7 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const sidebarInsetClass = 'md:left-64';
+  const sidebarInsetClass = 'md:left-[var(--sidebar-width,256px)]';
   const isTopDocked = dockEdge === 'top';
   const isImmersive = isImmersiveDockRoute(pathname);
 
@@ -250,6 +251,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      <WorkspaceControls />
       {spaceId && <ChannelEvents spaceId={spaceId} activeChannelId={channelId} />}
       {desktop && isTopDocked && (
         <SpaceRail activeSpaceId={spaceId} sidebarInsetClass={sidebarInsetClass} />
@@ -279,7 +281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-black/50"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="relative flex z-dropdown h-full bg-card shadow-xl">
+          <div className="absolute inset-x-0 bottom-0 flex z-dropdown h-[90dvh] overflow-hidden rounded-t-3xl bg-card shadow-xl motion-safe:animate-in motion-safe:slide-in-from-bottom duration-200 [&>aside]:flex-1">
             <SpaceRail activeSpaceId={spaceId} forceVertical />
             {spaceId ? (
               <ChannelSidebar spaceId={spaceId} activeChannelId={channelId} />

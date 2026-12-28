@@ -464,7 +464,7 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
         aria-label="Space channels sidebar"
         data-testid="space-channel-sidebar"
         className={cn(
-          'w-64 shrink-0 border-r border-border dark:border-white/5 bg-background flex flex-col select-none',
+          'workspace-sidebar w-64 shrink-0 border-r border-border dark:border-white/5 bg-background flex flex-col select-none',
           dockEdge === 'top' ? 'h-full md:h-[calc(100vh-3.5rem)]' : 'h-screen sticky top-0'
         )}
       >

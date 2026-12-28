@@ -134,9 +134,9 @@ export function NotificationBell({ className }: { className?: string }) {
   });
 
   const unreadCount = unreadQuery.data?.unreadCount ?? 0;
-  // Activity / Notifications tab excludes regular DM messages.
-  const items = (listQuery.data?.notifications ?? []).filter(
-    (n) => n.type !== 'chat.message.created'
+  const [tab, setTab] = React.useState('All');
+  const items = (listQuery.data?.notifications ?? []).filter(n =>
+    tab === 'All' || (tab === 'Unread' ? !n.read : n.type.startsWith('chat.'))
   );
 
   const handleItemClick = (item: NotificationItem) => {
@@ -213,6 +213,8 @@ export function NotificationBell({ className }: { className?: string }) {
           </div>
         </div>
 
+        <div className="flex gap-1 border-b p-2">{['All','Unread','Chat'].map(t =>
+          <button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)} className="rounded-full px-3 py-1 text-xs aria-pressed:bg-muted">{t}</button>)}</div>
         <div className="max-h-96 overflow-y-auto divide-y">
           {listQuery.isLoading ? (
             <div className="p-4 space-y-3">

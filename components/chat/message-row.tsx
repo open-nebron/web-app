@@ -265,6 +265,7 @@ export const MessageRow = React.memo(function MessageRow({
   const [translationHidden, setTranslationHidden] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
   const autoTranslatedKeyRef = useRef<string | null>(null);
+  const swipe = React.useRef<{x:number;y:number} | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const preferredLang = myProfile?.language || 'en';
@@ -984,17 +985,34 @@ export const MessageRow = React.memo(function MessageRow({
               <PopoverAnchor asChild>
                 <div
                   onContextMenu={(e) => {
-                    if (!canTranslate && !message.body) return;
+                    if (message.deleted) return;
                     e.preventDefault();
                     setContextMenuOpen(true);
                   }}
-                  onTouchStart={() => {
-                    if (!canTranslate) return;
+                  onDoubleClick={e => {
+                    if (!message.deleted && !(e.target as HTMLElement).closest('button,a,input,video,audio')) void handleReaction('❤️');
+                  }}
+                  onTouchStart={e => {
+                    const t = e.touches[0];
+                    swipe.current = e.touches.length === 1 && !(e.target as HTMLElement).closest('button,a,input,video,audio')
+                      ? {x:t.clientX,y:t.clientY} : null;
+                    if (!swipe.current) return;
                     longPressTimerRef.current = setTimeout(() => {
                       setContextMenuOpen(true);
                     }, 500);
                   }}
-                  onTouchEnd={() => {
+                  onTouchCancel={() => {
+                    swipe.current = null;
+                    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                  }}
+                  onTouchEnd={e => {
+                    const t = e.changedTouches[0];
+                    const start = swipe.current;
+                    swipe.current = null;
+                    if (start && !contextMenuOpen && !message.deleted && t.clientX-start.x > 65 && Math.abs(t.clientY-start.y)<32) {
+                      e.stopPropagation();
+                      setReplyingTo(message);
+                    }
                     if (longPressTimerRef.current) {
                       clearTimeout(longPressTimerRef.current);
                       longPressTimerRef.current = null;

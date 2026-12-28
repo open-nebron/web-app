@@ -183,3 +183,12 @@ html[data-nebron-desktop="true"] :is(button, a, [role="button"], [role="tab"], [
 html[data-nebron-desktop="true"] .animate-pulse:not([data-slot="skeleton"]) {
   animation: none !important;
 }
+
+@media (min-width: 768px) {
+  .workspace-sidebar { width: var(--sidebar-width, 256px); }
+}
+[data-density="Compact"] [data-chat-scroll] [id^="message-"] { margin-block: 1px; padding-block: 1px; }
+[data-density="Spacious"] [data-chat-scroll] [id^="message-"] { margin-block: 10px; padding-block: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  [role="menuitem"], [data-chat-scroll] button { transition: background-color 160ms, color 160ms; }
+}
