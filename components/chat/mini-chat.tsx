@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { useAuthStore } from '@/lib/auth-store';
 import { useMessages } from '@/hooks/use-messages';
 import { useUser } from '@/hooks/use-user';
-import { useSendMessage } from '@/hooks/use-send-message';
+import { useOfflineDelivery, useSendMessage } from '@/hooks/use-send-message';
 import { useChatDraft } from '@/hooks/use-chat-draft';
 import type { Conversation } from '@/lib/chat-types';
 import { useMini } from './thread-tools';
@@ -51,37 +51,35 @@ function Thread({ chat, offline, close }: { chat: Conversation; offline: boolean
         ))}
         {!messages.length && offline && 'No cached messages'}
       </div>
-      {offline ? (
-        <p className="text-xs">Offline · Saved messages</p>
-      ) : (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!text.trim()) return;
-            void sendMessage(text);
-            setText('');
-            draft.clear();
+      {offline && <p className="text-xs">Offline · Messages will send when connected</p>}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          void sendMessage(text);
+          setText('');
+          draft.clear();
+        }}
+      >
+        <input
+          aria-label="Mini message"
+          placeholder="Message"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            draft.update(e.target.value);
           }}
-        >
-          <input
-            aria-label="Mini message"
-            placeholder="Message"
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              draft.update(e.target.value);
-            }}
-            className="w-full rounded-xl bg-muted p-2 text-sm"
-          />
-          <button className="text-sm font-medium">Send</button>
-        </form>
-      )}
+          className="w-full rounded-xl bg-muted p-2 text-sm"
+        />
+        <button className="text-sm font-medium">Send</button>
+      </form>
     </aside>
   );
 }
 
 export function MiniChat() {
+  const { pending, retry } = useOfflineDelivery();
   const { thread, owner } = useMini();
   const user = useAuthStore((s) => s.user?.userId);
   const path = usePathname();
@@ -101,11 +99,21 @@ export function MiniChat() {
   const close = () => useMini.setState({ thread: undefined, owner: undefined });
   if (owner && owner === user && thread && path !== '/chat/' + thread.id)
     return <Thread key={thread.id} chat={thread} offline={offline} close={close} />;
-  if (!offline) return null;
+  if (!offline)
+    return pending ? (
+      <button
+        className="fixed bottom-20 right-4 z-50 rounded-xl border bg-background p-3 text-sm"
+        onClick={() => void retry()}
+      >
+        {pending} queued · Retry delivery
+      </button>
+    ) : null;
   const cached = client.getQueryData<Conversation[]>(['conversations', 'all']) ?? [];
   return (
     <div className="fixed bottom-20 right-4 z-50 max-h-[55vh] overflow-auto rounded-xl border bg-background p-3 text-sm">
-      <button onClick={() => setPicker(!picker)}>Offline · Saved chats</button>
+      <button onClick={() => setPicker(!picker)}>
+        Offline · Saved chats {pending > 0 && `· ${pending} queued`}
+      </button>
       {picker &&
         cached.map(
           (c) =>

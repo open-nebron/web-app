@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useWsClient } from '@/hooks/use-ws';
 import { chatApi, isValidConversationId } from '@/lib/chat-api';
@@ -45,60 +45,37 @@ function reportEncryptionError(error: unknown, context: Record<string, unknown>)
   }
 }
 
-export function useSendMessage(
-  conversationId: string,
-  options?: {
-    onSlowMode?: (retryAfterSeconds: number) => void;
-    onEncryptFailure?: (info: SendMessageEncryptErrorInfo) => void;
-    encrypted?: boolean;
-    skipE2E?: boolean;
-    peerUserId?: string;
-    conversationKind?: 'direct' | 'group' | 'channel';
-    memberUserIds?: string[];
-  }
-) {
+export function useOfflineDelivery() {
   const queryClient = useQueryClient();
-  const { sendMessage: wsSendMessage, status: wsStatus } = useWsClient();
-  const user = useAuthStore((s) => s.user);
-  const { client: cryptoClient, deviceId, status: cryptoStatus } = useCrypto();
-  const onSlowMode = options?.onSlowMode;
+  const user = useAuthStore(s => s.user);
+  const { client: cryptoClient, deviceId, status: cryptoStatus, userId } = useCrypto();
+  const [pending, setPending] = useState(0);
   const isFlushingRef = useRef(false);
 
-  const runFlushOutbox = useCallback(async () => {
-    if (!cryptoClient || cryptoStatus !== 'ready' || !user || isFlushingRef.current) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const deliver = useCallback(async () => {
+    if (useAuthStore.getState().user?.userId !== userId) return;
+    if (!cryptoClient || cryptoStatus !== 'ready' || !user || userId !== user.userId || isFlushingRef.current) return;
+
     isFlushingRef.current = true;
     try {
+      if (!navigator.onLine) {
+        setPending((await cryptoClient.listOfflineMessages()).length);
+        return;
+      }
       await flushOfflineOutbox({
         client: cryptoClient,
         keysApi,
         chatApi,
         currentUserId: user.userId,
         currentDeviceId: deviceId,
-        conversationId,
         sendQueuedMessage: async (item, encPayload) => {
-          let confirmed: ChatMessage | null = null;
-          if (wsStatus === 'connected') {
-            const res = await wsSendMessage(
-              item.conversationId,
-              encPayload ? null : (item.body ?? ''),
-              item.clientId,
-              item.replyToId,
-              item.forwardOf,
-              encPayload
-            );
-            confirmed = res?.payload?.message ?? null;
-          } else {
-            const res = await chatApi.sendMessageHttp(
-              item.conversationId,
-              encPayload ? null : (item.body ?? ''),
-              item.clientId,
-              item.replyToId,
-              item.forwardOf,
-              encPayload
-            );
-            confirmed = res?.message ?? null;
-          }
+          if (useAuthStore.getState().user?.userId !== userId) throw new Error('Account changed');
+          const { message: confirmed } = await chatApi.sendMessageHttp(
+            item.conversationId, encPayload ? null : item.body ?? '', item.clientId,
+            item.replyToId, item.forwardOf, encPayload
+          );
+          if (!confirmed?.id) throw new Error('Delivery unconfirmed');
+          if (useAuthStore.getState().user?.userId !== userId) return confirmed;
           if (confirmed?.id) {
             queryClient.setQueryData<any>(['messages', item.conversationId], (old: any) => {
               if (!old?.pages) return old;
@@ -123,26 +100,56 @@ export function useSendMessage(
           return confirmed;
         },
       });
+      setPending((await cryptoClient.listOfflineMessages()).length);
     } catch {
       // Crypto identity may still be finishing init; retries on next reconnect/online event
     } finally {
       isFlushingRef.current = false;
     }
-  }, [cryptoClient, cryptoStatus, user, deviceId, conversationId, wsStatus, wsSendMessage, queryClient]);
+  }, [cryptoClient, cryptoStatus, user, deviceId, userId, queryClient]);
+
+  const runFlushOutbox = useCallback(() => {
+    if (navigator.locks && userId) {
+      return navigator.locks.request('nebron-outbox-' + userId, deliver);
+    }
+    return deliver();
+  }, [deliver, userId]);
 
   useEffect(() => {
-    if (wsStatus === 'connected') {
-      void runFlushOutbox();
-    }
-    const onOnline = () => {
-      void runFlushOutbox();
+    setPending(0);
+  }, [userId]);
+  useEffect(() => {
+    const update = () => void runFlushOutbox();
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('outbox-change', update);
+    const retry = pending ? window.setInterval(update, 30000) : undefined;
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('outbox-change', update);
+      window.clearInterval(retry);
     };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('online', onOnline);
-      return () => window.removeEventListener('online', onOnline);
-    }
-  }, [wsStatus, runFlushOutbox]);
+  }, [runFlushOutbox, pending]);
+  return { pending, retry: runFlushOutbox };
+}
 
+export function useSendMessage(
+  conversationId: string,
+  options?: {
+    onSlowMode?: (retryAfterSeconds: number) => void;
+    onEncryptFailure?: (info: SendMessageEncryptErrorInfo) => void;
+    encrypted?: boolean;
+    skipE2E?: boolean;
+    peerUserId?: string;
+    conversationKind?: 'direct' | 'group' | 'channel';
+    memberUserIds?: string[];
+  }
+) {
+  const queryClient = useQueryClient();
+  const { sendMessage: wsSendMessage, status: wsStatus } = useWsClient();
+  const user = useAuthStore((s) => s.user);
+  const { client: cryptoClient, deviceId, userId: ownerId } = useCrypto();
+  const onSlowMode = options?.onSlowMode;
   const sendMessage = useCallback(
     async (
       body: string,
@@ -265,8 +272,9 @@ export function useSendMessage(
         const isBrowserOffline =
           typeof navigator !== 'undefined' && navigator.onLine === false;
 
-        if (isBrowserOffline && cryptoClient) {
-          let memberIds = options?.memberUserIds;
+        if (isBrowserOffline) {
+          if (!cryptoClient || ownerId !== user.userId) throw new Error('Offline storage unavailable');
+          const memberIds = options?.memberUserIds;
           await queueOfflineMessage({
             client: cryptoClient,
             clientId,
@@ -279,6 +287,7 @@ export function useSendMessage(
             replyToId,
             forwardOf,
           });
+          window.dispatchEvent(new Event('outbox-change'));
           return;
         }
 
@@ -510,6 +519,7 @@ export function useSendMessage(
       queryClient,
       onSlowMode,
       cryptoClient,
+      ownerId,
       deviceId,
       options?.encrypted,
       options?.skipE2E,
