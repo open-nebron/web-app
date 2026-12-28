@@ -434,7 +434,7 @@ export function MessageList({
               onDelete={onDelete}
             />
           );
-          if (messages.length < 90 || searchQuery) return group;
+          if (messages.length < 90) return group;
           return <WindowedGroup key={item.key} messages={item.group.messages} eager={index >= clusters.length - 12}>
             {group}
           </WindowedGroup>;

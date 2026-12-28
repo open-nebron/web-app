@@ -14,6 +14,9 @@ interface InThreadSearchBarProps {
   conversationId?: string;
   isEncrypted?: boolean;
   messages: ChatMessage[];
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  loadOlder: () => Promise<{ isError: boolean }>;
   query: string;
   onQueryChange: (q: string) => void;
   onClose: () => void;
@@ -24,6 +27,9 @@ export function InThreadSearchBar({
   conversationId,
   isEncrypted = false,
   messages,
+  hasOlder,
+  loadingOlder,
+  loadOlder,
   query,
   onQueryChange,
   onClose,
@@ -31,11 +37,15 @@ export function InThreadSearchBar({
   const prefersReducedMotion = useReducedMotion();
   const { client: cryptoClient } = useCrypto();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [sender,setSender] = useState('');
-  const [date,setDate] = useState('');
-  const [kind,setKind] = useState('');
+  const [sender, setSender] = useState('');
+  const [date, setDate] = useState('');
+  const [kind, setKind] = useState('');
   const filtered = !!(sender || date || kind);
-  useEffect(()=>{setSender('');setDate('');setKind('');},[conversationId,open]);
+  useEffect(() => {
+    setSender('');
+    setDate('');
+    setKind('');
+  }, [conversationId, open]);
   const [matchIndex, setMatchIndex] = useState(0);
   const [localCacheMatches, setLocalCacheMatches] = useState<LocalMessagePlaintext[]>([]);
 
@@ -75,13 +85,15 @@ export function InThreadSearchBar({
   // Collect matching message IDs sorted newest -> oldest so index 0 is latest match
   const { matchedIds, offlineOnlyMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q && !filtered) return { matchedIds: [] as string[], offlineOnlyMatches: [] as LocalMessagePlaintext[] };
+    if (!q && !filtered)
+      return { matchedIds: [] as string[], offlineOnlyMatches: [] as LocalMessagePlaintext[] };
     const inMemoryIds = new Set<string>();
     const ids: string[] = [];
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
       if (sender && sender !== m.senderId) continue;
-      if (date && new Date(m.createdAt).toDateString() !== new Date(date+'T00:00').toDateString()) continue;
+      if (date && new Date(m.createdAt).toDateString() !== new Date(date + 'T00:00').toDateString())
+        continue;
       if (kind === 'file' && !m.fileKey) continue;
       if (kind === 'link' && !/https?:\/\//i.test(m.body || '')) continue;
       if (!m.deleted && m.id && (!q || m.body?.toLowerCase().includes(q))) {
@@ -97,11 +109,36 @@ export function InThreadSearchBar({
       }
     }
     return { matchedIds: ids, offlineOnlyMatches: extraCached };
-  }, [messages, localCacheMatches, query, filtered,sender,date,kind]);
+  }, [messages, localCacheMatches, query, filtered, sender, date, kind]);
 
   useEffect(() => {
     setMatchIndex(0);
-  }, [query,sender,date,kind]);
+  }, [query, sender, date, kind]);
+
+  const [scan, setScan] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setScan(null);
+    setFailed(false);
+  }, [open, conversationId, query, sender, date, kind]);
+  // Use the normal history pipeline so encrypted text never leaves the device.
+  useEffect(() => {
+    if (!open || scan === null || loadingOlder) return;
+    if (matchedIds.length > scan || !hasOlder) {
+      if (matchedIds.length > scan) setMatchIndex(scan);
+      setScan(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void loadOlder().then((result) => {
+        if (result.isError) {
+          setScan(null);
+          setFailed(true);
+        }
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [open, scan, hasOlder, loadingOlder, loadOlder, matchedIds.length, messages.length]);
 
   const scrollToMatch = (idx: number) => {
     const id = matchedIds[idx];
@@ -145,15 +182,52 @@ export function InThreadSearchBar({
           data-testid="in-thread-search-bar"
         >
           <div className="flex flex-wrap gap-2 px-4 pt-2 text-xs [&>*]:rounded-lg [&>*]:border [&>*]:bg-background [&>*]:p-1">
-            <select aria-label="Sender" className="max-w-40" value={sender} onChange={e=>setSender(e.target.value)}>
+            <select
+              aria-label="Sender"
+              className="max-w-40"
+              value={sender}
+              onChange={(e) => setSender(e.target.value)}
+            >
               <option value="">Everyone</option>
-              {Array.from(new Map(messages.map(m=>[m.senderId,m.senderProfile?.name || m.senderProfile?.username || m.senderId])).entries()).map(([id,name])=>
-                <option key={id} value={id}>{name}</option>)}
+              {Array.from(
+                new Map(
+                  messages.map((m) => [
+                    m.senderId,
+                    m.senderProfile?.name || m.senderProfile?.username || m.senderId,
+                  ]),
+                ).entries(),
+              ).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
-            <input type="date" aria-label="Sent on" value={date} onChange={e=>setDate(e.target.value)} />
-            <select aria-label="Content type" value={kind} onChange={e=>setKind(e.target.value)}>
-              <option value="">Everything</option><option value="file">Attachments</option><option value="link">Links</option>
+            <input
+              type="date"
+              aria-label="Sent on"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            <select aria-label="Content type" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">Everything</option>
+              <option value="file">Attachments</option>
+              <option value="link">Links</option>
             </select>
+            {hasOlder && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFailed(false);
+                  setScan(scan === null ? matchedIds.length : null);
+                }}
+              >
+                {scan !== null
+                  ? 'Stop search'
+                  : failed
+                    ? 'Retry older messages'
+                    : 'Search older messages'}
+              </button>
+            )}
           </div>
           <div className="px-4 py-2 flex items-center gap-2">
             <div className="relative flex-1">
@@ -175,9 +249,7 @@ export function InThreadSearchBar({
                   }
                 }}
                 placeholder={
-                  isEncrypted
-                    ? 'Search this conversation (local only)'
-                    : 'Find in conversation...'
+                  isEncrypted ? 'Search this conversation (local only)' : 'Find in conversation...'
                 }
                 className="h-8 pl-8 pr-2 text-xs bg-background"
                 aria-label="Search this conversation"

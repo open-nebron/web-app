@@ -95,4 +95,11 @@ export const MessageGroup = React.memo(function MessageGroup({
       })}
     </div>
   );
+}, (previous, next) => {
+  const keys = Object.keys(previous) as (keyof MessageGroupProps)[];
+  return keys.length === Object.keys(next).length &&
+    keys.every(key => key === 'messages'
+      ? previous.messages.length === next.messages.length &&
+        previous.messages.every((message, index) => message === next.messages[index])
+      : Object.is(previous[key], next[key]));
 });

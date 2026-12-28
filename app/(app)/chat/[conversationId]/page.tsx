@@ -404,6 +404,9 @@ export default function ConversationPage() {
         />
 
         <InThreadSearchBar
+          hasOlder={Boolean(hasNextPage)}
+          loadingOlder={isFetchingNextPage}
+          loadOlder={fetchNextPage}
           open={threadSearchOpen}
           conversationId={conversationId}
           isEncrypted={false}
