@@ -15,7 +15,7 @@ export function ProfileCover({
   const id = useId().replace(/:/g, '');
   const premium = plan === 'crystel';
   const lite = plan === 'crystel_lite';
-  const color = premium ? '#f6d39a' : lite ? '#ececec' : '#ababab';
+  const color = premium ? '#ffaccb' : lite ? '#8ef1c5' : '#ababab';
   return (
     <div className="group relative isolate h-36 overflow-hidden rounded-3xl bg-[#101010] sm:h-48 lg:h-56">
       {!custom && (
@@ -27,14 +27,15 @@ export function ProfileCover({
         >
           <defs>
             <radialGradient id={id} cx="74%" cy="24%" r="74%">
-              <stop stopColor={premium ? '#604225' : lite ? '#505050' : '#343434'} />
+              <stop stopColor={premium ? '#80234e' : lite ? '#12533e' : '#343434'} />
+              {(premium || lite) && <stop offset=".55" stopColor={premium ? '#39132f' : '#0b2e26'} />}
               <stop offset="1" stopColor="#0a0a0a" />
             </radialGradient>
             <linearGradient id={id + 'line'} x2="100%" y2="30%">
               <stop stopColor={color} stopOpacity=".14" />
-              <stop offset=".32" stopColor={color} stopOpacity=".76" />
+              <stop offset=".32" stopColor={premium ? '#ec8fdf' : color} stopOpacity=".76" />
               <stop offset=".55" stopColor={color} stopOpacity=".17" />
-              <stop offset=".83" stopColor={color} />
+              <stop offset=".83" stopColor={premium ? '#ffd1ad' : lite ? '#d2ffe0' : color} />
               <stop offset="1" stopColor={color} stopOpacity=".23" />
             </linearGradient>
           </defs>

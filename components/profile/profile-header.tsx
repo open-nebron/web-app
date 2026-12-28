@@ -213,8 +213,8 @@ export function ProfileHeader({
                   : '',
                 hasActiveStories && userStoryGroup?.hasUnviewed && 'bg-emerald-500',
                 hasActiveStories && !userStoryGroup?.hasUnviewed && 'bg-muted-foreground/40',
-                !hasActiveStories && isCrystel && 'bg-gradient-to-tr from-[#a67936] via-[#ffedc1] to-[#c39250]',
-                !hasActiveStories && isLite && 'bg-gradient-to-tr from-neutral-500 via-white to-neutral-400'
+                !hasActiveStories && isCrystel && 'bg-gradient-to-tr from-[#d63d91] via-[#ffd1ad] to-[#ed75c5]',
+                !hasActiveStories && isLite && 'bg-gradient-to-tr from-[#128358] via-[#cbffe2] to-[#50d9a1]'
               )}
             >
               <Avatar className="size-24 sm:size-28 border-4 border-background">

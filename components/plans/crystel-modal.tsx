@@ -67,7 +67,7 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
   if (isLoading || !data) {
     return (
       <div className="flex items-center justify-center py-14 text-sm text-zinc-400 gap-2">
-        <Loader2 className="h-4 w-4 animate-spin text-purple-400" /> Loading plans…
+        <Loader2 className="h-4 w-4 animate-spin text-pink-400" /> Loading plans…
       </div>
     );
   }
@@ -136,9 +136,9 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
           const shortWallet = plan.id !== 'free' && data.wallet.connected && balance < price;
 
           const cardClass = isCrystel
-            ? 'bg-gradient-to-b from-violet-950/70 via-[#120d1d] to-[#0a0a0e] border-violet-500/45 shadow-[0_0_32px_-12px_rgba(168,85,247,0.55)]'
+            ? 'bg-gradient-to-b from-pink-950/70 via-[#1c0c14] to-[#0a0a0a] border-pink-500/45 shadow-[0_0_32px_-12px_rgba(231,61,134,0.55)]'
             : isLite
-            ? 'bg-gradient-to-b from-sky-950/45 via-[#0b1118] to-[#0a0a0e] border-sky-500/30'
+            ? 'bg-gradient-to-b from-emerald-950/45 via-[#0a1711] to-[#0a0a0a] border-emerald-500/30'
             : 'bg-[#0b0b0e] border-zinc-800/80';
 
           return (
@@ -148,10 +148,10 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
             >
               {/* Top accent hairline for Lite & Crystel */}
               {isCrystel && (
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-cyan-400 via-violet-500 to-pink-500" />
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-orange-200 via-rose-400 to-fuchsia-400" />
               )}
               {isLite && (
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sky-400 to-cyan-300" />
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 to-green-100" />
               )}
 
               <div className="flex items-center justify-between gap-2">
@@ -168,9 +168,9 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       isCrystel
-                        ? 'bg-violet-500/20 text-violet-200'
+                        ? 'bg-pink-500/20 text-pink-200'
                         : isLite
-                        ? 'bg-sky-500/20 text-sky-200'
+                        ? 'bg-emerald-500/20 text-emerald-200'
                         : 'bg-zinc-800 text-zinc-300'
                     }`}
                   >
@@ -200,12 +200,12 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
               {(driveGb > 0 || spaceBoosts > 0) && (
                 <div className="flex flex-wrap gap-1.5">
                   {driveGb > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
                       <HardDrive className="h-3 w-3" /> +{driveGb} GB Drive
                     </span>
                   )}
                   {spaceBoosts > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-pink-500/25 bg-pink-500/10 px-2 py-0.5 text-[11px] font-medium text-pink-300">
                       <Sparkles className="h-3 w-3" /> {spaceBoosts} Boosts
                     </span>
                   )}
@@ -217,7 +217,7 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
                   <li key={i} className="flex items-start gap-2">
                     <Check
                       className="h-3.5 w-3.5 shrink-0 mt-0.5"
-                      style={{ color: isCrystel ? '#c084fc' : isLite ? '#38bdf8' : '#71717a' }}
+                      style={{ color: isCrystel ? '#ffaccb' : isLite ? '#8ef1c5' : '#71717a' }}
                     />
                     <span>{feat}</span>
                   </li>
@@ -246,8 +246,8 @@ export function CrystelUpgradeContent({ onDone }: { onDone?: () => void }) {
                   onClick={() => void handlePurchase(plan)}
                   className={`w-full rounded-lg py-2 text-xs font-semibold text-white transition-all disabled:opacity-50 ${
                     isCrystel
-                      ? 'bg-gradient-to-r from-cyan-500 via-violet-600 to-pink-600 hover:brightness-110'
-                      : 'bg-sky-600 hover:bg-sky-500'
+                      ? 'bg-gradient-to-r from-[#ae2459] via-[#b31d62] to-[#94206b] hover:brightness-110'
+                      : 'bg-emerald-700 hover:bg-emerald-800'
                   }`}
                 >
                   {buyingId === plan.id

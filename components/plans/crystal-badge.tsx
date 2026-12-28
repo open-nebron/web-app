@@ -49,23 +49,23 @@ export function CrystalBadge({
         title="Crystel Lite"
         aria-label="Crystel Lite"
         className={`inline-flex items-center justify-center shrink-0 ${className}`}
-        style={{ filter: 'drop-shadow(0 0 5px rgba(56, 189, 248, 0.55))' }}
+        style={{ filter: 'drop-shadow(0 0 5px rgba(58, 225, 154, 0.55))' }}
       >
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
           <defs>
             <linearGradient id="cl-left" x1="6" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#e0f2fe" />
-              <stop offset="45%" stopColor="#38bdf8" />
-              <stop offset="100%" stopColor="#0369a1" />
+              <stop offset="0%" stopColor="#d8ffed" />
+              <stop offset="45%" stopColor="#5de8ab" />
+              <stop offset="100%" stopColor="#08704c" />
             </linearGradient>
             <linearGradient id="cl-right" x1="12" y1="2" x2="18" y2="22" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#7dd3fc" />
-              <stop offset="55%" stopColor="#0ea5e9" />
-              <stop offset="100%" stopColor="#0c4a6e" />
+              <stop offset="0%" stopColor="#a7ffdf" />
+              <stop offset="55%" stopColor="#19bb81" />
+              <stop offset="100%" stopColor="#084932" />
             </linearGradient>
             <linearGradient id="cl-crown" x1="12" y1="1.5" x2="12" y2="10.5" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
-              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#5de8ab" stopOpacity="0.2" />
             </linearGradient>
           </defs>
           {/* Left spire half */}
@@ -74,18 +74,18 @@ export function CrystalBadge({
           <path d="M12 1.5L18.8 9.8L12 22.5V1.5Z" fill="url(#cl-right)" />
           {/* Diagonal internal refraction facets */}
           <path d="M12 1.5L8.6 10L12 14.2V1.5Z" fill="url(#cl-crown)" />
-          <path d="M5.2 9.8L8.6 10L12 22.5L5.2 9.8Z" fill="#0284c7" fillOpacity="0.35" />
-          <path d="M18.8 9.8L15.4 10L12 22.5L18.8 9.8Z" fill="#082f49" fillOpacity="0.38" />
-          <path d="M8.6 10H15.4L12 14.2L8.6 10Z" fill="#e0f2fe" fillOpacity="0.45" />
+          <path d="M5.2 9.8L8.6 10L12 22.5L5.2 9.8Z" fill="#0b915c" fillOpacity="0.35" />
+          <path d="M18.8 9.8L15.4 10L12 22.5L18.8 9.8Z" fill="#052f21" fillOpacity="0.38" />
+          <path d="M8.6 10H15.4L12 14.2L8.6 10Z" fill="#d8ffed" fillOpacity="0.45" />
           {/* Crisp rim highlight */}
           <path
             d="M12 1.5L5.2 9.8L12 22.5L18.8 9.8L12 1.5Z"
-            stroke="#e0f2fe"
+            stroke="#d8ffed"
             strokeOpacity="0.72"
             strokeWidth="0.75"
             strokeLinejoin="round"
           />
-          <path d="M5.2 9.8L12 14.2L18.8 9.8" stroke="#f0f9ff" strokeOpacity="0.45" strokeWidth="0.65" />
+          <path d="M5.2 9.8L12 14.2L18.8 9.8" stroke="#effff8" strokeOpacity="0.45" strokeWidth="0.65" />
           {/* Specular spark */}
           <circle cx="9.2" cy="6.2" r="0.9" fill="#ffffff" fillOpacity="0.95" />
         </svg>
@@ -98,22 +98,22 @@ export function CrystalBadge({
       title="Crystel"
       aria-label="Crystel"
       className={`inline-flex items-center justify-center shrink-0 ${className}`}
-      style={{ filter: 'drop-shadow(0 0 7px rgba(192, 132, 252, 0.72))' }}
+      style={{ filter: 'drop-shadow(0 0 7px rgba(255, 99, 166, 0.72))' }}
     >
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         <defs>
           <linearGradient id="cr-main" x1="6" y1="2" x2="18" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#67e8f9" />
-            <stop offset="40%" stopColor="#a855f7" />
-            <stop offset="100%" stopColor="#ec4899" />
+            <stop offset="0%" stopColor="#ffd1ad" />
+            <stop offset="40%" stopColor="#ff72a5" />
+            <stop offset="100%" stopColor="#b3216e" />
           </linearGradient>
           <linearGradient id="cr-wing-l" x1="1" y1="8" x2="9" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#22d3ee" />
-            <stop offset="100%" stopColor="#6366f1" />
+            <stop offset="0%" stopColor="#ffb991" />
+            <stop offset="100%" stopColor="#c92968" />
           </linearGradient>
           <linearGradient id="cr-wing-r" x1="15" y1="8" x2="23" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#c084fc" />
-            <stop offset="100%" stopColor="#db2777" />
+            <stop offset="0%" stopColor="#ef90d9" />
+            <stop offset="100%" stopColor="#ad237c" />
           </linearGradient>
           <linearGradient id="cr-shine" x1="12" y1="1.5" x2="12" y2="11" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
@@ -124,7 +124,7 @@ export function CrystalBadge({
         <path
           d="M5.4 7.5L1.8 11.8L8.4 20.5L7.4 10.6L5.4 7.5Z"
           fill="url(#cr-wing-l)"
-          stroke="#cffafe"
+          stroke="#ffdfc7"
           strokeOpacity="0.55"
           strokeWidth="0.6"
           strokeLinejoin="round"
@@ -162,7 +162,7 @@ export function CrystalBadge({
           fill="#ffffff"
         />
         {/* Bottom-left tiny twinkle */}
-        <circle cx="4.3" cy="5.2" r="0.85" fill="#e0f2fe" />
+        <circle cx="4.3" cy="5.2" r="0.85" fill="#ffdfc7" />
       </svg>
     </span>
   );
