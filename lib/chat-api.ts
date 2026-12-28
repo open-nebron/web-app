@@ -543,12 +543,14 @@ export const chatApi = {
   },
 
   async listMentions(params?: {
+    scope?: 'spaces' | 'all';
     limit?: number;
     before?: string;
   }): Promise<import('./chat-types').MentionsResponse> {
     const query = new URLSearchParams();
     if (params?.limit) query.set('limit', String(params.limit));
     if (params?.before) query.set('before', params.before);
+    if (params?.scope) query.set('scope', params.scope);
     const qs = query.toString();
     return apiFetch<import('./chat-types').MentionsResponse>(
       `/api/chat/users/me/mentions${qs ? `?${qs}` : ''}`

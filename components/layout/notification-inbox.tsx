@@ -11,7 +11,7 @@ export function NotificationInbox({ tab, close }: { tab: string; close: () => vo
   const count = useChatStore((s) => s.unreadMentionsCount);
   const mentions = useQuery({
     queryKey: ['notification-mentions', count],
-    queryFn: () => chatApi.listMentions({ limit: 40 }),
+    queryFn: () => chatApi.listMentions({ limit: 40, scope: 'all' }),
     gcTime: 30000,
   });
   const chats = conversations.filter((c) => c.unreadCount);
@@ -50,7 +50,7 @@ export function NotificationInbox({ tab, close }: { tab: string; close: () => vo
                     (m.channelId || m.conversationId) +
                     '?messageId=' +
                     m.messageId
-                  : '/chat/' + m.conversationId + '#' + m.messageId
+                  : '/chat/' + m.conversationId + '?messageId=' + m.messageId
               }
               onClick={close}
             >
@@ -61,7 +61,7 @@ export function NotificationInbox({ tab, close }: { tab: string; close: () => vo
           ))}
           {tab === 'Mentions' && (
             <Link className={row} href="/chat/mentions" onClick={close}>
-              {mentions.isError ? 'Could not sync · ' : ''}View all mentions →
+              {mentions.isError ? 'Could not sync · ' : ''}View Space mentions →
             </Link>
           )}
         </>
