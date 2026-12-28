@@ -237,7 +237,8 @@ export function MessageList({
       shouldStickToBottomRef.current = false;
       containerRef.current.scrollTop = saved;
       setShowScrollBottom(true);
-    } else if (unreadRef.current && initialUnreadCount > 0) {
+    } else if (unreadRef.current && initialUnreadCount > 0 && containerRef.current &&
+               containerRef.current.scrollHeight > containerRef.current.clientHeight) {
       shouldStickToBottomRef.current = false;
       unreadRef.current.scrollIntoView({ behavior: 'auto', block: 'center' });
       setShowScrollBottom(true);
@@ -268,6 +269,17 @@ export function MessageList({
     ro.observe(content);
     return () => ro.disconnect();
   }, [activeKey]);
+
+  // The first socket event can render before history. When history fills in
+  // above that row, pin before paint so virtualization measures the latest rows.
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container || !shouldStickToBottomRef.current || previousScrollHeightRef.current) return;
+    if (messages.length > prevMessagesLengthRef.current &&
+        messages[messages.length - 1]?.id === prevLastMessageIdRef.current) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages]);
 
   // Handle new messages: always force-scroll to bottom when YOU send a message
   useEffect(() => {
