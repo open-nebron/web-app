@@ -18,6 +18,7 @@ import { ReelActions } from './reel-actions';
 import { ReelFollowButton } from './reel-follow-button';
 import { ReelComments } from './reel-comments';
 import { useToggleReelLike } from '@/hooks/useReels';
+import { socialApi } from '@/lib/social-api';
 import { useImpressionBeacon, useViewTracking } from '@/lib/beacons';
 import type { AnalyticsSource, ReelItem } from '@/lib/types';
 
@@ -67,6 +68,8 @@ export const ReelCard = React.memo(function ReelCard({
   const [showHeartBurst, setShowHeartBurst] = React.useState(false);
   const captionRef = React.useRef<HTMLParagraphElement | null>(null);
   const loopsCountRef = React.useRef(0);
+  const maxWatchedSecRef = React.useRef(0);
+  const activeSinceMsRef = React.useRef<number | null>(null);
   const toggleLike = useToggleReelLike();
 
   const isOwn = Boolean(currentUserId && currentUserId === reel.authorId);
@@ -84,8 +87,29 @@ export const ReelCard = React.memo(function ReelCard({
   });
 
   React.useEffect(() => {
-    loopsCountRef.current = 0;
-  }, [reel.id, isActive]);
+    if (isActive) {
+      loopsCountRef.current = 0;
+      maxWatchedSecRef.current = 0;
+      activeSinceMsRef.current = Date.now();
+    } else if (activeSinceMsRef.current !== null) {
+      const elapsedSec = (Date.now() - activeSinceMsRef.current) / 1000;
+      const watchedSec = Math.max(maxWatchedSecRef.current, Math.min(elapsedSec, reel.duration || 15));
+      const durSec = reel.duration || 15;
+      const loops = loopsCountRef.current;
+      activeSinceMsRef.current = null;
+      if (elapsedSec >= 0.4) {
+        void socialApi.recordReelEvent({
+          reelId: reel.id,
+          authorId: reel.authorId,
+          hashtags: (reel as unknown as { hashtags?: string[] }).hashtags,
+          watchTimeSec: Number(watchedSec.toFixed(2)),
+          durationSec: durSec,
+          loops,
+          source: impressionSource,
+        });
+      }
+    }
+  }, [reel.id, reel.authorId, reel.duration, isActive, impressionSource]);
 
   React.useEffect(() => {
     const el = captionRef.current;
@@ -99,6 +123,9 @@ export const ReelCard = React.memo(function ReelCard({
     (currentTime: number, dur: number) => {
       const effectiveDur = dur > 0 ? dur : reel.duration || 0;
       const cumulative = loopsCountRef.current * effectiveDur + currentTime;
+      if (cumulative > maxWatchedSecRef.current) {
+        maxWatchedSecRef.current = cumulative;
+      }
       viewTracking.reportProgress(cumulative, currentTime, effectiveDur);
       if (effectiveDur > 0 && currentTime / effectiveDur >= 0.9) {
         viewTracking.markCompleted();

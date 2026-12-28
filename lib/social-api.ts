@@ -503,6 +503,45 @@ export const socialApi = {
     );
   },
 
+  async getRecommendedReels(cursor?: string, limit: number = 20): Promise<{
+    data: Array<{
+      contentType: 'reel';
+      content: import('./types').ReelItem;
+      score: number;
+      reason: string;
+      reasonLabel: string | null;
+    }>;
+    hasMore: boolean;
+    cursor: string | null;
+    modelVersion: string;
+    isColdStart: boolean;
+  }> {
+    const sp = new URLSearchParams();
+    sp.set('limit', String(limit));
+    if (cursor) sp.set('cursor', cursor);
+    return apiFetch(`/api/recommendation/recommendations/reels?${sp.toString()}`);
+  },
+
+  async recordReelEvent(payload: {
+    reelId: string;
+    authorId?: string;
+    hashtags?: string[];
+    eventType?: 'watch' | 'skip_fast' | 'rewatch' | 'not_interested';
+    watchTimeSec: number;
+    durationSec: number;
+    loops?: number;
+    source?: string;
+  }): Promise<void> {
+    try {
+      await apiFetch<void>('/api/recommendation/recommendations/reels/events', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      // Non-blocking telemetry
+    }
+  },
+
   async getRecommendedUsers(limit: number = 10): Promise<{ users: RecommendedUserItem[] }> {
     return apiFetch<{ users: RecommendedUserItem[] }>(
       `/api/recommendation/recommendations/users?limit=${limit}`

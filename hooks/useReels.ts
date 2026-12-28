@@ -15,6 +15,7 @@ import {
   markReelViewedInSession,
 } from '@/lib/reels-api';
 import { exploreApi } from '@/lib/explore-api';
+import { socialApi } from '@/lib/social-api';
 import { captureAnalytics } from '@/lib/analytics';
 import { toast } from '@/components/ui/use-toast';
 import type {
@@ -43,6 +44,23 @@ export function useTrendingReelsFeed() {
   return useQuery<ReelsFeedResponse>({
     queryKey: ['reels-for-you'],
     queryFn: async () => {
+      try {
+        const rec = await socialApi.getRecommendedReels(undefined, 20);
+        const items = (rec.data ?? [])
+          .map((entry) => ({
+            ...entry.content,
+            reasonLabel: entry.reasonLabel ?? entry.content.reasonLabel,
+          }))
+          .filter((item) => Boolean(item?.id));
+        if (items.length > 0) {
+          return {
+            items,
+            nextCursor: rec.cursor ?? null,
+          };
+        }
+      } catch {
+        // Fallback to trending reels if recommendation-service is unavailable
+      }
       const res = await exploreApi.getTrending({ type: 'reels', period: '7d', limit: 20 });
       return {
         items: res.items ?? [],
