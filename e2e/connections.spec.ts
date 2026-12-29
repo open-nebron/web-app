@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
 
-for (const callback of ['?error=spotify_connection_failed', '?error=access_denied', '#activityProof=sample', '?proof=sample']) {
+for (const callback of ['?error=spotify_connection_failed&reason=access', '?error=spotify_connection_failed&reason=expired', '?error=spotify_connection_failed', '?error=access_denied', '#activityProof=sample', '?proof=sample']) {
   test('consumes a connection callback once ' + callback, async ({ page, baseURL }) => {
     const failures: string[] = [];
     page.on('pageerror', error => failures.push(error.message));
@@ -47,6 +47,8 @@ for (const callback of ['?error=spotify_connection_failed', '?error=access_denie
     // Force another render after the toast and the URL update.
     await page.getByRole('button', { name: 'Music', exact: true }).click();
     await expect(page.getByText('Who can see my music?', { exact: false }).first()).toBeVisible();
+    if (callback.includes('reason=access')) await expect(page.getByText(/User Management/)).toBeVisible();
+    if (callback.includes('reason=expired')) await expect(page.getByText(/expired or was already used/)).toBeVisible();
     expect(proofs).toEqual(failed ? [] : ['sample']);
     expect(failures).toEqual([]);
   });

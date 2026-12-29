@@ -49,7 +49,22 @@ function ProviderIcon({ provider, className }: { provider: SocialConnectionProvi
   return <Globe className={className} />;
 }
 
+function spotifyFailure(reason: string | null) {
+  switch (reason) {
+    case 'denied': return 'Spotify authorization was canceled. Choose Connect to try again.';
+    case 'expired': return 'This connection request expired or was already used. Start a new connection below.';
+    case 'access': return 'Spotify denied profile access after approval. If the app is in development mode, its owner should check your Spotify account in the dashboard under User Management.';
+    case 'busy': return 'Spotify is temporarily unavailable or limiting requests. Wait a few minutes before reconnecting.';
+    case 'permissions': return 'Spotify did not grant playback access. Reconnect and allow access to your playback state.';
+    case 'token': return 'Spotify could not exchange the authorization code. Start a fresh connection. If it repeats, ask the app owner to check the Spotify credentials and redirect URI.';
+    case 'profile': return 'Zenuxs could not read your Spotify profile. Try again in a few minutes.';
+    case 'save': return 'Zenuxs could not save the connection. Try again later.';
+    default: return 'Spotify did not finish connecting. Start a fresh connection below.';
+  }
+}
+
 function ConnectionsSettingsInner() {
+  const [spotifyError, setSpotifyError] = React.useState<string | null>(null);
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -125,20 +140,24 @@ function ConnectionsSettingsInner() {
     const error = url.searchParams.get('error');
     if (!error && !proof) return;
 
+    const reason = url.searchParams.get('reason');
+    url.searchParams.delete('reason');
     url.searchParams.delete('proof');
     url.searchParams.delete('error');
     if (fragment.has('activityProof')) url.hash = '';
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
 
-    if (error) {
-      const provider = error === 'spotify_connection_failed' ? 'Spotify' :
-        error === 'steam_connection_failed' ? 'Steam' : null;
+    if (error === 'spotify_connection_failed') {
+      setSpotifyError(spotifyFailure(reason));
+    } else if (error) {
+      const provider = error === 'steam_connection_failed' ? 'Steam' : null;
       toast({
         variant: 'destructive',
         title: provider ? "Couldn’t connect " + provider : "Connection canceled",
         description: 'Try connecting again and approve the requested permissions.',
       });
     } else if (proof) {
+      setSpotifyError(null);
       verifyProof(proof);
     }
   }, [searchParams, verifyProof]);
@@ -170,6 +189,15 @@ function ConnectionsSettingsInner() {
         <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
         Zenuxs verifies your account. Live sharing stays off until you turn it on.
       </p>
+
+      {spotifyError && (
+        <div role="alert" className="rounded-xl border bg-card p-4 text-sm">
+          <h2 className="font-semibold">Couldn’t connect Spotify</h2>
+          <p className="mt-1 text-muted-foreground">{spotifyError}</p>
+          <Button size="sm" className="mt-3" disabled={start.isPending || verifyMutation.isPending}
+            onClick={() => handleConnect('spotify')}>Reconnect Spotify</Button>
+        </div>
+      )}
 
       {verifyMutation.isPending ? (
         <Card>
