@@ -162,11 +162,11 @@ describe('V4-3 Saves & Share Frontend Suite', () => {
     expect(msg).toContain('Watch @mahesh\'s Reel: "Dark 🌒"');
     expect(msg).toContain('https://tunnel.example/reels/r42');
 
-    expect(parseNebronShareLink('https://tunnel.example/reels/r42')).toMatchObject({
+    expect(parseNebronShareLink('https://tunnel.example/reels/r42', 'https://tunnel.example')).toMatchObject({
       kind: 'reel',
       route: '/reels/r42',
     });
-    expect(parseNebronShareLink('https://tunnel.example/spaces/join/INV77')).toMatchObject({
+    expect(parseNebronShareLink('https://tunnel.example/spaces/join/INV77', 'https://tunnel.example')).toMatchObject({
       kind: 'space_invite',
       route: '/spaces/join/INV77',
     });
@@ -215,4 +215,20 @@ describe('V4-3 Saves & Share Frontend Suite', () => {
     expect(qc.getQueryData<ReelItem>(['reel', 'r1'])?.shareCount).toBe(4);
     expect(qc.getQueryData<Comment[]>(['comments', 'p1', 'top'])?.[0].shareCount).toBe(2);
   });
+});
+
+it('shares a channel with an optional note and preserves deep links on trusted origins', () => {
+  const spaceId = 'a'.repeat(24);
+  const id = 'b'.repeat(24);
+  const route = `/spaces/${spaceId}/channels/${id}`;
+  const canonicalUrl = getFallbackShareUrl('channel', id, { parentId: spaceId, origin: 'https://app.nebron.live' });
+  expect(canonicalUrl).toBe('https://app.nebron.live' + route);
+  expect(buildShareChatMessage({ contentType: 'channel', canonicalUrl, note: 'Look here' }))
+    .toBe('Look here\n\n' + canonicalUrl);
+  expect(parseNebronShareLink(canonicalUrl + '?message=123')).toMatchObject({
+    kind: 'channel', id, spaceId, route: route + '?message=123',
+  });
+  expect(parseNebronShareLink('https://app.nebron.live.example.org' + route)).toBeNull();
+  expect(parseNebronShareLink('https://example.org/posts/abc')).toBeNull();
+  expect(parseNebronShareLink(canonicalUrl + '/other')).toBeNull();
 });

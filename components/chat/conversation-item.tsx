@@ -1,4 +1,5 @@
 'use client';
+import { parseNebronShareLink } from '@/lib/share-utils';
 
 import React, { useState, useRef } from 'react';
 import { format, isToday, isYesterday } from 'date-fns';
@@ -110,7 +111,8 @@ export const ConversationItem = React.memo(function ConversationItem({
   } else if (rawBody.startsWith('{') && rawBody.includes('"shareId"')) {
     lastMsgSnippet = '[Location]';
   } else if (rawBody) {
-    lastMsgSnippet = stripChatMarkdown(rawBody) || rawBody;
+    const preview = rawBody.replace(/https?:\/\/[^\s]+/gi, url => parseNebronShareLink(url)?.label ?? url);
+    lastMsgSnippet = stripChatMarkdown(preview) || preview;
   }
 
   const effectiveUnread = conversation.unreadCount > 0 || isLocallyUnread;

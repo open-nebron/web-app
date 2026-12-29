@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { VerifiedBadge } from '@/components/social/verified-badge';
 import { UserPopover } from '@/components/users/user-popover';
-import { Check, ChevronRight, Copy, FileText, Film, Layers, Radio, User } from 'lucide-react';
+import { useSpaceDetail, useMySpaces } from '@/hooks/useSpaces';
+import { Hash, Volume2, Megaphone, MessagesSquare, Check, ChevronRight, Copy, FileText, Film, Layers, Radio, User } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import {
   parseChatBlocks,
@@ -14,6 +15,32 @@ import {
 } from '@/lib/chat-markdown';
 import { parseNebronShareLink, type NebronShareLinkTarget } from '@/lib/share-utils';
 import { cn } from '@/lib/utils';
+
+function ChannelCard({ link }: { link: NebronShareLinkTarget }) {
+  const { data: spaces } = useMySpaces();
+  const space = spaces?.find(s => s.id === link.spaceId);
+  const { data, isError } = useSpaceDetail(space?.id);
+  const channel = !isError && space ? data?.channels.find(c => c.id === link.id) : undefined;
+  const kind = channel?.kind;
+  const Icon = kind === 'voice' ? Volume2 : kind === 'announcement' ? Megaphone : kind === 'forum' ? MessagesSquare : Hash;
+  const type = kind === 'voice' ? 'Voice' : kind === 'announcement' ? 'Announcements' : kind === 'forum' ? 'Forum' : 'Text';
+  return (
+    <Link
+      href={link.route}
+      onClick={e => e.stopPropagation()}
+      className="flex w-72 max-w-full items-center gap-3 rounded-xl border border-white/10 bg-neutral-950 px-3 py-3 text-left text-white transition-colors hover:bg-neutral-900"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10"><Icon className="size-5" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{channel?.name ?? link.label}</span>
+        <span className="block truncate text-xs text-neutral-400">
+          {channel ? `${space?.name} · ${type}` : link.cta}
+        </span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-neutral-400" />
+    </Link>
+  );
+}
 
 const MENTION_REGEX = /(?<![a-z0-9_])@([a-z0-9_]{3,20})(?![a-z0-9_-])/gi;
 const CUSTOM_EMOJI_REGEX = /:([a-z0-9_]{2,32}):/g;
@@ -285,6 +312,7 @@ export function MentionText({
         case 'url': {
           const nebronLink = parseNebronShareLink(seg.url);
           if (nebronLink) {
+            if (detectedNebronLinks.some(link => link.route === nebronLink.route)) return null;
             return (
               <Link
                 key={k}
@@ -295,7 +323,7 @@ export function MentionText({
                   isSelf ? 'text-primary-foreground font-medium' : 'text-primary font-medium'
                 )}
               >
-                {highlightSearchText(seg.display, searchQuery, `${k}-u`)}
+                {highlightSearchText(nebronLink.label, searchQuery, `${k}-u`)}
               </Link>
             );
           }
@@ -396,6 +424,7 @@ export function MentionText({
       })}
 
       {detectedNebronLinks.map((link) => {
+        if (link.kind === 'channel') return <ChannelCard key={link.route} link={link} />;
         const CardIcon =
           link.kind === 'reel'
             ? Film

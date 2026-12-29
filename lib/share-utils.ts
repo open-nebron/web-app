@@ -1,7 +1,8 @@
 import type { ShareContentType } from './types';
 
 export interface NebronShareLinkTarget {
-  kind: 'reel' | 'post' | 'space_invite' | 'profile' | 'live';
+  spaceId?: string;
+  kind: 'channel' | 'reel' | 'post' | 'space_invite' | 'profile' | 'live';
   id: string;
   route: string;
   label: string;
@@ -75,6 +76,11 @@ export function getFallbackShareUrl(
     return normalizeShareUrl(options.customUrl, options.customUrl, base);
   }
 
+  if (contentType === 'channel') {
+    return options?.parentId
+      ? `${base}/spaces/${encodeURIComponent(options.parentId)}/channels/${encodeURIComponent(contentId)}`
+      : '';
+  }
   if (contentType === 'post') {
     return `${base}/posts/${contentId}`;
   }
@@ -136,6 +142,9 @@ export function buildShareChatMessage(params: {
   let body = '';
 
   switch (contentType) {
+    case 'channel':
+      body = canonicalUrl;
+      break;
     case 'reel':
       body = snippet
         ? `Watch ${username ? `@${username}'s ` : 'this '}Reel: "${snippet}"\n${canonicalUrl}`
@@ -207,10 +216,21 @@ export function buildSocialShareUrls(
  * Recognizes Nebron share URLs in chat messages so web chat can navigate in-app
  * and render compact preview cards.
  */
-export function parseNebronShareLink(rawUrl: string): NebronShareLinkTarget | null {
+export function parseNebronShareLink(rawUrl: string, origin = getDefaultOrigin()): NebronShareLinkTarget | null {
   try {
     const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password || !['http:', 'https:'].includes(parsed.protocol)) return null;
+    if (parsed.origin !== origin && !['https://app.nebron.live', 'https://nebron.live', 'https://www.nebron.live'].includes(parsed.origin)) return null;
     const path = parsed.pathname.replace(/\/+$/, '');
+
+    const channelMatch = path.match(/^\/spaces\/([a-f0-9]{24})\/channels\/([a-f0-9]{24})$/i);
+    if (channelMatch) {
+      const [, spaceId, id] = channelMatch;
+      return {
+        kind: 'channel', spaceId, id, route: path + parsed.search + parsed.hash,
+        label: 'Nebron channel', cta: 'Open channel', url: rawUrl,
+      };
+    }
 
     const reelMatch = path.match(/^\/reels\/([^/]+)$/);
     if (reelMatch) {

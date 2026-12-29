@@ -181,6 +181,7 @@ export interface Post {
 }
 
 export type ShareContentType =
+  | 'channel'
   | 'post'
   | 'reel'
   | 'comment'

@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
+import dynamic from 'next/dynamic';
+import { useMemo, useState } from 'react';
 import * as Menu from '@radix-ui/react-context-menu';
 import { BellOff, ChevronRight, Copy, Eye, EyeOff, Link2, Settings, Share2 } from 'lucide-react';
 import { create } from 'zustand';
@@ -8,6 +9,8 @@ import { useAuthStore } from '@/lib/auth-store';
 import type { MuteDuration, SpaceChannel } from '@/lib/spaces-api';
 import { toast } from '@/components/ui/use-toast';
 import { MUTE_DURATION_OPTIONS } from './mute-duration-popover';
+
+const ShareDialog = dynamic(() => import('@/components/social/ShareDialog').then(m => m.ShareDialog));
 
 const useHidden = create<{ lists: Record<string, string[]> }>(() => ({ lists: {} }));
 const empty: string[] = [];
@@ -50,15 +53,10 @@ export function ChannelMenu({ channel, edit, mute, isMuted, children }: {
       toast({ title: label + ' copied' });
     } catch { toast({ title: 'Clipboard unavailable', variant: 'destructive' }); }
   }
-  async function share() {
-    if (!navigator.share) return copy(url(), 'Channel link');
-    try { await navigator.share({ title: channel.name, url: url() }); }
-    catch (error) {
-      if ((error as Error).name !== 'AbortError') await copy(url(), 'Channel link');
-    }
-  }
+  const [sharing, setSharing] = useState(false);
 
   return (
+    <>
     <Menu.Root>
       <Menu.Trigger asChild>{children}</Menu.Trigger>
       <Menu.Portal>
@@ -78,7 +76,7 @@ export function ChannelMenu({ channel, edit, mute, isMuted, children }: {
               </Menu.Portal>
             </Menu.Sub>
           )}
-          <Menu.Item className={item} onSelect={share}><Share2 />Share channel</Menu.Item>
+          <Menu.Item className={item} onSelect={() => setSharing(true)}><Share2 />Share channel</Menu.Item>
           <Menu.Item className={item} onSelect={() => copy(url(), 'Channel link')}><Link2 />Copy channel link</Menu.Item>
           <Menu.Item className={item} onSelect={() => toggle(channel.id)}>
             {isHidden ? <Eye /> : <EyeOff />}{isHidden ? 'Show channel' : 'Hide channel'}
@@ -89,5 +87,16 @@ export function ChannelMenu({ channel, edit, mute, isMuted, children }: {
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
+    {sharing && (
+      <ShareDialog
+        contentType="channel"
+        contentId={channel.id}
+        parentId={channel.spaceId}
+        title={channel.name}
+        open
+        onOpenChange={setSharing}
+      />
+    )}
+    </>
   );
 }

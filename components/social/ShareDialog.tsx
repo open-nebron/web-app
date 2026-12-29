@@ -458,7 +458,9 @@ export function ShareDialog({
   };
 
   const contentTitle =
-    contentType === 'space_invite'
+    contentType === 'channel'
+      ? `Share channel · ${title || 'Nebron'}`
+      : contentType === 'space_invite'
       ? `Share Server${title ? `: ${title}` : ''}`
       : contentType === 'group_invite'
       ? `Share Group${title ? `: ${title}` : ''}`
