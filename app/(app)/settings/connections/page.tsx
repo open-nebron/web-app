@@ -5,7 +5,7 @@ import { ActivitySettings, ProviderSharing } from '@/components/profile/activity
 import { apiFetch } from '@/lib/api';
 import type { ActivityProvider } from '@/lib/live-activity';
 import * as React from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BadgeCheck,
@@ -22,7 +22,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { useToast } from '@/components/ui/use-toast';
+import { toast } from '@/components/ui/use-toast';
 import {
   buildZenuxsConnectUrl,
   connectionsApi,
@@ -50,11 +50,8 @@ function ProviderIcon({ provider, className }: { provider: SocialConnectionProvi
 }
 
 function ConnectionsSettingsInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { toast } = useToast();
-  const handledProofRef = React.useRef<string | null>(null);
 
   const { data: connections = [], isLoading } = useQuery<ConnectedSocialAccount[]>({
     queryKey: ['my-connections'],
@@ -118,27 +115,33 @@ function ConnectionsSettingsInner() {
     },
   });
 
-  // Automatically verify RS256-signed proof returned by Zenuxs Connect
+  const verifyProof = verifyMutation.mutate;
   React.useEffect(() => {
-    const fragment = new URLSearchParams(window.location.hash.slice(1));
-    const proof = fragment.get('activityProof') || searchParams.get('proof');
-    const errParam = searchParams.get('error');
-    if (errParam) {
+    // Consume the current URL synchronously, before a toast or mutation can
+    // trigger another render. A second effect pass sees the cleaned URL.
+    const url = new URL(window.location.href);
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    const proof = fragment.get('activityProof') || url.searchParams.get('proof');
+    const error = url.searchParams.get('error');
+    if (!error && !proof) return;
+
+    url.searchParams.delete('proof');
+    url.searchParams.delete('error');
+    if (fragment.has('activityProof')) url.hash = '';
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+
+    if (error) {
+      const provider = error === 'spotify_connection_failed' ? 'Spotify' :
+        error === 'steam_connection_failed' ? 'Steam' : null;
       toast({
         variant: 'destructive',
-        title: 'Connection canceled',
-        description: errParam,
+        title: provider ? "Couldn’t connect " + provider : "Connection canceled",
+        description: 'Try connecting again and approve the requested permissions.',
       });
-      router.replace('/settings/connections');
-      return;
+    } else if (proof) {
+      verifyProof(proof);
     }
-    if (proof && handledProofRef.current !== proof) {
-      handledProofRef.current = proof;
-      if (fragment.has('activityProof')) window.history.replaceState(null, '', '/settings/connections');
-      router.replace('/settings/connections');
-      verifyMutation.mutate(proof);
-    }
-  }, [searchParams, router, toast, verifyMutation]);
+  }, [searchParams, verifyProof]);
 
   const handleConnect = (provider: SocialConnectionProvider) => {
     if (provider === 'steam' || provider === 'spotify') {
