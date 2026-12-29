@@ -1,4 +1,5 @@
 'use client';
+import { ActivitySync } from '@/hooks/use-activity';
 import * as Sheet from '@radix-ui/react-dialog';
 import { useSearchStore } from '@/lib/search-store';
 import { FloatingCall } from '@/components/call/floating-call';
@@ -265,6 +266,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      <ActivitySync />
       <WorkspaceControls />
       <MiniChat />
       {spaceId && <ChannelEvents spaceId={spaceId} activeChannelId={channelId} />}

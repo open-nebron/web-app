@@ -13,6 +13,14 @@ export const SOCIAL_PROVIDER_META: Record<
     countLabel: string;
   }
 > = {
+  spotify: {
+    label: 'Spotify', description: 'Show the current song, artist and playback progress.',
+    accent: '#1ed760', countLabel: 'followers',
+  },
+  steam: {
+    label: 'Steam', description: 'Show your current game and session time. Steam game details must be public.',
+    accent: '#a3a3a3', countLabel: 'friends',
+  },
   youtube: {
     label: 'YouTube',
     description: 'Display your channel handle and subscriber count.',

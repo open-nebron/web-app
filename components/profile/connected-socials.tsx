@@ -1,4 +1,5 @@
 'use client';
+import { Gamepad2, Music2 } from 'lucide-react';
 
 import * as React from 'react';
 import { BadgeCheck, ExternalLink, Github, Globe, Linkedin, Youtube } from 'lucide-react';
@@ -6,6 +7,8 @@ import { formatSocialCount, SOCIAL_PROVIDER_META } from '@/lib/connections-api';
 import type { ConnectedSocialAccount, SocialConnectionProvider } from '@/lib/types';
 
 function ProviderIcon({ provider, className }: { provider: SocialConnectionProvider; className?: string }) {
+  if (provider === 'spotify') return <Music2 className={className} />;
+  if (provider === 'steam') return <Gamepad2 className={className} />;
   if (provider === 'youtube') return <Youtube className={className} />;
   if (provider === 'github') return <Github className={className} />;
   if (provider === 'linkedin') return <Linkedin className={className} />;

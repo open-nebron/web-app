@@ -28,7 +28,7 @@ export interface RegisterResponse {
   userId: string;
 }
 
-export type SocialConnectionProvider = 'youtube' | 'github' | 'facebook' | 'x' | 'linkedin';
+export type SocialConnectionProvider = 'youtube' | 'github' | 'facebook' | 'x' | 'linkedin' | 'spotify' | 'steam';
 
 export interface ConnectedSocialAccount {
   provider: SocialConnectionProvider;

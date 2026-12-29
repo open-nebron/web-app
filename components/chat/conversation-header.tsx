@@ -1,4 +1,5 @@
 'use client';
+import { LiveActivity } from '@/components/profile/live-activity';
 import { useAuthStore } from '@/lib/auth-store';
 import { SharedGallery, useMini } from './thread-tools';
 
@@ -276,6 +277,7 @@ export function ConversationHeader({
                         return <span className={colorClass}>{label}</span>;
                       })()}
                     </p>
+                    <LiveActivity userId={conversation.peerUserId} inline />
                   </div>
                 </div>
               </div>

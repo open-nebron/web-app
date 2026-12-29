@@ -1,5 +1,9 @@
 'use client';
+import { Gamepad2, Music2 } from 'lucide-react';
 
+import { ActivitySettings, ProviderSharing } from '@/components/profile/activity-settings';
+import { apiFetch } from '@/lib/api';
+import type { ActivityProvider } from '@/lib/live-activity';
 import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,9 +31,11 @@ import {
 } from '@/lib/connections-api';
 import type { ConnectedSocialAccount, SocialConnectionProvider } from '@/lib/types';
 
-const PROVIDERS: SocialConnectionProvider[] = ['youtube', 'github', 'x', 'linkedin', 'facebook'];
+const PROVIDERS: SocialConnectionProvider[] = ['spotify', 'steam', 'youtube', 'github', 'x', 'linkedin', 'facebook'];
 
 function ProviderIcon({ provider, className }: { provider: SocialConnectionProvider; className?: string }) {
+  if (provider === 'spotify') return <Music2 className={className} />;
+  if (provider === 'steam') return <Gamepad2 className={className} />;
   if (provider === 'youtube') return <Youtube className={className} />;
   if (provider === 'github') return <Github className={className} />;
   if (provider === 'linkedin') return <Linkedin className={className} />;
@@ -56,22 +62,36 @@ function ConnectionsSettingsInner() {
     staleTime: 30_000,
   });
 
+  const { data: availability, isLoading: checking } = useQuery({
+    queryKey: ['activity-providers'],
+    queryFn: () => apiFetch<{ providers: ActivityProvider[] }>('/api/core/me/activity/providers'),
+    staleTime: 60000, retry: false,
+  });
+  const start = useMutation({
+    mutationFn: (provider: ActivityProvider) => apiFetch<{ url: string }>('/api/core/me/activity/connect', {
+      method: 'POST', body: JSON.stringify({ provider }),
+    }),
+    onSuccess: ({ url }) => window.location.assign(url),
+    onError: () => toast({ title: 'Connection unavailable. Please try again later.', variant: 'destructive' }),
+  });
+
   const verifyMutation = useMutation({
     mutationFn: (proof: string) => connectionsApi.verifyProof(proof),
     onSuccess: (res) => {
       queryClient.setQueryData(['my-connections'], res.connections);
+      void queryClient.invalidateQueries({ queryKey: ['live-activity'] });
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       toast({
         title: `${SOCIAL_PROVIDER_META[res.connection.provider].label} connected`,
-        description: `Verified signature for @${res.connection.username.replace(/^@/, '')}. Now displayed on your profile.`,
+        description: `@${res.connection.username.replace(/^@/, '')} is now on your profile.`,
       });
     },
     onError: (err: unknown) => {
       const message = err instanceof Error ? err.message : 'Signature verification failed.';
       toast({
         variant: 'destructive',
-        title: 'Verification failed',
+        title: 'Connection failed',
         description: message,
       });
     },
@@ -81,6 +101,7 @@ function ConnectionsSettingsInner() {
     mutationFn: (provider: SocialConnectionProvider) => connectionsApi.disconnect(provider),
     onSuccess: (res, provider) => {
       queryClient.setQueryData(['my-connections'], res.connections);
+      void queryClient.invalidateQueries({ queryKey: ['live-activity'] });
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       toast({
@@ -99,7 +120,8 @@ function ConnectionsSettingsInner() {
 
   // Automatically verify RS256-signed proof returned by Zenuxs Connect
   React.useEffect(() => {
-    const proof = searchParams.get('proof');
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const proof = fragment.get('activityProof') || searchParams.get('proof');
     const errParam = searchParams.get('error');
     if (errParam) {
       toast({
@@ -112,12 +134,17 @@ function ConnectionsSettingsInner() {
     }
     if (proof && handledProofRef.current !== proof) {
       handledProofRef.current = proof;
+      if (fragment.has('activityProof')) window.history.replaceState(null, '', '/settings/connections');
       router.replace('/settings/connections');
       verifyMutation.mutate(proof);
     }
   }, [searchParams, router, toast, verifyMutation]);
 
   const handleConnect = (provider: SocialConnectionProvider) => {
+    if (provider === 'steam' || provider === 'spotify') {
+      start.mutate(provider);
+      return;
+    }
     const redirectTo = `${window.location.origin}/settings/connections`;
     window.location.href = buildZenuxsConnectUrl(provider, redirectTo);
   };
@@ -132,13 +159,13 @@ function ConnectionsSettingsInner() {
           Connections
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Link your verified social accounts via Zenuxs OAuth. Connected badges appear automatically on your profile.
+          Connect music, games and social accounts to your Nebron profile.
         </p>
       </div>
 
       <p className="text-xs text-muted-foreground flex items-center gap-1.5">
         <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-        Accounts are verified by Zenuxs. Only your public handle and follower count appear on your profile.
+        Zenuxs verifies your account. Live sharing stays off until you turn it on.
       </p>
 
       {verifyMutation.isPending ? (
@@ -150,15 +177,18 @@ function ConnectionsSettingsInner() {
         </Card>
       ) : null}
 
+      <ActivitySettings />
       <div className="grid gap-3">
         {PROVIDERS.map((provider) => {
           const meta = SOCIAL_PROVIDER_META[provider];
           const account = connectedByProvider.get(provider);
+          const activity = provider === 'steam' || provider === 'spotify' ? provider : null;
+          const unavailable = Boolean(activity && !availability?.providers?.includes(activity));
           const count = formatSocialCount(account?.count);
 
           return (
             <Card key={provider} className="overflow-hidden">
-              <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0 p-4">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 space-y-0 p-4">
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
@@ -172,7 +202,7 @@ function ConnectionsSettingsInner() {
                       <CardTitle className="text-base">{meta.label}</CardTitle>
                       {account ? (
                         <Badge variant="secondary" className="gap-1 text-[10px] font-medium">
-                          <BadgeCheck className="h-3 w-3 text-sky-400" />
+                          <BadgeCheck className="h-3 w-3 text-emerald-400" />
                           Verified
                         </Badge>
                       ) : null}
@@ -215,7 +245,7 @@ function ConnectionsSettingsInner() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleConnect(provider)}
-                        disabled={verifyMutation.isPending}
+                        disabled={unavailable || start.isPending || verifyMutation.isPending}
                       >
                         Refresh
                       </Button>
@@ -234,13 +264,14 @@ function ConnectionsSettingsInner() {
                     <Button
                       size="sm"
                       onClick={() => handleConnect(provider)}
-                      disabled={verifyMutation.isPending}
+                      disabled={unavailable || start.isPending || verifyMutation.isPending}
                     >
-                      Connect
+                      {unavailable ? (checking ? 'Checking…' : 'Unavailable') : 'Connect'}
                     </Button>
                   )}
                 </div>
               </CardHeader>
+              {activity && account && <ProviderSharing provider={activity} />}
             </Card>
           );
         })}

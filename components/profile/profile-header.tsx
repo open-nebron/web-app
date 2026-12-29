@@ -1,4 +1,5 @@
 'use client';
+import { LiveActivity } from '@/components/profile/live-activity';
 
 import * as React from 'react';
 import Link from 'next/link';
@@ -345,6 +346,7 @@ export function ProfileHeader({
           </div>
         )}
 
+        <LiveActivity userId={profile.userId} />
         {/* Connected Verified Socials */}
         <ConnectedSocials accounts={profile.connectedAccounts} />
 

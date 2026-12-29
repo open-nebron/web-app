@@ -13,6 +13,7 @@ export interface DesktopSettings {
 
 export interface NebronDesktopBridge {
   isDesktop: true;
+  activeGame?: () => Promise<string | null>;
   version: string;
   platform: string;
   getSettings: () => Promise<DesktopSettings>;

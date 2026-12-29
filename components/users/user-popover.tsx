@@ -1,4 +1,5 @@
 'use client';
+import { LiveActivity } from '@/components/profile/live-activity';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -200,6 +201,7 @@ export function UserPopover({ userId, children, spaceContext, botProfile }: User
               </p>
             )}
 
+            {open && !isBot && <LiveActivity userId={userId} />}
             <ConnectedSocials accounts={user?.connectedAccounts} />
 
             {user && (user.followerCount !== undefined || user.followingCount !== undefined) && (
