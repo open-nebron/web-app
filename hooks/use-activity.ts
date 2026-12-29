@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { getDesktopBridge } from '@/lib/desktop-bridge';
-import type { ActivityResponse } from '@/lib/live-activity';
+import type { ActivityResponse, PrivacyResponse } from '@/lib/live-activity';
 
 export function useActivity(userId?: string, background = false) {
   const viewer = useAuthStore(s => s.user?.userId);
@@ -24,18 +24,29 @@ export function useActivity(userId?: string, background = false) {
   });
 }
 
+export function useActivityPrivacy(enabled = true) {
+  const userId = useAuthStore(s => s.user?.userId);
+  return useQuery({
+    queryKey: ['activity-privacy', userId],
+    queryFn: ({ signal }) => apiFetch<PrivacyResponse>('/api/core/me/activity/privacy', { signal, cache: 'no-store' }),
+    enabled: Boolean(userId && enabled),
+    staleTime: 30000,
+  });
+}
+
 const changed = 'nebron-game-detection';
 const storageKey = (userId: string) => 'nebron:share-games:' + userId;
 
 export function useGameDetection() {
   const userId = useAuthStore(s => s.user?.userId);
   const [supported, setSupported] = useState(false);
-  const [enabled, setEnabled] = useState(false);
+  const [activeAccount, setActiveAccount] = useState<string>();
+  const enabled = Boolean(userId && activeAccount === userId);
   useEffect(() => {
     function read() {
       setSupported(Boolean(getDesktopBridge()?.activeGame));
-      try { setEnabled(Boolean(userId && localStorage.getItem(storageKey(userId)) === 'yes')); }
-      catch { setEnabled(false); }
+      try { setActiveAccount(userId && localStorage.getItem(storageKey(userId)) === 'yes' ? userId : undefined); }
+      catch { setActiveAccount(undefined); }
     }
     read();
     const delayed = setTimeout(read, 1500);
@@ -60,16 +71,17 @@ export function ActivitySync() {
   const client = useQueryClient();
   useActivity(userId, true);
   const { supported, enabled } = useGameDetection();
+  const games = useActivityPrivacy(supported && enabled).data?.desktopGames;
   useEffect(() => {
-    if (!supported || !enabled || !userId) return;
+    if (!games || !supported || !enabled || !userId) return;
     let stopped = false;
     let previous: string | null = null;
     let timer: ReturnType<typeof setTimeout>;
     const current = () => useAuthStore.getState().user?.userId === userId;
-    const report = async (title: string | null) => {
-      await apiFetch('/api/core/me/activity/desktop', { method: 'PUT', body: JSON.stringify({ title }) });
-      if (title !== previous) {
-        previous = title;
+    const report = async (gameId: string | null) => {
+      await apiFetch('/api/core/me/activity/desktop', { method: 'PUT', body: JSON.stringify({ gameId }) });
+      if (gameId !== previous) {
+        previous = gameId;
         void client.invalidateQueries({ queryKey: ['live-activity', userId, userId] });
       }
     };
@@ -77,7 +89,8 @@ export function ActivitySync() {
       try {
         const title = await getDesktopBridge()?.activeGame?.() ?? null;
         if (stopped || !current()) return;
-        if (title || previous) await report(title);
+        const id = games?.find(game => game.title === title)?.id ?? null;
+        if (id || previous) await report(id);
         if (stopped && previous && current()) await report(null);
       } catch { /* The server expires missed heartbeats. */ }
       finally { if (!stopped) timer = setTimeout(poll, 20000); }
@@ -88,6 +101,6 @@ export function ActivitySync() {
       clearTimeout(timer);
       if (previous && current()) void report(null).catch(() => {});
     };
-  }, [supported, enabled, userId, client]);
+  }, [supported, enabled, userId, client, games]);
   return null;
 }

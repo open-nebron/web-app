@@ -4,12 +4,12 @@ export type TrackActivity = {
   durationMs: number; progressMs: number; sampledAt: number;
 };
 export type GameActivity = {
-  kind: 'manual' | 'steam' | 'desktop'; title: string; startedAt: number; id?: string;
+  kind: 'steam' | 'desktop'; title: string; startedAt: number; id?: string;
   expiresAt?: number; sampledAt?: number;
 };
 export type Activity = TrackActivity | GameActivity;
 export type ActivityResponse = {
-  items: Activity[]; enabled?: ActivityProvider[]; errors?: ActivityProvider[]; manual?: GameActivity | null;
+  items: Activity[]; enabled?: ActivityProvider[]; errors?: ActivityProvider[]; detected?: DetectedGame;
 };
 
 export function clock(ms: number) {
@@ -29,4 +29,40 @@ export function timing(item: Activity, now: number) {
   const elapsed = item.progressMs + delta;
   if (delta > 45000 || elapsed >= item.durationMs) return null;
   return { elapsed, left: item.durationMs - elapsed, percent: elapsed * 100 / item.durationMs };
+}
+
+export type DetectedGame = { title: string; steamId?: string };
+export type Audience = {
+  audience: 'everyone' | 'followers' | 'following' | 'mutuals' | 'selected' | 'nobody';
+  allow: string[];
+  exclude: string[];
+};
+export type ActivityPrivacy = {
+  paused: boolean;
+  games: Audience;
+  music: Audience;
+  showNewGames: boolean;
+  rules: (DetectedGame & { show: boolean })[];
+};
+export type PrivacyResponse = {
+  settings: ActivityPrivacy;
+  desktopGames: { id: string; title: string }[];
+  people: { userId: string; username: string }[];
+};
+
+const normalized = (s: string) => s.trim().normalize('NFKC').toLowerCase();
+export function sameGame(a: DetectedGame, b: DetectedGame) {
+  return Boolean(a.steamId && a.steamId === b.steamId) || normalized(a.title) === normalized(b.title);
+}
+
+export function gameVisible(settings: ActivityPrivacy, game: DetectedGame) {
+  const matches = settings.rules.filter(rule => sameGame(rule, game));
+  return matches.length ? matches.every(rule => rule.show) : settings.showNewGames;
+}
+
+export function updateRules(settings: ActivityPrivacy, game: DetectedGame, show?: boolean) {
+  const rules = settings.rules.filter(rule => !sameGame(game, rule));
+  const steamId = game.steamId ?? settings.rules.find(rule => sameGame(rule, game))?.steamId;
+  if (show !== undefined) rules.push({ title: game.title, steamId, show });
+  return rules;
 }

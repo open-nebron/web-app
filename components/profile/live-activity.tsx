@@ -57,7 +57,7 @@ function ActivityItem({ item, inline }: { item: Activity; inline: boolean }) {
             </div>
           </>
         ) : <p className="text-xs tabular-nums text-neutral-400">
-          {item.kind === 'manual' ? 'Manual status' : 'First seen'} · {clock(time.elapsed)} {item.kind === 'manual' ? 'elapsed' : 'ago'}
+          First seen · {clock(time.elapsed)} ago
         </p>}
       </div>
     </div>
