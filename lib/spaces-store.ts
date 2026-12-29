@@ -1,3 +1,4 @@
+import { preferredMute } from './voice-preferences';
 import { create } from 'zustand';
 
 export type DockEdge = 'bottom' | 'left' | 'right' | 'top';
@@ -136,6 +137,8 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
       voiceConnectionState: activeVoice ? 'connecting' : 'disconnected',
       isMuted: activeVoice
         ? !activeVoice.canPublish ||
+          preferredMute('space') ||
+          Boolean(activeVoice.serverDeafened) ||
           Boolean(activeVoice.serverMuted) ||
           Boolean(activeVoice.isAfkChannel) ||
           state.pushToTalk

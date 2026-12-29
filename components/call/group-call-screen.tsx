@@ -1,4 +1,5 @@
 'use client';
+import { saveMute } from '@/lib/voice-preferences';
 import { useLayoutChoice } from './room-settings';
 import { recoverSession } from '@/lib/call-retry';
 
@@ -291,6 +292,7 @@ function GroupCallContent({
     try {
       await localParticipant.setMicrophoneEnabled(next);
       setMuted(!next);
+      saveMute('call', !next);
       soundEffects.play(next ? 'unmute' : 'mute');
     } catch (err: unknown) {
       toast({
@@ -631,6 +633,7 @@ export function GroupCallScreen({
         data-lk-theme="default"
         token={token}
         serverUrl={resolvedServerUrl}
+        options={{ disconnectOnPageLeave: false }}
         connect={true}
         audio={false}
         video={false}

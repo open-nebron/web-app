@@ -1,3 +1,4 @@
+import { preferredMute } from './voice-preferences';
 import { create } from 'zustand';
 import type { CallState } from './call-types';
 
@@ -26,7 +27,10 @@ export const useCallStore = create<CallStore>((set) => ({
   incomingRingtonePlaying: false,
   peerDisconnected: false,
 
-  setState: (state) => set({ state }),
+  setState: (state) => set(prev => ({
+    state,
+    ...(prev.state.kind === 'idle' && state.kind !== 'idle' ? { isMuted: preferredMute('call') } : {}),
+  })),
   setMuted: (isMuted) => set({ isMuted }),
   setDeafened: (isDeafened) => set({ isDeafened }),
   setMinimized: (minimized) => set({ minimized }),

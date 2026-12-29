@@ -112,6 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       spacesApi
         .joinVoiceChannel(saved.spaceId, saved.channelId)
         .then((res) => {
+          if (useSpacesStore.getState().activeVoice || sessionStorage.getItem('nebron:active-voice') !== raw) return;
           useSpacesStore.getState().setActiveVoice({
             spaceId: saved.spaceId!,
             spaceName: saved.spaceName || 'Space',
@@ -131,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })
         .catch(() => {
           try {
-            sessionStorage.removeItem('nebron:active-voice');
+            if (sessionStorage.getItem('nebron:active-voice') === raw) sessionStorage.removeItem('nebron:active-voice');
           } catch {
             // ignore
           }

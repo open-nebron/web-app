@@ -1,4 +1,7 @@
 'use client';
+import { saveMute } from '@/lib/voice-preferences';
+import { useAuthStore } from '@/lib/auth-store';
+import { voiceConnection } from '@/lib/voice-connection';
 import { captureOptions } from '@/components/call/room-settings';
 import { recoverSession } from '@/lib/call-retry';
 
@@ -8,7 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import '@livekit/components-styles';
 import {
-  LiveKitRoom,
+  RoomContext,
   StartAudio,
   useConnectionState,
   useLocalParticipant,
@@ -16,7 +19,7 @@ import {
   useRoomContext,
   useSpeakingParticipants,
 } from '@livekit/components-react';
-import { ConnectionState, DisconnectReason, RoomEvent, Track, type Room, type RoomOptions } from 'livekit-client';
+import { ConnectionState, DisconnectReason, RoomEvent, Track, Room, type RoomOptions } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX, Video, VideoOff, Radio } from 'lucide-react';
 import { spacesApi } from '@/lib/spaces-api';
 import { soundEffects } from '@/lib/sound-effects';
@@ -41,6 +44,8 @@ const SPACE_VOICE_ROOM_OPTIONS: RoomOptions = {
   dynacast: true,
   disconnectOnPageLeave: false,
 };
+
+const transport = voiceConnection(() => new Room(SPACE_VOICE_ROOM_OPTIONS));
 
 export function saveActiveVoiceSession(v: {
   spaceId: string;
@@ -87,6 +92,7 @@ export async function toggleSpaceVoiceMic(): Promise<void> {
     return;
   }
 
+  if (store.pushToTalk || store.activeVoice.isAfkChannel) return;
   const nextMuted = !store.isMuted;
   if (!nextMuted && store.serverDeafened) {
     toast({
@@ -105,6 +111,7 @@ export async function toggleSpaceVoiceMic(): Promise<void> {
   if (activeRoomInstance) {
     try {
       await activeRoomInstance.localParticipant.setMicrophoneEnabled(!nextMuted);
+      saveMute('space', nextMuted);
     } catch {
       // Revert optimistic state if mic permission/device fails
       store.setMuted(!nextMuted);
@@ -212,14 +219,8 @@ export function leaveSpaceVoice(): void {
   if (current) {
     soundEffects.play('vc_leave');
   }
-  if (activeRoomInstance) {
-    try {
-      activeRoomInstance.disconnect();
-    } catch {
-      // Ignore
-    }
-    activeRoomInstance = null;
-  }
+  transport.close();
+  activeRoomInstance = null;
   if (current) {
     spacesApi.leaveVoiceChannel(current.spaceId, current.channelId).catch(() => undefined);
   }
@@ -235,7 +236,9 @@ function isEditableElement(target: EventTarget | null): boolean {
 function SpaceVoiceRoomBridge({
   channelId,
   canPublish,
+  prefsReady,
 }: {
+  prefsReady: boolean;
   channelId: string;
   canPublish: boolean;
 }) {
@@ -273,7 +276,7 @@ function SpaceVoiceRoomBridge({
   // serverMuted clears or voicePrefs resolves after a manual mute/deafen.
   useEffect(() => {
     if (connectionState === ConnectionState.Disconnected) didInitMicRef.current = null;
-    if (connectionState !== ConnectionState.Connected) return;
+    if (connectionState !== ConnectionState.Connected || !prefsReady) return;
     activeRoomInstance = room;
     const mustMute = !canPublish || pushToTalk || serverMuted || serverDeafened || isAfkChannel || isDeafened;
     if (didInitMicRef.current !== room) {
@@ -287,11 +290,11 @@ function SpaceVoiceRoomBridge({
     if (mustMute) {
       room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
     }
-  }, [room, connectionState, canPublish, pushToTalk, serverMuted, serverDeafened, isAfkChannel, isDeafened, storeMuted, setMuted]);
+  }, [room, connectionState, prefsReady, canPublish, pushToTalk, serverMuted, serverDeafened, isAfkChannel, isDeafened, storeMuted, setMuted]);
 
   // Push-to-talk keydown/keyup listeners (muted unless held)
   useEffect(() => {
-    if (!pushToTalk || !canPublish || serverMuted || isAfkChannel) return;
+    if (!pushToTalk || !canPublish || serverMuted || serverDeafened || isDeafened || isAfkChannel) return;
     const matchesPtt = (e: KeyboardEvent) =>
       e.key === pttKey || e.code === pttKey || (pttKey === 'Space' && e.code === 'Space');
 
@@ -320,11 +323,14 @@ function SpaceVoiceRoomBridge({
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [room, pushToTalk, pttKey, canPublish, serverMuted, isAfkChannel, setMuted]);
+  }, [room, pushToTalk, pttKey, canPublish, serverMuted, serverDeafened, isDeafened, isAfkChannel, setMuted]);
 
   useEffect(() => {
-    setMuted(!isMicrophoneEnabled);
-  }, [isMicrophoneEnabled, setMuted]);
+    if (connectionState === ConnectionState.Connected && didInitMicRef.current === room &&
+        (isMicrophoneEnabled || room.localParticipant.getTrackPublication(Track.Source.Microphone))) {
+      setMuted(!isMicrophoneEnabled);
+    }
+  }, [isMicrophoneEnabled, setMuted, connectionState, room]);
 
   useEffect(() => {
     setCameraEnabled(isCameraEnabled);
@@ -443,7 +449,7 @@ function SpaceVoiceRoomBridge({
 export function SpaceVoiceHost() {
   const queryClient = useQueryClient();
   const { data: profile } = useProfile();
-  const { data: voicePrefs } = useVoicePreferences();
+  const { data: voicePrefs, isError: prefsError } = useVoicePreferences();
   const activeVoice = useSpacesStore((s) => s.activeVoice);
   const isDeafened = useSpacesStore((s) => s.isDeafened);
   const setVoiceConnectionState = useSpacesStore((s) => s.setVoiceConnectionState);
@@ -679,31 +685,66 @@ export function SpaceVoiceHost() {
     });
   }, []);
 
-  if (!activeVoice) {
-    return null;
-  }
+  const [room, setRoom] = useState<Room>();
+  const session = activeVoice?.joinedAt;
+  const token = activeVoice?.token;
+  const url = activeVoice?.livekitUrl;
+  const pushToTalk = useSpacesStore(s => s.pushToTalk);
+
+  useEffect(() => {
+    if (!session || !token || !url) return;
+    intentionalVoiceLeave = false;
+    const lease = transport.acquire(session, token, r => r.connect(resolveLivekitPublicUrl(url), token));
+    const current = lease.room;
+    let attached = true;
+    const valid = () => attached && useSpacesStore.getState().activeVoice?.joinedAt === session;
+    const connected = () => {
+      if (valid() && useSpacesStore.getState().voiceConnectionState !== 'connected') handleConnected();
+    };
+    const disconnected = (reason?: DisconnectReason) => {
+      if (valid()) handleDisconnected(reason);
+    };
+    current.on(RoomEvent.Disconnected, disconnected);
+    current.on(RoomEvent.Connected, connected);
+    setRoom(current);
+    lease.ready.then(() => {
+      if (current.state === ConnectionState.Connected) connected();
+    }).catch(err => {
+      if (!valid() || reconnectTimerRef.current) return;
+      handleRoomError(err);
+      disconnected();
+    });
+    const unsubscribe = useAuthStore.subscribe((state, prev) => {
+      if (state.status === 'unauthenticated' || state.user?.userId !== prev.user?.userId) {
+        leaveSpaceVoice();
+      }
+    });
+    return () => {
+      attached = false;
+      unsubscribe();
+      current.off(RoomEvent.Connected, connected);
+      current.off(RoomEvent.Disconnected, disconnected);
+      if (!useSpacesStore.getState().activeVoice || useAuthStore.getState().status === 'unauthenticated') {
+        transport.close();
+      } else {
+        lease.release();
+      }
+    };
+  }, [session, token, url, handleConnected, handleDisconnected, handleRoomError]);
+
+  if (!activeVoice || !room) return null;
 
   return (
     <div className="contents">
-      <LiveKitRoom
-        key={activeVoice.roomName}
-        token={activeVoice.token}
-        serverUrl={resolveLivekitPublicUrl(activeVoice.livekitUrl)}
-        connect={true}
-        audio={false}
-        video={false}
-        options={SPACE_VOICE_ROOM_OPTIONS}
-        onConnected={handleConnected}
-        onDisconnected={handleDisconnected}
-        onError={handleRoomError}
-      >
+      <RoomContext.Provider value={room}>
         <StartAudio label="Click to enable voice audio" className="fixed bottom-4 right-4 z-[80] rounded-lg bg-neutral-800 px-3 py-2 text-xs font-semibold text-white shadow-lg" />
         <PersonalAudio space muted={isDeafened || serverDeafened} />
         <SpaceVoiceRoomBridge
           channelId={activeVoice.channelId}
+          prefsReady={prefsError || (Boolean(voicePrefs) && pushToTalk === Boolean(voicePrefs?.pushToTalk))}
           canPublish={activeVoice.canPublish}
         />
-      </LiveKitRoom>
+      </RoomContext.Provider>
     </div>
   );
 }

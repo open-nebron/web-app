@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { useCallStore } from '@/lib/call-store';
 import { useSpacesStore } from '@/lib/spaces-store';
@@ -14,6 +15,7 @@ interface DocumentNavigation extends Event {
 
 // Next may fall back to a document navigation when a new deployment replaces a route chunk.
 export function CallUpdateGuard() {
+  const router = useRouter();
   const calling = useCallStore((s) => s.state.kind !== 'idle');
   const joined = useSpacesStore((s) => Boolean(s.activeVoice));
   const active = calling || joined;
@@ -46,12 +48,25 @@ export function CallUpdateGuard() {
         description: 'This page needs a reload. Open it again after your call.',
       });
     };
+    // Plain anchors in message bodies and menus can otherwise unload the
+    // document. Let Next links and modified clicks handle themselves.
+    const follow = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      if (!(a instanceof HTMLAnchorElement) || a.hasAttribute('download') ||
+          (a.target && a.target !== '_self') || a.origin !== location.origin) return;
+      if (!/^\/(spaces|chat|calls|explore|profile|settings|reels|posts|users|u|saved|starred|live)(\/|$)/.test(a.pathname)) return;
+      e.preventDefault();
+      router.push(a.pathname + a.search + a.hash);
+    };
+    document.addEventListener('click', follow);
     navigation?.addEventListener('navigate', protect);
     return () => {
+      document.removeEventListener('click', follow);
       navigation?.removeEventListener('navigate', protect);
       delete document.documentElement.dataset.nebronCall;
       signal();
     };
-  }, [active]);
+  }, [active, router]);
   return null;
 }

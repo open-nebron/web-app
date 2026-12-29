@@ -498,6 +498,7 @@ export function ActiveCallScreen({
         data-lk-theme="default"
         token={token}
         serverUrl={resolvedServerUrl}
+        options={{ disconnectOnPageLeave: false }}
         connect={true}
         audio={false}
         video={false}

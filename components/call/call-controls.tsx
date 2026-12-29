@@ -1,4 +1,5 @@
 'use client';
+import { saveMute } from '@/lib/voice-preferences';
 import { captureOptions } from '@/components/call/room-settings';
 
 import React, { useState } from 'react';
@@ -104,6 +105,7 @@ export function CallControls({ callId, className, children }: CallControlsProps)
     try {
       await localParticipant.setMicrophoneEnabled(next);
       setMuted(!next);
+      saveMute('call', !next);
       soundEffects.play(next ? 'unmute' : 'mute');
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Could not toggle microphone';
