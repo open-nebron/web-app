@@ -114,7 +114,9 @@ function CompactMemberEntry({
   userContextCommands?: BotCommandItem[];
   conversationId?: string;
 }) {
-  const { data: user } = useUser(member.name || member.username ? undefined : member.userId);
+  const { data: user } = useUser(
+    member.userId.startsWith('bot:') || member.name || member.username ? undefined : member.userId
+  );
   const presence = usePresence(member.userId);
   const [appsOpen, setAppsOpen] = useState(false);
   const baseName = member.name || user?.name || member.username || user?.username || member.userId.slice(0, 8);

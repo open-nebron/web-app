@@ -104,7 +104,14 @@ function StageParticipantCard({
   onTogglePin?: () => void;
   className?: string;
 }) {
-  const { data: user } = useUser(participant.identity);
+  const isBotParticipant =
+    participant.identity.startsWith('bot:') ||
+    Boolean(remoteState?.userId?.startsWith('bot:'));
+  const { data: user } = useUser(
+    isBotParticipant || remoteState?.name || remoteState?.username
+      ? undefined
+      : participant.identity
+  );
   const displayName =
     remoteState?.name ||
     user?.name ||

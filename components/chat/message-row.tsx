@@ -246,7 +246,14 @@ export const MessageRow = React.memo(function MessageRow({
   const isSystem = message.kind === 'system';
   const isSticker = message.kind === 'sticker';
   const isLocation = message.kind === 'location_static' || message.kind === 'location_live';
-  const { data: sender } = useUser(!isSelf && !isSystem && !message.senderProfile && message.senderId ? message.senderId : undefined);
+  const isBotSender = Boolean(
+    message.isBot || message.kind === 'bot' || message.senderId?.startsWith('bot:')
+  );
+  const { data: sender } = useUser(
+    !isSelf && !isSystem && !isBotSender && !message.senderProfile && message.senderId
+      ? message.senderId
+      : undefined
+  );
   const { data: myProfile } = useProfile();
   const [autoTranslateEnabled] = useAutoTranslatePreference();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -359,31 +366,56 @@ export const MessageRow = React.memo(function MessageRow({
   const isStarred = Boolean(message.id && isStarredInStore);
   const mentionsMe = Boolean(currentUserId && message.mentions?.includes(currentUserId));
 
-  const resolvedReplyTo = React.useMemo(() => {
+  const resolvedReplyMeta = React.useMemo(() => {
     const base = message.replyTo;
-    if (base && base.body && base.body !== '[Encrypted message]') return base;
     const targetId = base?.id || message.replyToId;
-    if (!targetId || !message.conversationId) return base ?? null;
-    const cached = queryClient.getQueryData<any>(['messages', message.conversationId]);
-    for (const page of cached?.pages || []) {
-      const found = (page?.data || []).find((m: ChatMessage) => m.id === targetId);
-      if (found) {
-        return {
-          id: found.id,
-          senderId: found.senderId,
-          body: found.deleted ? '' : found.body || base?.body || '',
-          deleted: Boolean(found.deleted),
-          createdAt: found.createdAt || base?.createdAt || '',
-        };
+    let foundMsg: ChatMessage | null = null;
+    if (targetId && message.conversationId) {
+      const cached = queryClient.getQueryData<any>(['messages', message.conversationId]);
+      for (const page of cached?.pages || []) {
+        const found = (page?.data || []).find((m: ChatMessage) => m.id === targetId);
+        if (found) {
+          foundMsg = found;
+          break;
+        }
       }
     }
-    return base ?? null;
+    if (base && base.body && base.body !== '[Encrypted message]') {
+      return {
+        replyTo: base,
+        isBot: Boolean(foundMsg?.isBot || foundMsg?.kind === 'bot' || base.senderId?.startsWith('bot:')),
+        botName: foundMsg?.botName || foundMsg?.senderProfile?.name || null,
+      };
+    }
+    if (foundMsg) {
+      return {
+        replyTo: {
+          id: foundMsg.id,
+          senderId: foundMsg.senderId,
+          body: foundMsg.deleted ? '' : foundMsg.body || base?.body || '',
+          deleted: Boolean(foundMsg.deleted),
+          createdAt: foundMsg.createdAt || base?.createdAt || '',
+        },
+        isBot: Boolean(foundMsg.isBot || foundMsg.kind === 'bot' || foundMsg.senderId?.startsWith('bot:')),
+        botName: foundMsg.botName || foundMsg.senderProfile?.name || null,
+      };
+    }
+    return {
+      replyTo: base ?? null,
+      isBot: Boolean(base?.senderId?.startsWith('bot:')),
+      botName: null,
+    };
   }, [message.replyTo, message.replyToId, message.conversationId, queryClient]);
 
-  const { data: replySender } = useUser(!isSystem ? resolvedReplyTo?.senderId : undefined);
+  const resolvedReplyTo = resolvedReplyMeta.replyTo;
+
+  const { data: replySender } = useUser(
+    !isSystem && !resolvedReplyMeta.isBot ? resolvedReplyTo?.senderId : undefined
+  );
   const { data: forwardSender } = useUser(!isSystem ? message.forwardedFrom?.senderId : undefined);
   const replySenderName =
     (resolvedReplyTo?.senderId && nicknameMap?.[resolvedReplyTo.senderId]) ||
+    resolvedReplyMeta.botName ||
     replySender?.name ||
     replySender?.username ||
     'User';
