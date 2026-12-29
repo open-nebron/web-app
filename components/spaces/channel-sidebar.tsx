@@ -97,7 +97,6 @@ import { CategoryGroup } from './category-group';
 import { ChannelItem } from './channel-item';
 import { ChannelIconPicker } from './channel-icon';
 
-const VoiceChannelPanel = dynamic(() => import('./voice-channel-panel').then((m) => m.VoiceChannelPanel), { ssr: false });
 const SpaceInviteDialog = dynamic(() => import('./invite-dialog').then((m) => m.SpaceInviteDialog), { ssr: false });
 const SpaceSettingsDialog = dynamic(() => import('./space-settings-dialog').then((m) => m.SpaceSettingsDialog), { ssr: false });
 const ChannelSettingsDialog = dynamic(() => import('./channel-settings-dialog').then((m) => m.ChannelSettingsDialog), { ssr: false });
@@ -669,9 +668,6 @@ export function ChannelSidebar({ spaceId, activeChannelId }: ChannelSidebarProps
             </DndContext>
           )}
         </div>
-
-        {/* Persistent Active Voice Channel Control Strip */}
-        {activeVoice && activeChannelId === activeVoice.channelId && <VoiceChannelPanel />}
 
         {/* Unified Bottom User Menu */}
         <SidebarUserMenu />

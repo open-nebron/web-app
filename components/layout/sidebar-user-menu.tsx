@@ -64,7 +64,7 @@ export function SidebarUserMenu() {
     : 'U';
 
   return (
-    <div className="p-2.5 border-t border-border dark:border-zinc-800 bg-zinc-100/95 dark:bg-zinc-950 shrink-0">
+    <div data-sidebar-account className="p-2.5 border-t border-border dark:border-zinc-800 bg-zinc-100/95 dark:bg-zinc-950 shrink-0">
       {isLoading ? (
         <div className="flex items-center space-x-3 p-1.5">
           <Skeleton className="h-8 w-8 rounded-full" />

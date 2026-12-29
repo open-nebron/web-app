@@ -338,7 +338,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {!desktop && <MobileBottomNav />}
 
-      {activeVoice && channelId !== activeVoice.channelId && (
+      {activeVoice && (
         <FloatingCall kind="space"><VoiceChannelPanel /></FloatingCall>
       )}
     </div>
