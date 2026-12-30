@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
   const refreshToken = request.cookies.get('refresh_token')?.value;
 
   const isAuthPage = pathname.startsWith('/login') || pathname.startsWith('/register');
+  const isJoinPage = pathname.startsWith('/join') || pathname.startsWith('/spaces/join');
   const isProtectedPage =
     pathname === '/' ||
     pathname.startsWith('/profile') ||
@@ -13,14 +14,16 @@ export function middleware(request: NextRequest) {
     pathname.startsWith('/chat') ||
     pathname.startsWith('/analytics') ||
     pathname.startsWith('/starred') ||
-    pathname.startsWith('/join');
+    isJoinPage;
 
   const isDesktopOAuth = request.nextUrl.searchParams.get('desktop_oauth') === '1';
 
-  // If user has refresh_token cookie and tries to access login or register, send to root
+  // If user has refresh_token cookie and tries to access login or register, send to returnTo or root
   // (allow desktop_oauth=1 through so an already-signed-in browser can authorize Nebron Desktop)
   if (isAuthPage && refreshToken && !isDesktopOAuth) {
-    return NextResponse.redirect(new URL('/', request.url));
+    const rt = request.nextUrl.searchParams.get('returnTo');
+    const target = rt && rt.startsWith('/') && !rt.startsWith('//') ? rt : '/';
+    return NextResponse.redirect(new URL(target, request.url));
   }
 
   // Allow social/link-preview crawlers to read Open Graph tags without auth redirect
@@ -31,10 +34,10 @@ export function middleware(request: NextRequest) {
     );
 
   // If user has no refresh_token cookie and tries to access protected page, send to login
-  if (isProtectedPage && !refreshToken && !(isCrawler && pathname.startsWith('/join'))) {
+  if (isProtectedPage && !refreshToken && !(isCrawler && isJoinPage)) {
     const loginUrl = new URL('/login', request.url);
-    if (pathname.startsWith('/join')) {
-      loginUrl.searchParams.set('returnTo', pathname);
+    if (isJoinPage) {
+      loginUrl.searchParams.set('returnTo', `${pathname}${search}`);
     }
     return NextResponse.redirect(loginUrl);
   }

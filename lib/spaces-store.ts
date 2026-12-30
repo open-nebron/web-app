@@ -125,7 +125,7 @@ export const useSpacesStore = create<SpacesStoreState>((set) => ({
   mentionsByChannel: {},
   mentionsBySpace: {},
   collapsedCategories: {},
-  dockEdge: 'bottom',
+  dockEdge: 'left',
   dockAlign: 'center',
 
   setDockEdge: (dockEdge) => set({ dockEdge }),

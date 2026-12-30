@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { authApi } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { getDesktopBridge } from '@/lib/desktop-bridge';
+import { clearReturnTo, readAttribution, readReturnTo } from '@/lib/attribution';
 import { Button } from '@/components/ui/button';
 
 const DESKTOP_STATE_PREFIX = 'dsk.';
@@ -67,9 +68,11 @@ export default function OAuthCallbackPage() {
         const redirectUri =
           readOAuthValue('nebron_oauth_redirect') ||
           `${window.location.origin}/oauth/callback`;
-        const returnTo = readOAuthValue('nebron_oauth_return') || '/';
+        const returnTo = readReturnTo() || '/';
+        const attribution = readAttribution();
 
         clearOAuthValues();
+        clearReturnTo();
 
         if (savedState && state !== savedState) {
           throw new Error('Invalid OAuth state. Please try signing in again.');
@@ -79,7 +82,12 @@ export default function OAuthCallbackPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ code, codeVerifier, redirectUri }),
+          body: JSON.stringify({
+            code,
+            codeVerifier,
+            redirectUri,
+            ...(attribution ? { attribution } : {}),
+          }),
         });
 
         const data = (await res.json().catch(() => ({}))) as {

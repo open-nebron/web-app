@@ -17,7 +17,7 @@ const TUTORIAL_STEPS: TutorialStep[] = [
   {
     title: 'Quick navigation dock',
     description:
-      'Switch between Home, Direct Messages, and Spaces from here. In chat and channel screens, hover or click the bottom Spaces tab (or press Alt+D) to bring it up.',
+      'Switch between Home, Direct Messages, and Spaces from here. In chat and channel screens, hover or click the Spaces tab on the edge (or press Alt+D) to bring it up.',
     icon: <Layers className="w-4 h-4" />,
   },
   {
@@ -29,7 +29,7 @@ const TUTORIAL_STEPS: TutorialStep[] = [
   {
     title: 'Move to any screen edge',
     description:
-      'Drag the grip to any edge or choose a position in the Spaces menu. Double-click the grip to return to the bottom center.',
+      'Drag the grip to any edge or choose a position in the Spaces menu. Double-click the grip to return to the left sidebar.',
     icon: <GripVertical className="w-4 h-4" />,
   },
 ];

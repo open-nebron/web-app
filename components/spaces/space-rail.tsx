@@ -1031,7 +1031,7 @@ export function SpaceRail({
             data-testid="macos-dock-grip"
             aria-label="Drag bar to left, right, top, or bottom edge"
             onPointerDown={startBarEdgeDrag}
-            onDoubleClick={() => commitDockPlacement('bottom', 'center')}
+            onDoubleClick={() => commitDockPlacement('left', 'center')}
             onKeyDown={(e) => {
               if (e.key === 'ArrowLeft') {
                 e.preventDefault();

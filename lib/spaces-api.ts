@@ -815,6 +815,24 @@ export const spacesApi = {
     });
   },
 
+  async getInvitePreview(code: string): Promise<{
+    code: string;
+    space: {
+      id: string;
+      name: string;
+      description: string | null;
+      iconUrl: string | null;
+      bannerUrl: string | null;
+      memberCount: number;
+      onlineCount: number;
+      verified: boolean;
+      category: string | null;
+      visibility: string;
+    };
+  }> {
+    return apiFetch(`/api/spaces/spaces/invites/${encodeURIComponent(code)}/preview`);
+  },
+
   async joinViaInvite(code: string): Promise<{ space: Space; alreadyMember: boolean }> {
     return apiFetch<{ space: Space; alreadyMember: boolean }>(
       `/api/spaces/spaces/join/${encodeURIComponent(code)}`,

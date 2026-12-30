@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { getDesktopBridge } from '@/lib/desktop-bridge';
+import { captureAttribution, saveReturnTo } from '@/lib/attribution';
 import {
   Card,
   CardContent,
@@ -112,10 +113,10 @@ export function ZenuxsOAuthCard() {
 
       const params = new URLSearchParams(window.location.search);
       const returnTo = params.get('returnTo');
-      if (returnTo && returnTo.startsWith('/')) {
-        sessionStorage.setItem('nebron_oauth_return', returnTo);
-        localStorage.setItem('nebron_oauth_return', returnTo);
+      if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+        saveReturnTo(returnTo);
       }
+      captureAttribution(params, returnTo);
 
       if (desktop) {
         const handoff = new URL('/login', window.location.origin);
