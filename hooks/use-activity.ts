@@ -7,7 +7,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { getDesktopBridge } from '@/lib/desktop-bridge';
 import type { ActivityResponse, PrivacyResponse } from '@/lib/live-activity';
 
-export function useActivity(userId?: string, background = false) {
+export function useActivity(userId?: string, background = false, liveProfile = false) {
   const viewer = useAuthStore(s => s.user?.userId);
   return useQuery({
     queryKey: ['live-activity', viewer, userId],
@@ -18,6 +18,7 @@ export function useActivity(userId?: string, background = false) {
     staleTime: 10000, gcTime: 60000, retry: false,
     refetchInterval: q => {
       if (background) return q.state.data?.enabled?.includes('steam') ? 40000 : false;
+      if (liveProfile) return 3000;
       return q.state.data?.items?.length || q.state.data?.enabled?.length ? 15000 : 30000;
     },
     refetchIntervalInBackground: background,

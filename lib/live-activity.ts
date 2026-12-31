@@ -27,7 +27,7 @@ export function timing(item: Activity, now: number) {
   }
   const delta = Math.max(0, now - item.sampledAt);
   const elapsed = item.progressMs + delta;
-  if (delta > 45000 || elapsed >= item.durationMs) return null;
+  if (delta > (item.kind === "zenuxs" ? 75000 : 45000) || elapsed >= item.durationMs) return null;
   return { elapsed, left: item.durationMs - elapsed, percent: elapsed * 100 / item.durationMs };
 }
 

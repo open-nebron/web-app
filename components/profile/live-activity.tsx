@@ -65,7 +65,7 @@ function ActivityItem({ item, inline }: { item: Activity; inline: boolean }) {
 }
 
 export function LiveActivity({ userId, inline = false }: { userId?: string; inline?: boolean }) {
-  const { data, isError } = useActivity(userId);
+  const { data, isError } = useActivity(userId, false, !inline);
   if (isError || !data?.items?.length) return null;
   if (inline) return <ActivityItem item={data.items[0]} inline />;
   return (
