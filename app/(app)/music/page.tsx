@@ -24,7 +24,7 @@ export default function Music() {
       <ShareDialog contentType="message" contentId={id} customUrl={origin+'/track/'+id}
         previewText={origin+'/track/'+id} title="Share music" open={open} onOpenChange={setOpen}/>
     </> : <>
-      <p className="text-sm text-muted-foreground">Sign in with the same Zenuxs account in Music. Once you enable sharing, your track and progress update automatically. You can close this window.</p>
+      <p className="text-sm text-muted-foreground">Sign in with the same Zenuxs account in Music. Sharing is on by default for verified accounts. You can turn it off in Music. You can close this window.</p>
       <Button asChild><a href={origin+'/connect?tab=nebron'}>Manage sharing in Music</a></Button>
       <a className="block underline" href="/settings/connections">Review music audience</a>
     </>}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Gamepad2, Music2 } from 'lucide-react';
+import { TrackCover } from './track-cover';
 import { useActivity } from '@/hooks/use-activity';
 import { clock, timing, type Activity } from '@/lib/live-activity';
 import { cn } from '@/lib/utils';
@@ -27,13 +28,8 @@ function ActivityItem({ item, inline }: { item: Activity; inline: boolean }) {
     : item.kind === 'steam' ? 'https://store.steampowered.com/app/' + item.id : null;
   return (
     <div className="relative flex min-w-0 flex-1 basis-64 items-center gap-3 overflow-hidden rounded-2xl border border-white/10 bg-[#141414] p-3 text-white">
-      <div className={cn('grid size-12 shrink-0 place-items-center overflow-hidden',
-        music ? 'bg-emerald-300/10 text-emerald-300' : 'rounded-xl bg-white/[.07] text-white')}>
-        {music && item.artwork ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="size-full object-contain" src={item.artwork} loading="lazy" alt="" referrerPolicy="no-referrer" />
-        ) : <Icon className="size-6" />}
-      </div>
+      {music ? <TrackCover item={item}/> :
+        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/[.07]"><Icon className="size-6"/></div>}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <span className={cn('text-[11px] font-medium', music ? 'text-emerald-300' : 'text-neutral-300')}>

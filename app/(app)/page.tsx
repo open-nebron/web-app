@@ -16,6 +16,7 @@ import { StoryBar } from '@/components/stories/story-bar';
 import { GoLiveBanner } from '@/components/live/go-live-banner';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SuggestedUsersWidget } from '@/components/social/SuggestedUsersWidget';
+import { ListeningNow } from '@/components/social/ListeningNow';
 import { NotificationBell } from '@/components/layout/notification-bell';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -584,6 +585,7 @@ export default function HomePage() {
 
         {/* Right rail on desktop (hidden on mobile) */}
         <aside className="hidden lg:flex flex-col w-80 shrink-0 sticky top-16 gap-5">
+          <ListeningNow />
           <SuggestedUsersWidget />
 
           <div className="border-t border-[color:var(--home-hairline)] pt-3.5 px-1 space-y-2">
