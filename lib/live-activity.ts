@@ -1,6 +1,6 @@
 export type ActivityProvider = 'spotify' | 'steam';
 export type TrackActivity = {
-  kind: 'spotify'; id: string; artist: string; title: string; artwork?: string;
+  kind: 'spotify' | 'zenuxs'; id: string; artist: string; title: string; artwork?: string;
   durationMs: number; progressMs: number; sampledAt: number;
 };
 export type GameActivity = {
@@ -21,7 +21,7 @@ export function clock(ms: number) {
 }
 
 export function timing(item: Activity, now: number) {
-  if (item.kind !== 'spotify') {
+  if ('startedAt' in item) {
     const cutoff = item.expiresAt ?? ((item.sampledAt ?? 0) + 90000);
     return now >= cutoff ? null : { elapsed: now - item.startedAt, left: 0, percent: 0 };
   }

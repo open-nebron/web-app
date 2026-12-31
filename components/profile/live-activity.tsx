@@ -14,7 +14,7 @@ function ActivityItem({ item, inline }: { item: Activity; inline: boolean }) {
   }, []);
   const time = timing(item, now);
   if (!time) return null;
-  const music = item.kind === 'spotify';
+  const music = item.kind === 'spotify' || item.kind === 'zenuxs';
   const Icon = music ? Music2 : Gamepad2;
   if (inline) return (
     <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
@@ -23,7 +23,7 @@ function ActivityItem({ item, inline }: { item: Activity; inline: boolean }) {
       <span className="tabular-nums shrink-0">{clock(time.elapsed)}</span>
     </span>
   );
-  const href = music ? 'https://open.spotify.com/track/' + item.id
+  const href = item.kind === 'zenuxs' ? 'https://music.zenuxs.in/track/' + item.id : music ? 'https://open.spotify.com/track/' + item.id
     : item.kind === 'steam' ? 'https://store.steampowered.com/app/' + item.id : null;
   return (
     <div className="relative flex min-w-0 flex-1 basis-64 items-center gap-3 overflow-hidden rounded-2xl border border-white/10 bg-[#141414] p-3 text-white">
@@ -37,7 +37,7 @@ function ActivityItem({ item, inline }: { item: Activity; inline: boolean }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
           <span className={cn('text-[11px] font-medium', music ? 'text-emerald-300' : 'text-neutral-300')}>
-            {music ? 'Listening on Spotify' : item.kind === 'steam' ? 'Playing on Steam' : 'Playing'}
+            {item.kind === 'zenuxs' ? 'Listening on Zenuxs Music' : music ? 'Listening on Spotify' : item.kind === 'steam' ? 'Playing on Steam' : 'Playing'}
           </span>
           {href && <a href={href} target="_blank" rel="noopener noreferrer" aria-label={'Open ' + item.title}
             className="text-neutral-400 hover:text-white after:absolute after:inset-0">
