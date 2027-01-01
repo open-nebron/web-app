@@ -27,21 +27,38 @@ export function ActivityPlayerModal({
   const [players, setPlayers] = useState(session.players || []);
   const stateRef = useRef<unknown>(session.state ?? null);
   const playersRef = useRef(session.players || []);
+  // Sandboxed iframes without allow-same-origin have opaque origin "null", so targetOrigin must be "*".
+  // Identity is strictly guaranteed by checking event.source === iframeRef.current.contentWindow.
+  const guestOriginRef = useRef<string>('*');
 
   useEffect(() => {
     playersRef.current = players;
   }, [players]);
 
-  // Send typed guest message strictly scoped to the iframe's origin
+  // Send typed guest message to the exact mounted activity iframe window
   const postToGuest = (msg: Record<string, unknown>) => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
-    const targetOrigin = session.frameOrigin || '*';
     try {
-      win.postMessage({ __nebronActivity: true, direction: 'to-guest', ...msg }, targetOrigin);
+      win.postMessage(
+        { __nebronActivity: true, direction: 'to-guest', ...msg },
+        guestOriginRef.current || '*'
+      );
     } catch {
       // ignore if frame navigated away
     }
+  };
+
+  const sendInit = () => {
+    postToGuest({
+      kind: 'init',
+      payload: {
+        user: session.user,
+        context: session.context,
+        players: playersRef.current,
+        state: stateRef.current,
+      },
+    });
   };
 
   // Realtime SSE stream for multiplayer state & player roster
@@ -84,11 +101,14 @@ export function ActivityPlayerModal({
   useEffect(() => {
     const onMessage = async (event: MessageEvent) => {
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
-      if (session.frameOrigin && event.origin !== session.frameOrigin) return;
+      const isOpaqueSandbox = event.origin === 'null';
+      if (!isOpaqueSandbox && session.frameOrigin && event.origin !== session.frameOrigin) return;
 
       const msg = event.data;
       if (!msg || msg.__nebronActivity !== true || msg.direction !== 'to-host') return;
       if (msg.ticket && msg.ticket !== session.ticket) return;
+
+      guestOriginRef.current = isOpaqueSandbox ? '*' : (event.origin || '*');
 
       const reply = (ok: boolean, payload: unknown) => {
         if (!msg.id) return;
@@ -155,6 +175,13 @@ export function ActivityPlayerModal({
                 description: message,
               });
             }
+            reply(true, { ok: true });
+            break;
+          }
+          case 'ui.copy': {
+            const text = String(msg.params?.text || '').slice(0, 2000);
+            if (!text) throw new Error('Text is required');
+            await navigator.clipboard.writeText(text);
             reply(true, { ok: true });
             break;
           }
@@ -248,8 +275,9 @@ export function ActivityPlayerModal({
     <iframe
       ref={iframeRef}
       src={session.launchUrl}
+      onLoad={sendInit}
       sandbox="allow-scripts allow-pointer-lock"
-      allow="autoplay; fullscreen"
+      allow="autoplay; fullscreen; clipboard-write"
       referrerPolicy="no-referrer"
       title={session.activity.name}
       className="w-full flex-1 border-0 bg-black"
