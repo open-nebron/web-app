@@ -26,8 +26,25 @@ export interface BotClickableComponent {
   customId?: string;
   custom_id?: string;
   label: string;
-  style?: 'Primary' | 'Secondary' | 'Danger' | 'Link' | 'primary' | 'secondary' | 'danger' | 'link' | 1 | 2 | 4 | 5;
+  style?:
+    | 'Primary'
+    | 'Secondary'
+    | 'Danger'
+    | 'Link'
+    | 'Activity'
+    | 'primary'
+    | 'secondary'
+    | 'danger'
+    | 'link'
+    | 'activity'
+    | 1
+    | 2
+    | 4
+    | 5
+    | 6;
   url?: string;
+  activitySlug?: string;
+  instanceId?: string;
   disabled?: boolean;
 }
 export type BotButtonComponent = BotClickableComponent;
@@ -465,4 +482,99 @@ export async function requestCommandAutocomplete(payload: {
   } catch {
     return [];
   }
+}
+
+export interface ActivityPlayerInfo {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isVerified: boolean;
+  joinedAt: string;
+}
+
+export interface LaunchedActivitySession {
+  ticket: string;
+  launchUrl: string;
+  frameOrigin: string | null;
+  activity: {
+    id: string;
+    botId: string;
+    slug: string;
+    name: string;
+    description: string;
+    sourceType: 'html' | 'zip' | 'external';
+    externalDomain: string | null;
+    mode: 'modal' | 'inline';
+    minPlayers: number;
+    maxPlayers: number;
+  };
+  context: {
+    spaceId: string | null;
+    channelId: string;
+    instanceId: string;
+    botId: string;
+    activityId: string;
+    theme: string;
+    platform: string;
+  };
+  user: ActivityPlayerInfo;
+  players: ActivityPlayerInfo[];
+  state: unknown;
+}
+
+export async function launchBotActivity(payload: {
+  botId: string;
+  slug: string;
+  conversationId: string;
+  spaceId?: string | null;
+  instanceId?: string;
+}): Promise<LaunchedActivitySession> {
+  return apiFetch<LaunchedActivitySession>('/api/bots/activities/launch', {
+    method: 'POST',
+    body: JSON.stringify({ ...payload, platform: 'web' }),
+  });
+}
+
+export async function sendActivityAction(
+  instanceId: string,
+  ticket: string,
+  action: string,
+  payload?: unknown
+): Promise<{ ok: boolean }> {
+  return apiFetch<{ ok: boolean }>(
+    `/api/bots/activities/session/${encodeURIComponent(instanceId)}/action`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ ticket, action, payload: payload ?? null }),
+    }
+  );
+}
+
+export async function submitActivityScore(
+  instanceId: string,
+  ticket: string,
+  score: number,
+  meta?: Record<string, unknown> | null
+): Promise<{ ok: boolean }> {
+  return apiFetch<{ ok: boolean }>(
+    `/api/bots/activities/session/${encodeURIComponent(instanceId)}/score`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ ticket, score, meta: meta ?? null }),
+    }
+  );
+}
+
+export async function leaveBotActivity(
+  instanceId: string,
+  ticket: string
+): Promise<{ ok: boolean }> {
+  return apiFetch<{ ok: boolean }>(
+    `/api/bots/activities/session/${encodeURIComponent(instanceId)}/leave`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ ticket }),
+    }
+  );
 }

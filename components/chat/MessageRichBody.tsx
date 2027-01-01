@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, EyeOff, Loader2, Bot, X, FileText, Download, Maximize2 } from 'lucide-react';
+import { ExternalLink, EyeOff, Loader2, Bot, X, FileText, Download, Maximize2, Gamepad2 } from 'lucide-react';
 import type { ChatMessage } from '@/lib/chat-types';
 import { getCachedMediaObjectUrl, registerMessageMediaKey } from '@/lib/chat-media';
 import { MediaLightbox } from './MediaLightbox';
@@ -27,6 +27,7 @@ function formatAttachmentSize(bytes?: number | null): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 import {
+  launchBotActivity,
   normalizeEmbedColor,
   parseBotMessagePayload,
   sendBotInteraction,
@@ -35,7 +36,9 @@ import {
   type BotComponentItem,
   type BotDropdownComponent,
   type BotPanel,
+  type LaunchedActivitySession,
 } from '@/lib/bot-interactions-api';
+import { ActivityPlayerModal } from './ActivityPlayerModal';
 import { toast } from '@/components/ui/use-toast';
 import { MentionText } from './mention-text';
 import { LiveStreamChatCard } from '@/components/live/live-stream-chat-card';
@@ -60,8 +63,16 @@ function resolveButtonStyle(style?: BotClickableComponent['style']): string {
   if (norm === 'link' || norm === 5) {
     return 'bg-transparent hover:bg-muted text-foreground border-border';
   }
+  if (norm === 'activity' || norm === 6) {
+    return 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500';
+  }
   // Primary (1) default
   return 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700';
+}
+
+function isActivityButton(btn: BotClickableComponent): boolean {
+  const norm = typeof btn.style === 'string' ? btn.style.toLowerCase() : btn.style;
+  return (norm === 'activity' || norm === 6) && Boolean(btn.activitySlug);
 }
 
 function isLinkButton(btn: BotClickableComponent): boolean {
@@ -315,6 +326,7 @@ export function MessageRichBody({
 }: MessageRichBodyProps) {
   const queryClient = useQueryClient();
   const [busyCustomId, setBusyCustomId] = useState<string | null>(null);
+  const [activeActivity, setActiveActivity] = useState<LaunchedActivitySession | null>(null);
   const parsed = parseBotMessagePayload(message);
 
   const dismissEphemeral = () => {
@@ -335,7 +347,29 @@ export function MessageRichBody({
 
   const triggerButton = async (btn: BotClickableComponent) => {
     const customId = btn.id ?? btn.customId ?? btn.custom_id ?? '';
-    if (!customId || !message.senderId) return;
+    if (!message.senderId) return;
+    if (isActivityButton(btn) && btn.activitySlug) {
+      setBusyCustomId(customId || btn.activitySlug);
+      try {
+        const session = await launchBotActivity({
+          botId: message.senderId,
+          slug: btn.activitySlug,
+          conversationId: message.conversationId,
+          instanceId: btn.instanceId,
+        });
+        setActiveActivity(session);
+      } catch (err: any) {
+        toast({
+          variant: 'destructive',
+          title: 'Could not launch game',
+          description: err?.message || 'Game launch failed',
+        });
+      } finally {
+        setBusyCustomId(null);
+      }
+      return;
+    }
+    if (!customId) return;
     setBusyCustomId(customId);
     try {
       await sendBotInteraction({
@@ -557,13 +591,25 @@ export function MessageRichBody({
                   resolveButtonStyle(btn.style)
                 )}
               >
-                {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                {isBusy ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : isActivityButton(btn) ? (
+                  <Gamepad2 className="w-3.5 h-3.5" />
+                ) : null}
                 <span>{btn.label}</span>
               </button>
             );
           })}
         </div>
       ))}
+
+      {activeActivity && (
+        <ActivityPlayerModal
+          session={activeActivity}
+          inlineDefault={activeActivity.activity.mode === 'inline'}
+          onClose={() => setActiveActivity(null)}
+        />
+      )}
     </div>
   );
 }
