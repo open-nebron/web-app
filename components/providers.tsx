@@ -7,6 +7,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { getQueryClient } from '@/lib/query-client';
 import { ThemeProvider } from '@/components/layout/theme-provider';
 import { Toaster } from '@/components/ui/toaster';
+import { GlobalActivityHost } from '@/components/chat/ActivityPlayerModal';
 import {
   authApi,
   getProactiveRefreshDelayMs,
@@ -170,6 +171,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       >
         <AuthInitializer>
           {children}
+          <GlobalActivityHost />
           <Toaster />
         </AuthInitializer>
       </ThemeProvider>

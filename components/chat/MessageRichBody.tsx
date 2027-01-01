@@ -36,9 +36,8 @@ import {
   type BotComponentItem,
   type BotDropdownComponent,
   type BotPanel,
-  type LaunchedActivitySession,
 } from '@/lib/bot-interactions-api';
-import { ActivityPlayerModal } from './ActivityPlayerModal';
+import { useActivityStore } from '@/lib/activity-store';
 import { toast } from '@/components/ui/use-toast';
 import { MentionText } from './mention-text';
 import { LiveStreamChatCard } from '@/components/live/live-stream-chat-card';
@@ -326,7 +325,7 @@ export function MessageRichBody({
 }: MessageRichBodyProps) {
   const queryClient = useQueryClient();
   const [busyCustomId, setBusyCustomId] = useState<string | null>(null);
-  const [activeActivity, setActiveActivity] = useState<LaunchedActivitySession | null>(null);
+  const launchGlobalActivity = useActivityStore((s) => s.launch);
   const parsed = parseBotMessagePayload(message);
 
   const dismissEphemeral = () => {
@@ -357,7 +356,7 @@ export function MessageRichBody({
           conversationId: message.conversationId,
           instanceId: btn.instanceId,
         });
-        setActiveActivity(session);
+        launchGlobalActivity(session);
       } catch (err: any) {
         toast({
           variant: 'destructive',
@@ -602,14 +601,6 @@ export function MessageRichBody({
           })}
         </div>
       ))}
-
-      {activeActivity && (
-        <ActivityPlayerModal
-          session={activeActivity}
-          inlineDefault={activeActivity.activity.mode === 'inline'}
-          onClose={() => setActiveActivity(null)}
-        />
-      )}
     </div>
   );
 }
