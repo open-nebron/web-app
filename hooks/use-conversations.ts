@@ -24,6 +24,29 @@ function markMessageCountedForUnread(messageId: string): boolean {
   return true;
 }
 
+function dedupeConversations(list: Conversation[]): Conversation[] {
+  const byId = new Map<string, Conversation>();
+  for (const conv of list) {
+    if (!conv?.id) continue;
+    const prev = byId.get(conv.id);
+    if (!prev) {
+      byId.set(conv.id, conv);
+      continue;
+    }
+    const prevTs = new Date(prev.lastMessageAt || prev.lastMessage?.createdAt || 0).getTime();
+    const curTs = new Date(conv.lastMessageAt || conv.lastMessage?.createdAt || 0).getTime();
+    const newer = curTs >= prevTs ? conv : prev;
+    const older = curTs >= prevTs ? prev : conv;
+    byId.set(conv.id, {
+      ...newer,
+      peerUserId: newer.peerUserId ?? older.peerUserId,
+      peerProfile: newer.peerProfile ?? older.peerProfile,
+      unreadCount: Math.max(newer.unreadCount || 0, older.unreadCount || 0),
+    });
+  }
+  return Array.from(byId.values());
+}
+
 export function useConversations(params: ListConversationsParams = {}) {
   const queryClient = useQueryClient();
   const currentUserId = useAuthStore((s) => s.user?.userId);
@@ -42,14 +65,14 @@ export function useConversations(params: ListConversationsParams = {}) {
         const raw = localStorage.getItem(cacheStorageKey);
         if (!raw) return undefined;
         const parsed = JSON.parse(raw) as Conversation[];
-        return Array.isArray(parsed) && parsed.length > 0 ? parsed : undefined;
+        return Array.isArray(parsed) && parsed.length > 0 ? dedupeConversations(parsed) : undefined;
       } catch {
         return undefined;
       }
     },
     initialDataUpdatedAt: 0,
     queryFn: async () => {
-      const convs = await chatApi.listConversations(params);
+      const convs = dedupeConversations(await chatApi.listConversations(params));
       if (cacheStorageKey && typeof window !== 'undefined') {
         try {
           localStorage.setItem(cacheStorageKey, JSON.stringify(convs.slice(0, 60)));
@@ -202,7 +225,7 @@ export function useConversationEvents() {
               unreadCount,
             };
 
-            const rest = old.filter((_, idx) => idx !== existingIndex);
+            const rest = old.filter((c) => c.id !== conversationId);
             return [updated, ...rest];
           } else {
             queryClient.invalidateQueries({ queryKey: ['conversations'] });
